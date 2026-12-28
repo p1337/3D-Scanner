@@ -1,0 +1,35 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+work=$(mktemp -d "$RUNNER_TEMP/raumscan.XXXXXX")
+keychain="$work/sign.keychain-db"
+password=$(openssl rand -hex 32)
+trap 'security delete-keychain "$keychain" || true' EXIT
+security create-keychain -p "$password" "$keychain"
+security unlock-keychain -p "$password" "$keychain"
+security set-keychain-settings -lut 3600 "$keychain"
+printf '%s' "${P12_BASE64:?}" | base64 -D > "$work/cert.p12"
+security import "$work/cert.p12" -P "${P12_PASSWORD:?}" -k "$keychain" -T /usr/bin/codesign
+security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+security list-keychains -d user -s "$keychain"
+printf '%s' "${PROFILE_BASE64:?}" | base64 -D > "$work/app.mobileprovision"
+security cms -D -i "$work/app.mobileprovision" > "$work/profile.plist"
+read_profile() { /usr/libexec/PlistBuddy -c "Print :$1" "$work/profile.plist"; }
+uuid=$(read_profile UUID)
+team=$(read_profile TeamIdentifier:0)
+identifier=$(read_profile Entitlements:application-identifier)
+bundle=${identifier#*.}
+[[ "$bundle" =~ ^[a-zA-Z0-9.-]+$ ]]
+read_profile ProvisionedDevices:0 >/dev/null
+profiles="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+mkdir -p "$profiles"
+cp "$work/app.mobileprovision" "$profiles/$uuid.mobileprovision"
+unset P12_BASE64 P12_PASSWORD PROFILE_BASE64
+xcodebuild -scheme RaumScan -configuration Release -destination 'generic/platform=iOS' \
+  -derivedDataPath "$work/build" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="$team" \
+  PRODUCT_BUNDLE_IDENTIFIER="$bundle" CODE_SIGN_IDENTITY="Apple Distribution" \
+  PROVISIONING_PROFILE_SPECIFIER="$uuid" build
+mkdir "$work/Payload"
+ditto "$work/build/Build/Products/Release-iphoneos/RaumScan.app" "$work/Payload/RaumScan.app"
+codesign --verify --deep --strict "$work/Payload/RaumScan.app"
+ditto -c -k --keepParent "$work/Payload" RaumScan.ipa
