@@ -74,3 +74,27 @@ fragment float4 studioLabelFragment(StudioLabel in [[stage_in]],texture2d<float>
     float a=1.f-smoothstep(-1.5f,1.5f,d);
     return float4(mix(float3(.035f),float3(1.f),text),a*mix(.45f,.97f,text));
 }
+
+// The 4K writer receives video-range BT.709 directly. One thread converts
+// one 2×2 luma block and the co-sited average chroma sample. Tiled regions
+// start on even pixel boundaries, so no chroma samples cross tile borders.
+kernel void studioVideoRange(texture2d<float,access::read> src [[texture(0)]],
+                             texture2d<float,access::write> luma [[texture(1)]],
+                             texture2d<float,access::write> uv [[texture(2)]],
+                             constant uint2& start [[buffer(0)]],
+                             uint2 group [[thread_position_in_grid]]) {
+    const uint2 px=group*2u;
+    if(px.x+1u>=src.get_width() || px.y+1u>=src.get_height()) return;
+    constexpr float3 coefficients(0.2126f,0.7152f,0.0722f);
+    float3 mean(0.f);
+    for(uint i=0u;i<4u;++i) {
+        const uint2 q=px+uint2(i&1u,i>>1u);
+        const float3 rgb=src.read(q).rgb;
+        mean+=rgb*.25f;
+        const float y=(16.f+219.f*dot(coefficients,rgb))*(1.f/255.f);
+        luma.write(float4(y,0.f,0.f,1.f),q+start);
+    }
+    const float y=dot(coefficients,mean);
+    const float2 color=(mean.br-y)*float2(112.f/0.9278f,112.f/0.7874f);
+    uv.write(float4((color+128.f)/255.f,0.f,1.f),group+start/2u);
+}

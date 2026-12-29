@@ -11,6 +11,8 @@ final class OrbitRenderer {
     private let depthState: MTLDepthStencilState
     private let overlayState: MTLDepthStencilState
     private let patch:MTLTexture?
+    private let video:MTLComputePipelineState?
+    var planar:Bool {video != nil}
     let divisions:Int
     var tileCount:Int {divisions*divisions}
     private let depth: MTLTexture
@@ -45,10 +47,14 @@ final class OrbitRenderer {
         #endif
         divisions=split
         let tileWidth=width/split,tileHeight=height/split
+        if split>1 && width*height>3_000_000 && tileWidth%2==0 && tileHeight%2==0,
+           let function=library.makeFunction(name:"studioVideoRange") {
+            video=try? gpu.makeComputePipelineState(function:function)
+        } else {video=nil}
         if split>1 {
             let buffer=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.bgra8Unorm,width:tileWidth,
                                                                 height:tileHeight,mipmapped:false)
-            buffer.usage = .renderTarget
+            buffer.usage = [.renderTarget,.shaderRead]
             buffer.storageMode = .private
             guard let texture=gpu.makeTexture(descriptor:buffer) else {throw ModelError.movie}
             patch=texture
@@ -170,7 +176,7 @@ final class OrbitRenderer {
         return texture
     }
 
-    func render(into texture: MTLTexture, command: MTLCommandBuffer, fraction: Float,
+    func render(into texture: MTLTexture, chroma:MTLTexture?=nil, command: MTLCommandBuffer, fraction: Float,
                 view:Orbit.Camera?=nil,look:FilmLook=FilmLook(),tile:Int=0) throws {
         guard texture.width==width && texture.height==height,tile>=0 && tile<tileCount else {throw ModelError.movie}
         let x=tile%divisions,y=tile/divisions
@@ -216,7 +222,20 @@ final class OrbitRenderer {
             encoder.drawPrimitives(type:.triangleStrip,vertexStart:0,vertexCount:4)
         }
         encoder.endEncoding()
-        if let patch {
+        if let patch,let chroma {
+            guard let video,chroma.width*2==width,chroma.height*2==height,
+                  let converter=command.makeComputeCommandEncoder() else {throw FilmWriteIssue.texture(-1)}
+            var start=SIMD2<UInt32>(UInt32(x*patch.width),UInt32(y*patch.height))
+            converter.setComputePipelineState(video)
+            converter.setTexture(patch,index:0)
+            converter.setTexture(texture,index:1)
+            converter.setTexture(chroma,index:2)
+            converter.setBytes(&start,length:MemoryLayout<SIMD2<UInt32>>.stride,index:0)
+            let cell=MTLSize(width:16,height:8,depth:1)
+            let groups=MTLSize(width:(patch.width/2+15)/16,height:(patch.height/2+7)/8,depth:1)
+            converter.dispatchThreadgroups(groups,threadsPerThreadgroup:cell)
+            converter.endEncoding()
+        } else if let patch {
             guard let transfer=command.makeBlitCommandEncoder() else {throw ModelError.movie}
             transfer.copy(from:patch,sourceSlice:0,sourceLevel:0,sourceOrigin:MTLOrigin(x:0,y:0,z:0),
                           sourceSize:MTLSize(width:patch.width,height:patch.height,depth:1),
