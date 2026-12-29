@@ -4,6 +4,7 @@ set -euo pipefail
 mkdir -p QA
 if [[ "$1" == build ]]; then
 xcodebuild -version
+xcrun swiftc Scripts/check_ui.swift -o "$RUNNER_TEMP/check_ui"
 xcrun simctl list runtimes
 device="$(xcrun simctl list devices available -j | python3 -c '
 import sys, json
@@ -42,8 +43,15 @@ xcrun simctl launch --terminate-running-process "$device" "$bundle" "--rs-test-$
         if test -f "$root/$mode.ready" || test -f "$root/error.txt"; then break; fi
         sleep 1
     done
-    sleep 3
-    xcrun simctl io "$device" screenshot "QA/$mode.png"
+    for attempt in 1 2 3 4; do
+        sleep "$((attempt*3))"
+        xcrun simctl io "$device" screenshot "QA/$mode.png"
+        if "$RUNNER_TEMP/check_ui" "QA/$mode.png"; then break; fi
+        if [[ "$attempt" == 4 ]]; then
+            xcrun simctl spawn "$device" log show --last 90s --predicate 'process == "RaumScan"' --style compact | tail -50
+            exit 1
+        fi
+    done
     if test -f "$root/error.txt"; then cat "$root/error.txt"; exit 1; fi
     if ! test -f "$root/$mode.ready"; then
         xcrun simctl spawn "$device" log show --last 2m --predicate 'process == "RaumScan"' --style compact | tail -60

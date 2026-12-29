@@ -1,0 +1,29 @@
+import Foundation
+import CoreGraphics
+import ImageIO
+
+let url = URL(fileURLWithPath:CommandLine.arguments[1])
+guard let src = CGImageSourceCreateWithURL(url as CFURL,nil),
+      let image = CGImageSourceCreateImageAtIndex(src,0,nil) else { exit(2) }
+let w = 224, h = 480
+var bytes = [UInt8](repeating:0,count:w*h*4)
+bytes.withUnsafeMutableBytes { raw in
+    let ctx = CGContext(data:raw.baseAddress,width:w,height:h,bitsPerComponent:8,bytesPerRow:w*4,
+        space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
+    ctx.draw(image,in:CGRect(x:0,y:0,width:w,height:h))
+}
+var dark = 0, captions = 0, strong = 0, terrain = 0
+for y in 0..<h {
+    for x in 0..<w {
+        let i = (w*y+x)*4
+        let r = Int(bytes[i]), g = Int(bytes[i+1]), b = Int(bytes[i+2])
+        let saturation = max(r,g,b)-min(r,g,b)
+        if r+g+b < 255 { dark += 1 }
+        if r+g+b > 560 { captions += 1 }
+        if saturation > 70 { strong += 1 }
+        if x>35,x<188,y>234,y<390,saturation>62 { terrain += 1 }
+    }
+}
+print(url.lastPathComponent,"dark",dark,"text",captions,"color",strong,"scene",terrain)
+guard dark>5000,captions>95,strong>50 else { exit(3) }
+if url.lastPathComponent == "editor.png", terrain<80 { exit(4) }
