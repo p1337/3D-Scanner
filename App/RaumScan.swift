@@ -476,6 +476,7 @@ struct Editor: View {
     @State private var reference = false
     @State private var alignment = false
     @State private var clipping=false
+    @State private var processing=false
     @State private var cleanup = false
     @State private var surveying = false
     @State private var checkingSurface = false
@@ -504,16 +505,15 @@ struct Editor: View {
         revision = UUID()
         note = ""
     }
-    func export(_ format: ScanExport, fusion: Bool? = nil,afterScan:Bool=false) {
+    func export(_ format: ScanExport, afterScan:Bool=false) {
         guard !busy && !visible.isEmpty else { return }
         busy = true
         note = ""
         let snapshot = project, data = visible
-        let fused = fusion ?? ((surface?.fusedViews ?? 0)>0)
-        let cached = surface.flatMap { ($0.fusedViews>0)==fused ? $0 : nil }
+        let cached = surface
         let needsMesh = format.requiresSurface
-        if needsMesh && cached == nil && fused {
-            activity = "Tiefenbilder werden fusioniert"
+        if needsMesh && cached == nil && snapshot.meshRecipe != nil {
+            activity = "Modell wiederherstellen"
             movieProgress = 0
         } else { activity = needsMesh && cached == nil ? "Oberfläche wird berechnet" : "Export läuft" }
         operation = Task { @MainActor in
@@ -525,11 +525,13 @@ struct Editor: View {
                     else {
                         let worker = Task.detached(priority: .userInitiated) {
                             let value: ScanModel
-                            if !fused { value = try ScanModel(data,voxel:snapshot.voxelSize ?? 0.01) }
-                            else {
-                                value = try ScanModel(fusing:data,project:snapshot) { progress in
-                                    Task { @MainActor in if busy { movieProgress = progress } }
+                            if let recipe=snapshot.meshRecipe {
+                                let result=try recipe.calculate(points:data,project:snapshot) { name,progress in
+                                    Task { @MainActor in if busy { activity=name; movieProgress=progress } }
                                 }
+                                value=result.model
+                            } else {
+                                value=try ScanModel(data,voxel:snapshot.voxelSize ?? 0.01)
                             }
                             try Task.checkCancellation()
                             return (value,value.remember(snapshot))
@@ -558,7 +560,7 @@ struct Editor: View {
                         }
                         #endif
                         viewingMesh = true
-                        if afterScan && autoPhotoTexture && snapshot.usedFrameCount>0 && model.photoCount==0 {
+                        if afterScan && snapshot.meshRecipe==nil && autoPhotoTexture && snapshot.usedFrameCount>0 && model.photoCount==0 {
                             // Make the fast surface interactive immediately. A
                             // missing RGB image must never invalidate a scan.
                             do {try await texture(model,snapshot)}
@@ -659,19 +661,6 @@ struct Editor: View {
         retained=result.1
         viewingMesh=true
     }
-    private func applyPhotos(_ model: ScanModel) {
-        guard !busy,model.photoCount==0 else {return}
-        let snapshot=project
-        busy=true
-        note=""
-        operation=Task { @MainActor in
-            defer {busy=false;operation=nil;movieProgress=nil}
-            do {try await texture(model,snapshot)}
-            catch is CancellationError {note="Fototextur abgebrochen"}
-            catch {note=error.localizedDescription}
-        }
-    }
-
     private var displayMode: some View {
         Picker("Ansicht",selection: Binding(get: { viewingMesh ? 1 : 0 }, set: { mode in
             if mode==2 { splats = true }
@@ -684,16 +673,6 @@ struct Editor: View {
         }.pickerStyle(.segmented)
     }
 
-    private var fusionButton: some View {
-        Button {
-            export(.preview,fusion:true)
-        } label: {
-            let count = min(project.usedFrameCount,DepthFusion.maxViews)
-            Label("Tiefenfusion · bis zu \(count) Bilder",systemImage:"square.3.layers.3d")
-                .font(.subheadline)
-        }.buttonStyle(.bordered)
-    }
-
     @ViewBuilder private func meshInfo(_ model: ScanModel) -> some View {
         VStack(spacing:8) {
             Text("\(model.triangles.formatted()) Dreiecke · Raster \(Int((model.pitch*1000).rounded())) mm")
@@ -701,21 +680,10 @@ struct Editor: View {
             if model.fusedViews>0 {
                 Text("Aus \(model.fusedViews) Tiefenbildern · auch für den Modellexport")
                     .font(.caption).foregroundStyle(Color.accentColor)
-                Button("Zur schnellen Oberfläche") { export(.preview,fusion:false) }.buttonStyle(.bordered)
-            } else if project.usedFrameCount>=2 { fusionButton }
+            }
             if model.photoCount>0 {
-                Label("\(model.photoCount) Fotos · \(model.photoCoverage) % der Dreiecke",systemImage:"photo.stack.fill")
+                Label("\(model.photoCount) Fotos · \(model.photoCoverage) % texturiert",systemImage:"photo.stack.fill")
                     .font(.caption.monospacedDigit()).foregroundStyle(Color.accentColor)
-                Button("Zurück zu Punktfarben") {
-                    let fused = model.fusedViews>0
-                    surface = nil
-                    retained = false
-                    viewingMesh = false
-                    export(.preview,fusion:fused)
-                }.font(.footnote)
-            } else if project.usedFrameCount>0 {
-                Button("Fototextur berechnen",systemImage:"photo.stack") { applyPhotos(model) }
-                    .buttonStyle(.bordered)
             }
             if retained {
                 Menu {
@@ -786,6 +754,7 @@ struct Editor: View {
         LazyVGrid(columns:[GridItem(.adaptive(minimum:135),spacing:9)],spacing:9) {
             let measures = project.measurements?.count ?? 0
             let slices = project.sections?.count ?? 0
+            tool("Modell bearbeiten","cube","Glätten, reduzieren, Textur") {processing=true}
             tool("3D messen","ruler",measures>0 ? "\(measures) gesichert":"Strecke und Fläche") { surveying = true }
             tool("Grundriss & Schnitt","square.split.2x2",slices>0 ? "\(slices) gesichert":"PDF, DXF, IFC4") { plan = true }
             tool("Ausrichten","move.3d",project.groundAligned==true ? "Boden auf Z = 0":"Boden, Wand, Standfläche") { alignment=true }
@@ -872,7 +841,6 @@ struct Editor: View {
         ScrollView {
             VStack(spacing:14) {
                 if viewingMesh, let surface { meshInfo(surface) }
-                else if project.usedFrameCount>=2 && !visible.isEmpty { fusionButton }
                 if !visible.isEmpty { toolbox }
                 else if !loading && !points.isEmpty {
                     Label("Keine Punkte im Ausschnitt",systemImage:"crop").foregroundStyle(.orange)
@@ -1063,9 +1031,9 @@ struct Editor: View {
                     retained = true
                     viewingMesh = true
                 }
-                if buildMesh && !visible.isEmpty && surface==nil {
+                if (buildMesh || input.meshRecipe != nil) && !visible.isEmpty && surface==nil {
                     buildMesh=false
-                    export(.preview,fusion:false,afterScan:true)
+                    export(.preview,afterScan:true)
                 }
             } catch { note = error.localizedDescription }
             loading = false
@@ -1089,6 +1057,15 @@ struct Editor: View {
         .fullScreenCover(isPresented:$alignment) {
             OrientationStudio(project:$project,points:visible) { buildMesh=true }
                 .environmentObject(storage)
+        }
+        .fullScreenCover(isPresented:$processing) {
+            ModelStudio(project:$project,points:visible,source:surface,onApply:{model,kept in
+                surface=model
+                retained=kept
+                viewingMesh=true
+                showTools=false
+                note=kept ? "":"Bearbeitung gesichert · Modell wird bei Bedarf neu berechnet"
+            }).environmentObject(storage)
         }
         .fullScreenCover(isPresented:$clipping) {
             ClipStudio(project:$project,points:visible,didSave:{buildMesh=true}).environmentObject(storage)

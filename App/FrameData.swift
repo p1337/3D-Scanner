@@ -211,6 +211,7 @@ extension Project {
         copy.extent = bounds
         copy.crop = bounds
         copy.favorite = false
+        copy.meshRecipe = nil
         configure(&copy)
         let fm = FileManager.default
         try fm.createDirectory(at:copy.folder,withIntermediateDirectories:false)

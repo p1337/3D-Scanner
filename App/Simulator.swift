@@ -239,6 +239,7 @@ struct SimulatorHarness: View {
     @State private var photoSurvey = Survey()
     @State private var photoItems = [FrameItem]()
     @State private var baked: ScanModel?
+    @State private var edited:ProcessedMesh?
     @State private var measurement = ""
     @State private var message = "Testdaten werden angelegt"
     var body: some View {
@@ -262,6 +263,8 @@ struct SimulatorHarness: View {
             else if Fixture.mode == "help" { DiagnosticExample() }
             else if let test {
                 switch Fixture.mode {
+                case "processing":
+                    ModelStudio(project:.constant(test),points:points,source:baked,onApply:{_,_ in},fixture:edited)
                 case "quickResult": NavigationStack {Editor(project:test,buildMesh:true)}
                 case "axes": OrientationStudio(project:.constant(test),points:points,didSave:{})
                 case "faces": FaceExample(points:points,bounds:test.extent)
@@ -320,6 +323,17 @@ struct SimulatorHarness: View {
                 let project: Project
                 if Fixture.mode=="quickResult" {
                     test=try await Practice.open(reusing:[])
+                    return
+                }
+                if Fixture.mode=="processing" {
+                    let source=try await Practice.open(reusing:[])
+                    let samples=try source.load()
+                    let output=try await Task.detached {try Fixture.process(source,samples)}.value
+                    baked=output.0
+                    edited=output.1
+                    points=samples
+                    test=source
+                    Fixture.report(output.2)
                     return
                 }
                 if Fixture.mode=="axes" {

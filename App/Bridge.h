@@ -13,3 +13,4 @@
 #include "SurfaceCache.h"
 #include "Refinement.h"
 #include "RoomAxes.h"
+#include "MeshEditing.h"

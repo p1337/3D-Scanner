@@ -164,6 +164,24 @@ struct SavedFlight:Identifiable,Codable,Equatable {
     }
 }
 
+/// The editable model is a recipe, not an extra copy of the source photos.
+/// A complete backup or an evicted cache can reproduce the same operations.
+struct MeshEdit: Codable, Equatable {
+    var smooth: Int = 0
+    var keep: Int = 100
+    var active: Bool {smooth != 0 || keep != 100}
+    var valid: Bool {(0...8).contains(smooth) && (10...100).contains(keep)}
+}
+
+struct MeshRecipe: Codable, Equatable {
+    var fusion = false
+    var steps = [MeshEdit]()
+    var photos = 0
+    var valid: Bool {
+        (0...64).contains(photos) && steps.count<=8 && steps.allSatisfy{$0.active && $0.valid}
+    }
+}
+
 struct Project: Identifiable, Codable {
     var id = UUID()
     var name: String
@@ -198,6 +216,7 @@ struct Project: Identifiable, Codable {
     // One-based first frame of a new scan after registration.
     var cameraCuts: [Int]?
     var flights: [SavedFlight]?
+    var meshRecipe: MeshRecipe?
     var useFrameMasks: Bool?
     var highConfidenceOnly: Bool?
     var filterDepthEdges: Bool?

@@ -46,8 +46,8 @@ struct PhotoBake {
         }
     }
 
-    static func build(source: RSSurface, project: Project, progress: (Double) -> Void) throws -> PhotoBake {
-        let items = try project.selectedFrames(limit:64,colorsOnly:true)
+    static func build(source: RSSurface, project: Project, limit:Int=64, progress: (Double) -> Void) throws -> PhotoBake {
+        let items = try project.selectedFrames(limit:max(1,min(64,limit)),colorsOnly:true)
         var inputs = [(FrameItem,FrameHeader)]()
         for item in items {
             try Task.checkCancellation()

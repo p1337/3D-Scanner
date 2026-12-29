@@ -50,7 +50,9 @@ struct FilmStudio:View {
             try Task.checkCancellation()
             let model:ScanModel
             if let current {model=current}
-            else {model=try ScanModel(data,voxel:doc.voxelSize ?? 0.01)}
+            else if let recipe=doc.meshRecipe {
+                model=try recipe.calculate(points:data,project:doc){_,_ in}.model
+            } else {model=try ScanModel(data,voxel:doc.voxelSize ?? 0.01)}
             try Task.checkCancellation()
             let size=setting.previewSize
             return (measured,model,try FilmScene(model:model,width:size.width,height:size.height,sharing:shared))

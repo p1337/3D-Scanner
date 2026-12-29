@@ -12,6 +12,7 @@ func testModelCache(_ scratch: URL) throws {
     precondition(mesh.owner != nil)
     defer { freeSurface(mesh) }
     let model = RSCachedSurface(mesh:mesh,fusedViews:0,photos:0,coverage:0)
+    try testMesh(mesh,room:room)
     let cache = ModelCache(folder:folder)
     precondition(cache.fetch(room)==nil && cache.put(model,project:room))
     let url = folder.appendingPathComponent(room.id.uuidString+".rss")
@@ -25,6 +26,9 @@ func testModelCache(_ scratch: URL) throws {
     guard let old = cache.fetch(edited) else { throw RecordIssue.corrupt }
     precondition(old.mesh.indexCount==mesh.indexCount && old.mesh.pitch==mesh.pitch)
     freeSurface(old.mesh)
+    edited.meshRecipe=MeshRecipe(steps:[MeshEdit(smooth:1)])
+    precondition(cache.fetch(edited)==nil && cache.put(model,project:room))
+    edited.meshRecipe=nil
     edited.crop.low.x+=0.1
     precondition(cache.fetch(edited)==nil && cache.put(model,project:room))
     edited = room

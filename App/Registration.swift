@@ -156,6 +156,7 @@ extension Project {
         copy.radius = nil
         copy.target = nil
         copy.favorite = false
+        copy.meshRecipe = nil
         copy.highConfidenceOnly = nil
         copy.filterDepthEdges = nil
         copy.useFrameMasks = true

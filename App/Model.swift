@@ -50,8 +50,15 @@ final class ScanModel {
         fusedViews = surface.views
     }
 
-    init(painting model: ScanModel, project: Project, progress: (Double) -> Void) throws {
-        let bake = try PhotoBake.build(source:model.mesh,project:project,progress:progress)
+    init(editing model: ScanModel, step: MeshEdit, progress: @escaping (Double) -> Void) throws {
+        let surface = try MeshEditor.process(model.mesh,step:step,progress:progress)
+        mesh = surface
+        extent = model.extent
+        fusedViews = model.fusedViews
+    }
+
+    init(painting model: ScanModel, project: Project, limit:Int=64, progress: (Double) -> Void) throws {
+        let bake = try PhotoBake.build(source:model.mesh,project:project,limit:limit,progress:progress)
         mesh = bake.mesh
         extent = model.extent
         fusedViews = model.fusedViews

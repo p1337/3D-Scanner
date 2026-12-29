@@ -40,7 +40,7 @@ enum ProjectBackup {
         guard (1...Cloud.limit).contains(p.count), p.name.utf8.count < 4096,
               (0...FrameItem.maxCount).contains(p.frameCount ?? 0),
               (0.01...100).contains(p.scaleFromSensor ?? 1),
-              p.scanAxes?.valid != false,
+              p.scanAxes?.valid != false,p.meshRecipe?.valid != false,
               (0.00001...10).contains(p.voxelSize ?? 0.01),
               (0.00001...10).contains(p.requestedVoxel ?? 0.01),
               (0.3...5).contains(p.maxRange ?? 5),
