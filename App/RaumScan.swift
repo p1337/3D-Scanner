@@ -142,7 +142,7 @@ struct Capture: View {
         return scanner.hint
     }
 
-    var body: some View {
+    private var viewfinder: some View {
         ZStack {
             Live(scanner: scanner).ignoresSafeArea()
             if scanner.grayscale && !scanner.pointsOnly, let image = scanner.depthImage {
@@ -207,7 +207,10 @@ struct Capture: View {
             }
             if scanner.busy { ProgressView().padding(20).background(.regularMaterial, in: Circle()) }
         }
-        .disabled(scanner.busy)
+    }
+
+    private var captureSession: some View {
+        viewfinder.disabled(scanner.busy)
         .onAppear {
             configure()
             scanner.setOverview(map && orbitOverview)
@@ -227,6 +230,10 @@ struct Capture: View {
         #if targetEnvironment(simulator) && DEBUG
         .onChange(of:scanner.fixtureStop) {_,done in if done {shutter()} }
         #endif
+    }
+
+    private var configured: some View {
+        captureSession
         .onChange(of:range) { _,_ in configure() }
         .onChange(of:minimum) { _,_ in configure() }
         .onChange(of:coverage) { _,_ in configure() }
@@ -247,102 +254,108 @@ struct Capture: View {
         .onChange(of:guidance) { _, _ in attemptFallback() }
         .onChange(of:depthFilter) { _, value in scanner.setFilter(value) }
         .onChange(of:forceGray) { _, value in scanner.setGray(value) }
+    }
+
+    private var settings: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    NavigationLink {
+                        SensorPanel(scanner:scanner,version:appVersion,fixed:fixed)
+                            .onAppear { detent = .large }
+                    } label: {
+                        Label("Sensorcheck und Hilfe",systemImage:"waveform.path.ecg")
+                    }
+                }
+                Section {
+                    Toggle("Abdeckung farbig anzeigen",isOn:$coverage)
+                    if coverage {CoverageKey()}
+                } header:{Text("Darstellung")} footer:{
+                    Text("Die Punktwolke und das 3D-Modell entstehen automatisch. Splats kannst du danach separat berechnen. Die Anzeige verändert keine Exportfarben.")
+                }
+                Section {
+                    Picker("Objektradius", selection: $radius) {
+                        Text("0,5 m").tag(0.5)
+                        Text("1 m").tag(1.0)
+                        Text("2 m").tag(2.0)
+                    }.pickerStyle(.segmented)
+                } header: { Text("Objekt") } footer: {
+                    Text("Der Radius beginnt am anvisierten Punkt. Wähle genug Platz für die Rückseite. Im Raum gilt die eingestellte Reichweite. Personen brauchen Kameralicht. Bei fehlender Personenmaske pausiert die Erfassung.")
+                }
+                if scanner.direct {
+                    Section {
+                        Picker("LiDAR-Glättung",selection:$depthFilter) {
+                            ForEach(DepthFilter.allCases,id:\.self) { mode in Text(mode.rawValue).tag(mode) }
+                        }.pickerStyle(.segmented)
+                        LabeledContent("Aktuell",value:scanner.filtered ? "Mit Glättung":"Ohne Glättung")
+                    } header:{ Text("LiDAR-Glättung") } footer:{
+                        Text("Glättung kann Lücken füllen, bei Bewegung aber Kanten verwischen. Auto versucht es vor dem Start ohne Glättung, falls über längere Zeit zu wenige Tiefenwerte ankommen.")
+                    }
+                }
+                if scanner.direct && room {
+                    Section {
+                        Toggle("Standscan",isOn:$station)
+                    } footer: {
+                        Text("Nur vom festen Standort, am besten auf einem Stativ. Die Kamera langsam um die eigene Achse drehen. Die App prüft überlappende Tiefenbilder. Seitliche Bewegung vor glatten Wänden kann sie nicht zuverlässig erkennen. Zum Gehen ausschalten.")
+                    }
+                }
+                Section("Licht und Aufnahme") {
+                    Picker("Lichtstärke",selection:$level) {
+                        Text("20 %").tag(0.2)
+                        Text("50 %").tag(0.5)
+                        Text("100 %").tag(1.0)
+                    }.pickerStyle(.segmented)
+                    Toggle("Bei Dunkelheit oder Bildausfall zu LiDAR wechseln",isOn:$fallback)
+                    Toggle("Scanübersicht anzeigen",isOn:$map)
+                    if map {
+                        Picker("Ansicht",selection:$orbitOverview) {
+                            Text("3D").tag(true)
+                            Text("Karte").tag(false)
+                        }.pickerStyle(.segmented)
+                        Text("Im 3D-Fenster zum Drehen wischen, mit zwei Fingern zoomen und zum Zurücksetzen doppelt tippen. Mit einem Tipp auf die Uhr blendest du das Fenster aus.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    Toggle("Haptik bei Trackingverlust und Rückkehr",isOn:$feedback)
+                    Toggle("Immer S/W-Tiefenbild",isOn:$forceGray).disabled(scanner.direct)
+                    Toggle("Objekt mit Vision freistellen",isOn:$useVision).disabled(subject != .object || scanner.direct)
+                    Text("Ein kleinerer Punktabstand speichert mehr Punkte. Die tatsächliche Genauigkeit hängt von Abstand, Licht und Oberfläche ab.").font(.footnote)
+                    if room {
+                        Toggle("Raster für große Räume anpassen",isOn:$adaptiveRoom)
+                        if adaptiveRoom {
+                            Text("Bei langen Scans vergrößert sich der Punktabstand schrittweise bis 80 mm. Gespeicherte Einzelbilder behalten die ursprüngliche Tiefenauflösung.").font(.footnote)
+                        }
+                    }
+                    Text("Im Dunkeln zeigt Auto die Tiefe in Graustufen. „LiDAR S/W“ nutzt den Tiefensensor direkt. Langsam an Kanten entlang bewegen. Eine einzelne glatte Fläche gibt zu wenig Halt.").font(.footnote)
+                }
+                Section {
+                    Picker("Bilder pro Sekunde",selection:$frequency) {
+                        Text("Manuell").tag(0)
+                        Text("1 / s").tag(1)
+                        Text("2 / s").tag(2)
+                        Text("4 / s").tag(4)
+                    }.pickerStyle(.segmented)
+                } header: { Text("Einzelbilder und Tiefendaten") } footer: {
+                    Text("Bei „Manuell“ wird nur mit der Kamerataste oben links ein Bild gesichert. Sie funktioniert auch zusätzlich zu den automatischen Aufnahmen. Auto sichert unbeschnittene Kamerabilder als JPEG, der direkte LiDAR-Modus speichert S/W-Tiefenbilder als PNG. Bilder können auch Personen und Hintergründe außerhalb des Zuschnitts zeigen.")
+                }
+                Section("Projektdaten") {
+                    LabeledContent("Standort", value: scanner.accuracy.map { "± \(Int($0)) m" } ?? "Nicht verfügbar")
+                    LabeledContent("Ursprung", value: "Kamera bei Scanstart")
+                    LabeledContent("RaumScan",value:appVersion)
+                }
+            }.navigationTitle("Optionen")
+            .toolbar { Button("Fertig") { options = false } }
+        }.presentationDetents([.medium, .large],selection:$detent)
+    }
+
+    var body: some View {
+        configured
         .sheet(isPresented:$guidance) {
             NavigationStack {
                 SensorPanel(scanner:scanner,version:appVersion,fixed:fixed)
                     .toolbar { Button("Fertig") { guidance = false } }
             }
         }
-        .sheet(isPresented: $options) {
-            NavigationStack {
-                Form {
-                    Section {
-                        NavigationLink {
-                            SensorPanel(scanner:scanner,version:appVersion,fixed:fixed)
-                                .onAppear { detent = .large }
-                        } label: {
-                            Label("Sensorcheck und Hilfe",systemImage:"waveform.path.ecg")
-                        }
-                    }
-                    Section {
-                        Toggle("Abdeckung farbig anzeigen",isOn:$coverage)
-                        if coverage {CoverageKey()}
-                    } header:{Text("Darstellung")} footer:{
-                        Text("Die Punktwolke und das 3D-Modell entstehen automatisch. Splats kannst du danach separat berechnen. Die Anzeige verändert keine Exportfarben.")
-                    }
-                    Section {
-                        Picker("Objektradius", selection: $radius) {
-                            Text("0,5 m").tag(0.5)
-                            Text("1 m").tag(1.0)
-                            Text("2 m").tag(2.0)
-                        }.pickerStyle(.segmented)
-                    } header: { Text("Objekt") } footer: {
-                        Text("Der Radius beginnt am anvisierten Punkt. Wähle genug Platz für die Rückseite. Im Raum gilt die eingestellte Reichweite. Personen brauchen Kameralicht. Bei fehlender Personenmaske pausiert die Erfassung.")
-                    }
-                    if scanner.direct {
-                        Section {
-                            Picker("LiDAR-Glättung",selection:$depthFilter) {
-                                ForEach(DepthFilter.allCases,id:\.self) { mode in Text(mode.rawValue).tag(mode) }
-                            }.pickerStyle(.segmented)
-                            LabeledContent("Aktuell",value:scanner.filtered ? "Mit Glättung":"Ohne Glättung")
-                        } header:{ Text("LiDAR-Glättung") } footer:{
-                            Text("Glättung kann Lücken füllen, bei Bewegung aber Kanten verwischen. Auto versucht es vor dem Start ohne Glättung, falls über längere Zeit zu wenige Tiefenwerte ankommen.")
-                        }
-                    }
-                    if scanner.direct && room {
-                        Section {
-                            Toggle("Standscan",isOn:$station)
-                        } footer: {
-                            Text("Nur vom festen Standort, am besten auf einem Stativ. Die Kamera langsam um die eigene Achse drehen. Die App prüft überlappende Tiefenbilder. Seitliche Bewegung vor glatten Wänden kann sie nicht zuverlässig erkennen. Zum Gehen ausschalten.")
-                        }
-                    }
-                    Section("Licht und Aufnahme") {
-                        Picker("Lichtstärke",selection:$level) {
-                            Text("20 %").tag(0.2)
-                            Text("50 %").tag(0.5)
-                            Text("100 %").tag(1.0)
-                        }.pickerStyle(.segmented)
-                        Toggle("Bei Dunkelheit oder Bildausfall zu LiDAR wechseln",isOn:$fallback)
-                        Toggle("Scanübersicht anzeigen",isOn:$map)
-                        if map {
-                            Picker("Ansicht",selection:$orbitOverview) {
-                                Text("3D").tag(true)
-                                Text("Karte").tag(false)
-                            }.pickerStyle(.segmented)
-                            Text("Im 3D-Fenster zum Drehen wischen, mit zwei Fingern zoomen und zum Zurücksetzen doppelt tippen. Mit einem Tipp auf die Uhr blendest du das Fenster aus.")
-                                .font(.footnote).foregroundStyle(.secondary)
-                        }
-                        Toggle("Haptik bei Trackingverlust und Rückkehr",isOn:$feedback)
-                        Toggle("Immer S/W-Tiefenbild",isOn:$forceGray).disabled(scanner.direct)
-                        Toggle("Objekt mit Vision freistellen",isOn:$useVision).disabled(subject != .object || scanner.direct)
-                        Text("Ein kleinerer Punktabstand speichert mehr Punkte. Die tatsächliche Genauigkeit hängt von Abstand, Licht und Oberfläche ab.").font(.footnote)
-                        if room {
-                            Toggle("Raster für große Räume anpassen",isOn:$adaptiveRoom)
-                            if adaptiveRoom {
-                                Text("Bei langen Scans vergrößert sich der Punktabstand schrittweise bis 80 mm. Gespeicherte Einzelbilder behalten die ursprüngliche Tiefenauflösung.").font(.footnote)
-                            }
-                        }
-                        Text("Im Dunkeln zeigt Auto die Tiefe in Graustufen. „LiDAR S/W“ nutzt den Tiefensensor direkt. Langsam an Kanten entlang bewegen. Eine einzelne glatte Fläche gibt zu wenig Halt.").font(.footnote)
-                    }
-                    Section {
-                        Picker("Bilder pro Sekunde",selection:$frequency) {
-                            Text("Manuell").tag(0)
-                            Text("1 / s").tag(1)
-                            Text("2 / s").tag(2)
-                            Text("4 / s").tag(4)
-                        }.pickerStyle(.segmented)
-                    } header: { Text("Einzelbilder und Tiefendaten") } footer: {
-                        Text("Bei „Manuell“ wird nur mit der Kamerataste oben links ein Bild gesichert. Sie funktioniert auch zusätzlich zu den automatischen Aufnahmen. Auto sichert unbeschnittene Kamerabilder als JPEG, der direkte LiDAR-Modus speichert S/W-Tiefenbilder als PNG. Bilder können auch Personen und Hintergründe außerhalb des Zuschnitts zeigen.")
-                    }
-                    Section("Projektdaten") {
-                        LabeledContent("Standort", value: scanner.accuracy.map { "± \(Int($0)) m" } ?? "Nicht verfügbar")
-                        LabeledContent("Ursprung", value: "Kamera bei Scanstart")
-                        LabeledContent("RaumScan",value:appVersion)
-                    }
-                }.navigationTitle("Optionen")
-                .toolbar { Button("Fertig") { options = false } }
-            }.presentationDetents([.medium, .large],selection:$detent)
-        }
+        .sheet(isPresented:$options) { settings }
         .confirmationDialog("Aufnahme ohne Punkte verwerfen?", isPresented: $discard) {
             Button("Verwerfen", role: .destructive) { scanner.discard(done: reset) }
         }
