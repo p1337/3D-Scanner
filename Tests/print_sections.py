@@ -76,10 +76,31 @@ def run(lib,xyz,pitch,base,ring=False):
     finally:
         lib.rsFreePrint(p)
 
+def check_orbit_presets(lib, xyz, pitch):
+    # The editor suggests 180 mm for this fixture. The store's downloadable
+    # Orbit examples use 110 mm. Check both at HD, Fein and Max.
+    points = np.ascontiguousarray(xyz, "f4")
+    for height in (110, 180):
+        for tier in range(3):
+            plan = print_mesh.Plan(height, 5, 0, 3, tier, 1)
+            p = lib.rsPrintable(points.ctypes.data, len(points), pitch, plan)
+            try:
+                assert p.closed and abs(p.height - (height + 5)) < 0.001
+                base, footprint, _ = inspect(lib, p, 2.5)
+                contacts, contact_area, _ = inspect(lib, p, 5.1)
+                assert base == 1 and contacts == 2, (height, tier, base, contacts)
+                assert np.isclose(footprint, np.pi * p.baseWidth**2 / 4, rtol=0.0001)
+                assert 0 < contact_area < footprint
+            finally:
+                lib.rsFreePrint(p)
+    print("Both Orbit sizes · all three quality levels · round base and two boots OK", flush=True)
+
+
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as tmp:
         lib=api(print_mesh.setup(c.CDLL(sys.argv[1])) if len(sys.argv)>1 else print_mesh.library(tmp))
         project,orbit=practice.read()
+        check_orbit_presets(lib, orbit['xyz'], project['voxelSize'])
         run(lib,orbit['xyz'],project['voxelSize'],True)
         run(lib,orbit['xyz'],project['voxelSize'],False)
         u,v=np.meshgrid(np.linspace(0,2*np.pi,196,endpoint=False),np.linspace(0,2*np.pi,80,endpoint=False))
