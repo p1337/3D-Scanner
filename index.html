@@ -35,13 +35,13 @@ details{scroll-margin:14px}
 <section>
 <img src="icon.png" alt="">
 <div><h1>RaumScan</h1><aside>3D-Scanner für Räume &amp; Objekte</aside>
-<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-28.plist">Installieren / Aktualisieren</a>
+<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-29.plist">Installieren / Aktualisieren</a>
 <small>Kostenlos · Freigegebene iPhones</small></div>
 </section>
 <nav aria-label="App-Informationen">
 <div><span>Kategorie</span><b>3D</b>Werkzeuge</div>
 <div><span>Gerät</span><b>iPhone</b>LiDAR</div>
-<div><span>Version</span><b id="version">0.19.2</b>Beta</div>
+<div><span>Version</span><b id="version">0.20.0</b>Beta</div>
 <div><span>Anbieter</span><b>p1337</b>Entwicklung</div>
 </nav>
 <div class="showcase" id="demo">
@@ -50,8 +50,15 @@ details{scroll-margin:14px}
 <p>Wähle unter „Optionen“ die Kamera „LiDAR S/W“ und unter „Maske“ die Option „Raum“. Halte das iPhone ruhig auf eine Zimmerecke in 1 bis 3 m Abstand. Sobald du graue Flächen siehst, tippe auf den roten Aufnahmeknopf.</p>
 <a href="#signal">Bild bleibt schwarz? So findest du den Sensorcheck</a>
 </div>
-<details id="vollbild"><summary>Vom Scan zum fertigen Modell</summary>
-<p>Tippe zum Sichern auf das rote Quadrat. Mit „3D-Modell berechnen“ verbindet RaumScan die Tiefenbilder, glättet die Oberfläche und legt passende Fotos darüber.</p>
+<details id="vollbild"><summary>Modell berechnen und Stände wechseln</summary>
+<figure class="screens">
+<div><a href="demo/firstModel.png"><img src="demo/firstModel.png" loading="lazy" alt="Vorschau mit dem Knopf für die Modellberechnung"></a><figcaption>Nach Stopp</figcaption></div>
+<div><a href="demo/fine.png"><img src="demo/fine.png" loading="lazy" alt="Verfeinerte Oberfläche in der laufenden Berechnung"></a><figcaption>Oberfläche</figcaption></div>
+<div><a href="demo/fullModel.png"><img src="demo/fullModel.png" loading="lazy" alt="Texturiertes Übungsobjekt im Vollbild"></a><figcaption>Fototextur</figcaption></div>
+</figure>
+<p>Tippe zum Sichern auf das rote Quadrat. Mit „3D-Modell berechnen“ verbindet RaumScan die Tiefenbilder, glättet die Oberfläche und legt passende Fotos darüber. Die Bilder zeigen das Übungsmodell mit 28 Aufnahmen.</p>
+<p>Wähle rechts am Knopf HD, Fein oder Max. Über „Neu berechnen“ entsteht ein weiterer Stand. Die Rastergröße ist keine Angabe zur Messgenauigkeit.</p>
+<p>Das Uhrsymbol öffnet den Verlauf. Du kannst einen früheren Stand laden, später wieder zur Fototextur wechseln oder die Messpunkte aus den Tiefenbildern als Kopie neu aufbauen.</p>
 <p>Unter „Optionen“ kannst du „Nach Stopp vollständig berechnen“ einschalten.</p>
 </details>
 <details id="studio"><summary>Einen Film aus dem Scan erstellen</summary>
@@ -277,7 +284,7 @@ details{scroll-margin:14px}
 </details>
 </div>
 <h2>Neuigkeiten</h2>
-<p class="meta" id="build">Version 0.19.2 · Build 28</p>
+<p class="meta" id="build">Version 0.20.0 · Build 29</p>
 <p><b>Das ganze Kamerabild.</b> Die Weitwinkelansicht zeigt die volle Bildbreite. Unter „Optionen“ wählst du Kamera und Bildausschnitt. Die Bildmitte bleibt frei.</p>
 <p><b>Eine Taste bis zur Textur.</b> „3D-Modell berechnen“ verfeinert die Vorschau direkt im großen Modellfenster.</p>
 <p><b>Filmstudio.</b> Erstelle eine Drehung, einen Bogen, ein Panorama oder eine Kamerafahrt. Unter „Teilen“ findest du die MP4-Vorschau und den Export bis 4K.</p>
