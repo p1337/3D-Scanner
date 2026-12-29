@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Check stats on logs and on the header of a full backup without loading photos."""
+import json
+from pathlib import Path
+import struct
+import sys
+import tempfile
+import zlib
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Scripts"))
+import scan_report as report
+
+row = {"second": 0, "tracked": 20, "untracked": 4, "gray": 7, "warm": 3,
+       "alignment": {"samples": 1000, "confirmed": 350, "retired": 223,
+                     "matchedFrames": 16, "adjustments": 2, "overlapPermilleSum": 13440,
+                     "residualBeforeMicrons": 14000, "residualAfterMicrons": 3300,
+                     "maxShiftMicrons": 7200, "maxRotationMillidegrees": 420}}
+cap = {"build": 31, "elapsed": 4, "direct": False, "interval": 2, "interrupted": 1,
+       "windows": [row, dict(row, second=2, untracked=6)]}
+log = {"schema": 2, "pointCount": 2345, "frameCount": 8, "capture": cap,
+       "selected": {"faces": 913, "pitchMM": 4.1, "photos": 7, "texturePercent": 95}}
+project = {"name": "PRIVATE EXAMPLE", "id": "NOT FOR PUBLICATION", "location": [12, 31],
+           "count": 2345, "frameCount": 8, "captureLog": cap}
+
+
+def rejected(call):
+    try:
+        call()
+    except (ValueError, KeyError, TypeError, struct.error):
+        return
+    raise AssertionError("invalid input accepted")
+
+
+with tempfile.TemporaryDirectory() as output:
+    path = Path(output) / "test.json"
+    path.write_text(json.dumps(log), encoding="utf-8")
+    lines = "\n".join(report.summary(report.load(path)))
+    for expected in ["4 Korrekturen", "7.00 → 1.65", "Ab 2 s · 6", "84.0 %", "35.0 %", "95 %"]:
+        assert expected in lines, lines
+    old = dict(log, schema=1, capture=dict(cap, windows=[dict(row, alignment=None)]))
+    assert "Korrekturen" not in "\n".join(report.summary(old))
+    metadata = json.dumps(project).encode()
+    full = report.MAGIC + struct.pack("<II", len(metadata), zlib.crc32(metadata)) + metadata
+    path.write_bytes(full + b"unread block")
+    lines = "\n".join(report.summary(report.load(path)))
+    assert "2345 Punkte" in lines and "PRIVATE" not in lines and "PUBLICATION" not in lines
+    path.write_bytes(full[:-1])
+    rejected(lambda: report.load(path))
+    path.write_bytes(full[:-1]+b"0")
+    rejected(lambda: report.load(path))
+    path.write_bytes(b" "*report.LIMIT+b"1")
+    rejected(lambda: report.load(path))
+    rejected(lambda: report.summary(dict(log, pointCount=-1)))
+    rejected(lambda: report.summary(dict(log, capture=dict(cap, windows=[row, row]))))
+    rejected(lambda: report.summary(dict(log, frameCount=project["name"])))
+    rejected(lambda: report.summary(dict(log, selected={"faces": 2, "pitchMM": float("inf")})))
+print("Report · legacy, 2 windows, source privacy and invalid metadata OK")

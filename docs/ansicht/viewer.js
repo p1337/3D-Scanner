@@ -18,6 +18,8 @@
   let spinning=false, measuring=false, marks=[], limit=Infinity, scale=1, diameter=1;
   let token=0, abort=null, scheduled=false, lastTime=0, settle=0;
   let width=1,height=1,dpr=1, right,up,eye;
+  const query=new URLSearchParams(location.search);
+  let driveMode=query.get('drive')==='1',onlyLog=false,revision=0,fileToShare=null;
   const pointers=new Map();
   const valid = ok => {if (!ok) throw Error('Die Punktwolke fehlt oder ist beschädigt.');};
   const table = Uint32Array.from({length:256},(_,i) => {
@@ -63,8 +65,8 @@
       for(let a=0;a<3;a++) {
         const p=data.getFloat32(i*15+4*a,true);
         valid(Math.abs(p)<10000);
-        const eps=Math.max(1e-7,Math.abs(p)*1e-7);
-        if (p<bounds.low[a]-eps || p>bounds.high[a]+eps) inside=false;
+        // Match the exact single-precision crop used by the native exporter.
+        if (p<Math.fround(bounds.low[a]) || p>Math.fround(bounds.high[a])) inside=false;
         samples[6*used+a]=p;
         samples[6*used+3+a]=rgba[15*i+12+a]/255;
       }
@@ -78,9 +80,9 @@
     if (!used) throw Error('Im gespeicherten Ausschnitt liegen keine Punkte.');
     const focus=max.map((x,i)=>(x+min[i])/2), span=max.map((x,i)=>x-min[i]);
     const size=Math.max(.001,Math.hypot(...span));
-    const step=Number(meta.voxelSize);
+    const step=meta.voxelSize;
     return {points:samples.subarray(0,6*used),used,focus,span,size,min,max,
-      step:step>0 && step<10 ? step : size/220};
+      report:ScanPacket.summary(meta,used),step:Number.isFinite(step) && step>0 && step<10 ? step : size/220};
   }
 
   // Orthographic projection, with the closest sample winning the z-test.
@@ -126,8 +128,7 @@
         if (position.y>cut) gl_Position=vec4(0.,0.,2.,1.);
         gl_PointSize=pointSize;
         float t=clamp((position.y-lo)/span,0.,1.);
-        vec3 ramp=t<.5 ? mix(vec3(.18,.39,.98),vec3(.14,.94,.79),2.*t)
-                        : mix(vec3(.14,.94,.79),vec3(1.,.61,.15),2.*t-1.);
+        vec3 ramp=mix(vec3(.28,.225,.52),vec3(.93,.87,1.),t);
         tint=mode==0?color:(mode==1?ramp:vec3(dot(color,vec3(.2126,.7152,.0722))));
       }`);
     const frag=shader(ctx.FRAGMENT_SHADER,`#version 300 es
@@ -198,7 +199,7 @@
       let red=src[i+3],green=src[i+4],blue=src[i+5];
       if(mode===1) {
         const q=(src[i+1]-cloud.min[1])/Math.max(.000001,cloud.span[1]);
-        red=.18+.82*Math.max(0,2*q-1);green=.93-.48*Math.abs(2*q-1);blue=1-.86*q;
+        red=.28+.65*q;green=.225+.645*q;blue=.52+.48*q;
       } else if(mode===2)red=green=blue=red*.2126+green*.7152+blue*.0722;
       for(let v=Math.max(0,b-r);v<=Math.min(h-1,b+r);v++){
         for(let u=Math.max(0,a-r);u<=Math.min(w-1,a+r);u++){
@@ -337,7 +338,9 @@
   }
   function reset(){
     if(!cloud)return;
-    const cfg=presets[active] || [null,null,-.34,.32,100,0];
+    const room=Math.max(cloud.span[0],cloud.span[2])>1.35*cloud.span[1];
+    const cfg=driveMode ? [null,null,-.34,room ? .88 : .25,100,0]
+      : presets[active] || [null,null,-.34,.32,100,0];
     spin(false);measure(false);panX=panY=0;zoom=1;
     $('size').value='1';$('clip').value=String(cfg[4]);section();
     colors(cfg[5]);orient(cfg[2],cfg[3]);
@@ -346,6 +349,12 @@
     const local=!!file;
     if(!local && !Object.hasOwn(presets,key))return;
     const id=++token;
+    if(driveMode) {
+      clearPacket();
+      $('progress').textContent='Scan wird geöffnet …';
+      $('startInfo').dataset.error='false';
+      $('startInfo').textContent='Scan wird geöffnet …';
+    }
     abort?.abort();abort=new AbortController();
     spin(false);measure(false);message('Punkte werden geladen …');
     try {
@@ -362,11 +371,21 @@
       $('count').textContent=decimal(cloud.used,0)+' Punkte · '+(local?'Lokal geöffnet':key==='kugeln'?'Simulation · Sollmaße':'Simulation');
       for(const el of document.querySelectorAll('[data-scan]'))
         el.setAttribute('aria-pressed',String(el.dataset.scan===key));
+      if(driveMode)showDrive();
       reset();
+      if(driveMode)prepare();
     } catch(e) {
       if(id!==token)return;
       if(!cloud)$('count').textContent='Keine Datei geöffnet';
-      message(e instanceof SyntaxError ? 'Ungültige Projektdaten.':e.message||'Fehler beim Öffnen.',true);
+      const error=e instanceof SyntaxError ? 'Ungültige Projektdaten.' :
+        e?.constructor===Error ? e.message:'Datei kann nicht gelesen werden.';
+      if(driveMode) {
+        cloud=null;
+        showDrive();
+        $('startInfo').dataset.error='true';
+        $('startInfo').textContent=error;
+      }
+      message(error,true);
     }
   }
   document.querySelectorAll('[data-scan]').forEach(el=>el.onclick=()=>open(el.dataset.scan));
@@ -435,6 +454,98 @@
     if(e.key.toLowerCase()==='r')reset();
   });
   document.addEventListener('visibilitychange',()=>{lastTime=0;redraw();});
-  const key=new URLSearchParams(location.search).get('scan');
-  open(Object.hasOwn(presets,key)?key:'figur');
+  function showDrive(){
+    document.title='Diagnose · RaumScan';
+    $('driveIntro').hidden=!!cloud;
+    document.querySelector('.stage').hidden=!cloud;
+    $('open').hidden=!cloud;
+    $('driveTools').hidden=!cloud;
+    document.querySelector('section.tools').hidden=true;
+    resize();
+  }
+  function clearPacket(){
+    revision++;
+    fileToShare=null;
+    $('send').disabled=true;
+    $('send').textContent='Vorbereiten …';
+    if($('save').hasAttribute('href'))URL.revokeObjectURL($('save').href);
+    $('save').removeAttribute('href');
+    $('save').hidden=true;
+  }
+  function canSend(file){
+    try {return !!(navigator.share && navigator.canShare?.({files:[file]}));}
+    catch {return false;}
+  }
+  function feedback(label,problem=false){
+    $('progress').textContent=label;
+    $('progress').dataset.error=String(problem);
+  }
+  async function prepare(){
+    clearPacket();
+    const id=revision;
+    spin(false);
+    toggle('bundle',!onlyLog);toggle('onlyLog',onlyLog);
+    $('contents').textContent=onlyLog ? 'Messwerte ohne Punkte, Bilder oder Standort'
+      : 'Punktwolke, zwei Ansichten und Messwerte';
+    feedback('Lokal auf deinem Gerät');
+    try {
+      // Share a prepared file synchronously on the actual tap. iOS may
+      // revoke user activation if the JPEG is still being rendered.
+      const file=await ScanPacket.file(cloud,onlyLog,crc);
+      if(id!==revision)return;
+      fileToShare=file;
+      const size=file.size>=1e6 ? decimal(file.size/1e6,1)+' MB' : decimal(Math.max(1,file.size/1000),0)+' kB';
+      $('save').href=URL.createObjectURL(file);
+      $('save').download=file.name;
+      const native=canSend(file);
+      $('save').hidden=!native;
+      $('send').textContent=(native?'Teilen':'Datei laden')+' · '+(onlyLog?'JSON':'ZIP')+' · '+size;
+      $('send').disabled=false;
+      feedback(native?'Im Teilen-Menü Google Drive auswählen.':'In „Dateien“ öffnen und mit Google Drive teilen.');
+    } catch {
+      if(id===revision)feedback('Vorbereitung fehlgeschlagen. Probiere „Nur Protokoll“.',true);
+    }
+  }
+  $('drive').onclick=()=>{
+    if(!cloud)return;
+    // Respect a temporary horizontal cut as well as the saved project crop.
+    if(limit<cloud.max[1]){
+      const packed=new Float32Array(cloud.points.length);
+      const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+      let used=0;
+      for(let i=0;i<cloud.points.length;i+=6) {
+        if(cloud.points[i+1]>limit)continue;
+        for(let a=0;a<6;a++)packed[6*used+a]=cloud.points[i+a];
+        for(let a=0;a<3;a++){
+          min[a]=Math.min(min[a],cloud.points[i+a]);max[a]=Math.max(max[a],cloud.points[i+a]);
+        }
+        used++;
+      }
+      if(!used){message('Im Ausschnitt liegen keine Punkte.',true);return;}
+      const focus=max.map((x,i)=>(x+min[i])/2), span=max.map((x,i)=>x-min[i]);
+      cloud={...cloud,points:packed.subarray(0,6*used),used,focus,span,min,max,size:Math.max(.001,Math.hypot(...span)),
+        report:{...cloud.report,visiblePoints:used}};
+      $('count').textContent=decimal(used,0)+' Punkte · Ausschnitt';
+    }
+    driveMode=true;showDrive();reset();prepare();
+  };
+  $('startLoad').onclick=()=>$('file').click();
+  $('startDemo').onclick=()=>open('raum');
+  $('bundle').onclick=()=>{onlyLog=false;prepare();};
+  $('onlyLog').onclick=()=>{onlyLog=true;prepare();};
+  $('send').onclick=async()=>{
+    if(!fileToShare)return;
+    const id=revision;
+    if(!canSend(fileToShare)){$('save').click();return;}
+    $('send').disabled=true;
+    try {
+      await navigator.share({files:[fileToShare]});
+      if(id===revision)feedback('Übergabe beendet. Prüfe den Upload in Drive.');
+    } catch(e) {
+      if(id===revision)feedback(e.name==='AbortError'?'Teilen abgebrochen.':'Mit dem Pfeil laden und in „Dateien“ teilen.',e.name!=='AbortError');
+    } finally {if(id===revision)$('send').disabled=false;}
+  };
+  const key=query.get('scan');
+  if(driveMode)showDrive();
+  else open(Object.hasOwn(presets,key)?key:'figur');
 })();

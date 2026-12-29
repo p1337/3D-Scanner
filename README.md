@@ -222,12 +222,22 @@ Im Editor **Teilen → MP4 · Filmstudio** öffnen. Das Modell bleibt in der Vor
 
 ## Google Drive
 
+### Auch mit Build 29
+
+Im Projekt unter **Teilen → RaumScan-Projekt teilen** die vollständige Sicherung oder nur sichtbare Punkte und Farben auswählen. Über das Teilen-Menü Google Drive und einen privaten Ordner wählen. Speichere die vollständige Datei nur, wenn du auch enthaltene Fotos und ggf. Standortdaten ablegen möchtest.
+
+[Diagnose in Safari](https://p1337.github.io/3D-Scanner/ansicht/?drive=1) liest nur den Kopf und die Punktwolke eines Projekts ab Dateiformat 2. Die Auswertung läuft lokal ohne Upload. Der Browser erzeugt wahlweise ein ZIP mit RGB-Punktwolke, zwei berechneten Ansichten und einem JSON-Protokoll oder nur das JSON. Tippe auf **Teilen** und wähle Drive. Bietet der Browser **Datei laden** an, öffne den Download in „Dateien“ und teile ihn von dort. Ein Diagnosepaket ist keine Projektsicherung. Ältere Scans enthalten nur die damals gespeicherten Werte.
+
+### Direkte Drive-Auswahl in der App ab Version 0.21.1
+
 * **Einmalig** öffnet **Teilen → Google Drive** das Menü für das aktuelle Projekt. Unter **An Drive-App übergeben** im iOS-Teilen-Menü Google Drive auswählen. Alternativ über **In Dateien sichern** einen Ordner wählen. Ein langer Druck auf einen Scan in **Projekte** führt ebenfalls zur Drive-Auswahl.
 * **Automatisch** in der App „Dateien“ unter **Durchsuchen → … → Bearbeiten** Google Drive aktivieren. Dann in RaumScan **Projekte → Dateien → Google Drive → Ordner in Drive auswählen** öffnen, einen privaten Ordner in Drive wählen und **Automatisch sichern** bestätigen. **Diagnose und Ansicht** fügt Zusatzdateien hinzu. Ob die App länger auf einen Ordner zugreifen darf, entscheidet der iOS-Dateianbieter. Wenn die Ordnerwahl gesperrt ist, nutze den einmaligen Export.
 * **Öffnen** unter **Projekt aus Drive laden** eine Datei mit der Endung **.raumscan** wählen. Das zurückgespielte Projekt erhält eine eigene ID. Bei verbundenem Ordner ist die Liste **Gesicherte Projekte** verfügbar.
 * **Ordner trennen** beendet die Verwendung dieses Ziels. Bereits in Drive vorhandene Dateien bleiben dort. Die Drive-Funktion löscht keine lokalen Projekte. Die optionale iCloud-Auslagerung ist davon unabhängig.
 
 **Nur Projekt** enthält Messpunkte, den Verlauf, die gespeicherten Einzelbilder, Tiefen und eventuell Standortdaten. **Projekt + Diagnose** ergänzt ein JSON-Protokoll sowie eine JPEG-Vorschau mit zwei Ansichten der aktuellen Punktwolke. Bei Projektdateien über 150 MB kommt eine binäre PLY-Datei der sichtbaren Punkte in Metern mit Z nach oben hinzu. Alle Dateien eines Scans tragen die gleiche Kennung. Im verbundenen Ordner wird die Sicherung desselben Projekts aktualisiert.
+
+**Kompakte Diagnose** ab Version 0.22.0 enthält immer das Protokoll, die Punktwolke des sichtbaren Ausschnitts und zwei berechnete Ansichten. Fotos und Standort bleiben auf dem Gerät. Räume oder Gegenstände können in der farbigen Geometrie erkennbar sein. Bei automatischer Sicherung merkt sich die App ausstehende Projekte. Beim erneuten Öffnen verwendet sie die aktuelle lokale Fassung und prüft Zielordner und Freigabe der Diagnose erneut.
 
 **Nur Protokoll** enthält technische Zähler, keine Fotos, Namen, absoluten Orte, Kamerapositionen oder Punktkoordinaten. Neu aufgenommene Scans können zusätzlich zeitlich zusammengefasste Tracking- und Messwerte liefern. Die lokale Aufzeichnung lässt sich unter **Google Drive → Lokale Messstatistik** für künftige Aufnahmen abschalten. Ältere Projekte unterstützen den Export mit den verfügbaren Daten.
 

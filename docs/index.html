@@ -51,12 +51,15 @@ details{scroll-margin:14px}
 <a href="#signal">Bild bleibt schwarz? So findest du den Sensorcheck</a>
 </div>
 <details id="drive"><summary>In Google Drive sichern</summary>
+<p>Im Projekt „Teilen“ → „RaumScan-Projekt teilen“ wählen und über die Google Drive-App in einem privaten Ordner speichern. Vollständige Sicherungen enthalten Originalbilder und gegebenenfalls Standortdaten. Alternativ kannst du nur die sichtbaren Punkte und Farben teilen.</p>
+<div class="web"><a href="ansicht/?drive=1">Diagnose für Drive</a><a href="ansicht/">3D-Ansicht öffnen</a></div>
+<p>Öffne die .raumscan-Datei in der Diagnose. „Kompakt“ erstellt eine ZIP-Datei mit den sichtbaren Punkten, zwei Ansichten und Messwerten. „Nur Protokoll“ enthält Messwerte ohne Bilder oder Punktkoordinaten. Deine Datei wird lokal verarbeitet. Über „Teilen“ oder „Datei laden“ kannst du das Ergebnis in Drive ablegen.</p>
 <figure class="screens">
 <div><a href="demo/drivePack.png"><img src="demo/drivePack.png" loading="lazy" alt="Google Drive mit Teilen über die Drive-App und Sichern in Dateien"></a><figcaption>Projekt und Diagnose</figcaption></div>
 </figure>
 <p>Im Projekt „Teilen“ → „Google Drive“ → „Projekt + Diagnose“ auswählen. Über „An Drive-App übergeben“ in einem privaten Drive-Ordner sichern. Zum Einlesen unter „Projekte“ → „Dateien“ → „Google Drive“ die Datei mit der Endung .raumscan öffnen.</p>
-<p>Für automatische Sicherungen im selben Menü einen Drive-Ordner wählen und „Automatisch sichern“ bestätigen. Falls Drive keine dauerhafte Ordnerwahl zulässt, über „Teilen“ sichern. Den abgeschlossenen Upload in Drive prüfen.</p>
-<p>Eine vollständige Kopie enthält Originalbilder und gegebenenfalls Standortdaten. „Nur Protokoll“ speichert technische Messwerte ohne Bilder, Namen oder GPS.</p>
+<p>Für automatische Sicherungen im selben Menü einen Drive-Ordner wählen und „Automatisch sichern“ bestätigen. Bei ausstehender Übergabe versucht die App es beim nächsten Öffnen erneut. Falls Drive keine dauerhafte Ordnerwahl zulässt, über „Teilen“ sichern. Den abgeschlossenen Upload in Drive prüfen.</p>
+<p>„Kompakte Diagnose“ erzeugt die Punktwolke, die Ansichten und das Protokoll als einzelne Dateien, ohne Originalfotos oder Standort. „Nur Protokoll“ speichert ausschließlich technische Messwerte.</p>
 </details>
 <details id="vollbild"><summary>Modell berechnen und Stände wechseln</summary>
 <figure class="screens">
@@ -66,6 +69,11 @@ details{scroll-margin:14px}
 </figure>
 <p>Tippe zum Sichern auf das rote Quadrat. Mit „3D-Modell berechnen“ verbindet RaumScan die Tiefenbilder, glättet die Oberfläche und legt passende Fotos darüber. Die Bilder zeigen das Übungsmodell mit 28 Aufnahmen.</p>
 <p>Wähle rechts am Knopf HD, Fein oder Max. Über „Neu berechnen“ entsteht ein weiterer Stand. Die Rastergröße ist keine Angabe zur Messgenauigkeit.</p>
+<figure class="screens">
+<div><a href="demo/refit.png"><img src="demo/refit.png" loading="lazy" alt="Eingepasster Übungsraum mit Fenster und Tür"></a><figcaption>Raum einpassen</figcaption></div>
+<div><a href="demo/timeline.png"><img src="demo/timeline.png" loading="lazy" alt="Auswahl der fünf gespeicherten Zustände"></a><figcaption>Verlauf</figcaption></div>
+<div><a href="demo/toolDrawer.png"><img src="demo/toolDrawer.png" loading="lazy" alt="Werkzeuge über dem Modell"></a><figcaption>Bearbeiten</figcaption></div>
+</figure>
 <p>Das Uhrsymbol öffnet den Verlauf. Du kannst einen früheren Stand laden, später wieder zur Fototextur wechseln oder die Messpunkte aus den Tiefenbildern als Kopie neu aufbauen.</p>
 <p>Unter „Optionen“ kannst du „Nach Stopp vollständig berechnen“ einschalten.</p>
 </details>
