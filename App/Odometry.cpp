@@ -21,11 +21,11 @@ struct Frame {
     int width,height;
     float fx,fy,cx,cy;
     std::vector<V> points,normals;
-    std::vector<uint8_t> gray;
+    std::vector<uint8_t> gray,confidence;
     double spatialSupport=0;
     Frame(int w,int h,float f,float g,float x,float y):
         width(w),height(h),fx(f*w),fy(g*h),cx(x*w-0.5f),cy(y*h-0.5f),
-        points(w*h),gray(w*h) {}
+        points(w*h),gray(w*h),confidence(w*h) {}
     void prepare() {
         if(!normals.empty()) return;
         normals.resize(points.size());
@@ -182,6 +182,7 @@ RSDepth rsDepth(const float *depth,int32_t zRow,const uint8_t *quality,int32_t q
                 const float squared=q.sq();
                 if(!(squared<=25)) continue;
                 frame->points[y*w+x]=q;
+                frame->confidence[y*w+x]=quality?std::min<int>(quality[size_t(y)*qRow+x],2):3;
                 const float range=std::sqrt(squared);
                 frame->gray[y*w+x]=uint8_t(std::clamp(275.0f-104.5f*std::log1p(range*1.6f),35.0f,255.0f));
                 valid++;
@@ -193,6 +194,41 @@ RSDepth rsDepth(const float *depth,int32_t zRow,const uint8_t *quality,int32_t q
 }
 
 void rsFreeDepth(RSDepth d) {delete static_cast<Frame*>(d.owner);}
+
+int32_t rsFramePixels(RSDepth image,const uint8_t *luma,int32_t yRow,const uint8_t *uv,
+                      int32_t uvRow,int32_t width,int32_t height,uint8_t *out,int32_t size) {
+    if(!image.owner || !out) return 0;
+    const auto& f=*static_cast<const Frame*>(image.owner);
+    if(size<0 || size_t(size)!=f.points.size()*8) return 0;
+    const bool color=luma && uv;
+    if(color && (width<2 || height<2 || width>16384 || height>16384 || width%2 ||
+                 height%2 || yRow<width || uvRow<width)) return 0;
+    auto byte=[](float v){return uint8_t(std::clamp(std::round(v),0.f,255.f));};
+    std::memset(out,0,size);
+    for(int y=0;y<f.height;y++) {
+        const size_t j=(2*y+1)*height/(2*f.height);
+        for(int x=0;x<f.width;x++) {
+            const size_t k=y*f.width+x;
+            if(!f.gray[k]) continue;
+            uint8_t *dst=out+8*k;
+            const float depth=-f.points[k].z;
+            uint32_t bits;
+            std::memcpy(&bits,&depth,4);
+            for(int i=0;i<4;i++) dst[i]=uint8_t(bits>>(8*i));
+            if(color) {
+                const size_t i=(2*x+1)*width/(2*f.width);
+                const float l=luma[j*yRow+i];
+                const size_t p=(j/2)*uvRow+i/2*2;
+                const float cb=uv[p]-128,cr=uv[p+1]-128;
+                dst[4]=byte(l+1.402f*cr);
+                dst[5]=byte(l-0.344136f*cb-0.714136f*cr);
+                dst[6]=byte(l+1.772f*cb);
+            } else dst[4]=dst[5]=dst[6]=f.gray[k];
+            dst[7]=f.confidence[k];
+        }
+    }
+    return 1;
+}
 
 int32_t rsGrayPoints(RSDepth image,const float *toScan,void *output,int32_t capacity) {
     if(!image.owner || !toScan || !output || capacity<0) return 0;

@@ -39,6 +39,11 @@ struct Project: Identifiable, Codable {
     var count: Int
     var radius: Float?
     var voxelSize: Float?
+    var frameCount: Int?
+    var target: V?
+    var scaleFromSensor: Float?
+    var favorite: Bool?
+    var labels: [String]?
     var folder: URL { Self.root.appendingPathComponent(id.uuidString) }
     static var root: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
     static func list() throws -> [Project] {

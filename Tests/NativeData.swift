@@ -1,0 +1,88 @@
+import Foundation
+
+@main
+struct DataCheck {
+    static func main() throws {
+        let directory = URL(fileURLWithPath:CommandLine.arguments[1],isDirectory:true)
+        try FileManager.default.createDirectory(at:Project.root,withIntermediateDirectories:true)
+        let bounds = Bounds(low:V(-0.2,-0.2,-2),high:V(0.2,0.2,-1))
+        let pts = [Point(p:bounds.low,rgb:SIMD3<UInt8>(20,130,220)),Point(p:bounds.high,rgb:SIMD3<UInt8>(0,0,0))]
+        var project = Project(name:"Lab",location:Fix(latitude:49.432198,longitude:10.123789,accuracy:400,time:Date()),
+                              extent:bounds,crop:bounds,count:2,voxelSize:0.01)
+        let manager = FileManager.default
+        defer { try? manager.removeItem(at:project.folder) }
+        try project.save(pts)
+        let archive = directory.appendingPathComponent("test.raumscan")
+        var legacy = try JSONEncoder().encode(project)
+        legacy.append(10)
+        legacy.append(Project.encode(pts))
+        let old = directory.appendingPathComponent("old.raumscan")
+        try legacy.write(to:old)
+        let legacyCopy = try ProjectBackup.readArchive(old)
+        defer { try? manager.removeItem(at:legacyCopy.folder) }
+        let legacyPoints = try legacyCopy.load()
+        precondition(legacyCopy.id != project.id && legacyPoints.last?.p == pts.last?.p)
+        for i in 1...3 {
+            let item = project.frame(i)
+            let header = FrameHeader(width:16,height:12,imageWidth:1200,imageHeight:1600,
+                intrinsics:SIMD4<Float>(1,1.3,0.47,0.53),
+                cameraToScan:[1,0,0,0, 0,1,0,0, 0,0,1,0, Float(i-1)*1.5,0,0,1],
+                seconds:Double(i-1)/2,viaAR:i<3,hasImage:i<3,gray:i==3,masked:true,overlap:nil,target:nil)
+            var bytes = Data(count:header.payloadSize)
+            bytes.withUnsafeMutableBytes { (b: UnsafeMutableRawBufferPointer) in
+                for j in 0..<(header.width*header.height) {
+                    let z: Float = j==0 ? 6 : 1
+                    b.storeBytes(of:z.bitPattern.littleEndian,toByteOffset:j*8,as:UInt32.self)
+                    b[j*8+4] = UInt8(i*30)
+                    b[j*8+5] = 90
+                    b[j*8+6] = 170
+                    b[j*8+7] = i == 3 ? 3 : (j%2 == 0 ? 1 : 2)
+                }
+            }
+            header.applyMask(to:&bytes) { $0.y > 0 }
+            try item.save(header:header,pixels:bytes,image:Data(("Image"+String(i)).utf8))
+        }
+        project.frameCount = 3
+        try project.save()
+        let frames = try project.frames()
+        precondition(frames.map(\.id) == [1,2,3])
+        var options = RebuildSettings()
+        options.skip = [2]
+        let rebuilt = try project.rebuild(options) { progress in precondition(progress>0 && progress<=1) }
+        defer { try? manager.removeItem(at:rebuilt.folder) }
+        let rebuiltPoints = try rebuilt.load()
+        precondition(rebuiltPoints.count == 2*(16*6-1))
+        precondition(rebuiltPoints.allSatisfy { $0.p.z == -1 && $0.p.y>0 && $0.rgb.x != 60 })
+        options.highestConfidence = true
+        options.objectMask = false
+        let full = try project.rebuild(options) { _ in }
+        defer { try? manager.removeItem(at:full.folder) }
+        precondition(full.count == 16*6+16*12-1)
+        let first = try frames[0].header()
+        precondition(first.point(at:0,z:5)==nil && first.point(at:70,z:.nan)==nil)
+        let path = directory.appendingPathComponent("Images.zip")
+        try project.exportImages(to:path,withDepth:true) { _ in }
+        try project.exportImages(to:directory.appendingPathComponent("Plain.zip"),withDepth:false,skipping:[3]) { _ in }
+        try ProjectBackup.write(project,to:archive)
+        try ProjectBackup.readArchive(archive,comparing:project)
+        let restored = try ProjectBackup.readArchive(archive)
+        defer { try? manager.removeItem(at:restored.folder) }
+        let restoredFiles = try restored.frames()
+        let restoredCloud = try restored.load()
+        precondition(restored.id != project.id && restoredFiles.count==3 && restoredCloud[1].p==pts[1].p)
+        let corrupted = directory.appendingPathComponent("broken.raumscan")
+        let bytes = try Data(contentsOf:archive)
+        for cut in [1,8,64,bytes.count-1,bytes.count,bytes.count+1] {
+            var broken = Data(bytes.prefix(cut))
+            if cut==bytes.count { broken[cut-3] ^= 128 }
+            if cut>bytes.count { broken.append(20) }
+            try broken.write(to:corrupted)
+            let reading = try? ProjectBackup.readArchive(corrupted)
+            precondition(reading==nil)
+        }
+        try manager.removeItem(at:project.folder)
+        let afterRemoval = try Data(contentsOf:rebuilt.frame(1).photo)
+        precondition(afterRemoval == Data("Image1".utf8))
+        print("Independent rebuild, mask, selection, clipping, validation, legacy and RGB-D backups OK")
+    }
+}

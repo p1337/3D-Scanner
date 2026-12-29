@@ -82,6 +82,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     private var chunkStart = 0
     private var recording = false
     private var draft: Draft?
+    private var recorder: Recorder?
     private var journalOK = true
     private var stopped = false
     private var sampleTime = 0.0
@@ -99,6 +100,8 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     private var forceGray = false
 
     @Published var count = 0
+    @Published var savedImages = 0
+    @Published var imageNote: String?
     @Published var status = "Kamera wird vorbereitet"
     @Published var active = false
     @Published var busy = false
@@ -240,7 +243,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             self.recording = resume
         }
     }
-    func start(radius: Float?, spacing: Float, vision: Bool) {
+    func start(radius: Float?, spacing: Float, vision: Bool, frequency: Int) {
         guard !active, ready, !busy else { return }
         let newDraft: Draft
         do { newDraft = try Draft(radius:radius,location:fix,voxel:spacing) }
@@ -257,6 +260,12 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         }
         queue.async {
             self.draft = newDraft
+            self.recorder = Recorder(project:newDraft.project,frequency:frequency) { [weak self] total,warning in
+                DispatchQueue.main.async {
+                    self?.savedImages = total
+                    self?.imageNote = warning
+                }
+            }
             self.cloud = Cloud(voxel:spacing)
             self.cloud.radius = radius
             self.useVision = vision && radius != nil && !self.direct
@@ -270,6 +279,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         queue.async {
             self.recording = false
             do {
+                _ = self.recorder?.finish()
                 try self.draft?.discard()
                 DispatchQueue.main.async { done() }
             } catch {
@@ -288,7 +298,8 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                 guard let draft = self.draft else { throw ScanError.empty }
                 let project = try draft.finish(points: self.cloud.points, bounds: self.cloud.extent,
                     location: location, heading: heading?.magneticHeading, accuracy: heading?.headingAccuracy,
-                    height: reading?.relativeAltitude.doubleValue, pressure: reading?.pressure.doubleValue)
+                    height: reading?.relativeAltitude.doubleValue, pressure: reading?.pressure.doubleValue,
+                    frameCount:self.recorder?.finish() ?? 0,target:self.cloud.target)
                 DispatchQueue.main.async { done(project) }
             } catch {
                 DispatchQueue.main.async {
@@ -375,7 +386,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                 input = FrameInput(depth:data.depthMap,confidence:quality,color:image,intrinsics:matrix)
             }
             self.show(depth,gray:gray || input == nil,dark:dim,time:time)
-            self.process(depth:depth,input:input,ar:frame.camera.transform,reliable:trackingOK,time:time,hot:hot)
+            self.process(depth:depth,input:input,ar:frame.camera.transform,reliable:trackingOK,time:time,hot:hot,photo:image)
         }
     }
 
@@ -400,7 +411,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     }
 
     private func process(depth: DepthSnapshot, input: FrameInput?, ar: simd_float4x4?,
-                         reliable: Bool, time: Double, hot: Bool) {
+                         reliable: Bool, time: Double, hot: Bool, photo: CVPixelBuffer? = nil) {
         guard depth.value.count >= 80 else {
             message("Zu wenig Tiefe · 20 cm bis 5 m Abstand")
             return
@@ -465,6 +476,10 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             sampleTime = time
         }
         let n = cloud.points.count
+        if n > 0 {
+            recorder?.capture(snapshot:depth,image:photo,gray:input == nil,pose:pose,time:time,
+                              target:cloud.target,mask:mask,hot:hot)
+        }
         if n == 0 { message("Kein Messpunkt im Ausschnitt") }
         else if hot { message("iPhone warm · Leistung angepasst") }
         else if let alignment = pose.alignment {

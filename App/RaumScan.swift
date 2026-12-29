@@ -66,9 +66,9 @@ struct Library: View {
             .confirmationDialog("Projekt auslagern?", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), presenting: pending) { project in
                 Button("Sichern und lokal entfernen", role: .destructive) { storage.backup(project, offload: true) }
             } message: { project in
-                Text("„\(project.name)“ wird im Ordner „\(storage.destination)“ gesichert und nach erfolgreichem Lesen lokal entfernt. Der iCloud-Upload kann noch ausstehen.")
+                Text("„\(project.name)“ wird im Ordner „\(storage.destination)“ gesichert und nach dem Datenabgleich lokal entfernt. Für iCloud Drive muss der Upload bestätigt sein. Bei anderen Diensten prüft die App nur die Datei vor Ort.")
             }
-            .onAppear { refresh() }
+            .onAppear { refresh(); storage.checkUploads() }
             .safeAreaInset(edge: .bottom) {
                 Button { dismiss() } label: {
                     Label("Zur Kamera", systemImage: "plus.viewfinder").frame(maxWidth: .infinity)
@@ -137,6 +137,7 @@ struct Capture: View {
     @AppStorage("forceGray") private var forceGray = false
     @AppStorage("scanSpacing") private var spacing = 0.01
     @AppStorage("subjectVision") private var useVision = true
+    @AppStorage("frequency") private var frequency = 2
     @AppStorage("lampLevel") private var level = 0.5
     @Environment(\.scenePhase) private var phase
 
@@ -205,6 +206,16 @@ struct Capture: View {
                         }.pickerStyle(.segmented)
                         Text("Im Dunkeln zeigt Auto die Tiefe in Graustufen. „LiDAR S/W“ nutzt den Tiefensensor direkt. Langsam an Kanten entlang bewegen. Eine einzelne glatte Fläche gibt zu wenig Halt.").font(.footnote)
                     }
+                    Section {
+                        Picker("Bilder pro Sekunde",selection:$frequency) {
+                            Text("Aus").tag(0)
+                            Text("1 / s").tag(1)
+                            Text("2 / s").tag(2)
+                            Text("4 / s").tag(4)
+                        }.pickerStyle(.segmented)
+                    } header: { Text("Einzelbilder und Tiefendaten") } footer: {
+                        Text("Maximale Bildrate für die spätere Neuberechnung. Auto sichert unbeschnittene Kamerabilder als JPEG, der direkte LiDAR-Modus speichert S/W-Tiefenbilder als PNG. Bilder können auch Personen und Hintergründe außerhalb des Zuschnitts zeigen.")
+                    }
                     Section("Sensoren") {
                         LabeledContent("Standort", value: scanner.accuracy.map { "± \(Int($0)) m" } ?? "Nicht verfügbar")
                         LabeledContent("Ursprung", value: "Kamera bei Scanstart")
@@ -224,7 +235,7 @@ struct Capture: View {
 
     private func shutter() {
         if !scanner.active {
-            scanner.start(radius:room ? nil : Float(radius),spacing:Float(spacing),vision:useVision)
+            scanner.start(radius:room ? nil : Float(radius),spacing:Float(spacing),vision:useVision,frequency:frequency)
         } else if scanner.count == 0 {
             discard = true
         } else { scanner.save(done: completed) }

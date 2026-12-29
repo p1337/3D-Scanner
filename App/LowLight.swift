@@ -201,6 +201,11 @@ struct LightBar: View {
                             .background(.black.opacity(0.64),in:Capsule())
                     }.accessibilityHint("Wechselt zwischen Kamera mit ARKit und direktem LiDAR-Scan.")
                 }
+                if scanner.active && scanner.savedImages > 0 {
+                    Label(scanner.savedImages.formatted(),systemImage:"photo.stack")
+                        .font(.subheadline.monospacedDigit().bold()).padding(.horizontal,12)
+                        .frame(minHeight:40).background(.black.opacity(0.65),in:Capsule())
+                }
                 Spacer()
                 Button {
                     lamp.set(!lamp.on,level:Float(level),direct:scanner.direct)
@@ -213,6 +218,10 @@ struct LightBar: View {
                 }.accessibilityLabel(lamp.on ? "Taschenlampe ausschalten" : "Taschenlampe einschalten")
                  .disabled(lamp.busy)
             }.foregroundStyle(.white)
+            if let issue = scanner.imageNote {
+                Text(issue).font(.footnote).foregroundStyle(.yellow)
+                    .padding(8).background(.black.opacity(0.75),in:RoundedRectangle(cornerRadius:12))
+            }
             if scanner.permissionDenied {
                 Button("Kamerazugriff erlauben") {
                     if let url = URL(string:UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }

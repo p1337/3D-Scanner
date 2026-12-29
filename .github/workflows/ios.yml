@@ -34,6 +34,7 @@ jobs:
       - run: |
           swiftc App/Cloud.swift App/Draft.swift Tests/main.swift -o "$RUNNER_TEMP/check"
           "$RUNNER_TEMP/check"
+          bash Tests/data.sh
       - run: bash Scripts/generate.sh
       - name: iPhone Release
         run: |
@@ -54,7 +55,7 @@ jobs:
             RaumScan.xcodeproj/
             project.yml
             README.md
-            Tests/main.swift
+            Tests/
           if-no-files-found: error
           retention-days: 7
   sign:

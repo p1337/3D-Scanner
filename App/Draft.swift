@@ -36,7 +36,7 @@ final class Draft {
     }
 
     func finish(points: [Point], bounds: Bounds, location: Fix?, heading: Double?,
-                accuracy: Double?, height: Double?, pressure: Double?) throws -> Project {
+                accuracy: Double?, height: Double?, pressure: Double?, frameCount: Int = 0, target: V? = nil) throws -> Project {
         guard !points.isEmpty else { throw ScanError.empty }
         try file?.synchronize()
         try file?.close()
@@ -47,6 +47,8 @@ final class Draft {
         project.relativeHeightChangeMeters = height
         project.pressureKPa = pressure
         project.count = points.count
+        project.frameCount = frameCount
+        project.target = target
         project.extent = bounds
         project.crop = bounds
         try project.save(length == UInt64(points.count * 15) ? nil : points)
@@ -86,6 +88,8 @@ final class Draft {
             }
             var extent = Bounds()
             for point in try project.load() { extent.add(point.p) }
+            let images = folder.appendingPathComponent("Frames")
+            project.frameCount = (try? manager.contentsOfDirectory(at:images,includingPropertiesForKeys:nil,options:.skipsHiddenFiles).count) ?? 0
             project.extent = extent
             project.crop = extent
             project.name += " · wiederhergestellt"
