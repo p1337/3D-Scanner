@@ -66,7 +66,23 @@ int main() {
             assert(std::abs(out.widthMM-out.depthMM)<.02f);
             assert(std::abs(out.baseWidthMM-out.depthMM)<.02f);
         } else assert(out.baseWidthMM==0);
+        for(float fraction:{.08f,.50f,.85f}) {
+            const auto cut=rsPrintSection(out,out.heightMM*fraction);
+            assert(cut.owner && cut.xy && cut.offsets && cut.pointCount>=3 && cut.loopCount>=1);
+            assert(cut.offsets[0]==0 && cut.offsets[cut.loopCount]==uint32_t(cut.pointCount));
+            assert(cut.areaMM2>0 && cut.perimeterMM>0);
+            rsFreePrintSection(cut);
+        }
+        rsFreePrintSection(rsPrintSection(out,-1));
         rsFreePrint(out);
+        if(trial==2 || trial==3) {
+            xyz.insert(xyz.begin()+15,{.45f,2.4f,1.3f});
+            rgb.insert(rgb.begin()+15,{255,127,0});
+            auto noisy=rsPrintableRGB(xyz.data(),rgb.data(),n+1,.004f,plan,4);
+            assert(noisy.closed && noisy.rejectedIslands>0 && noisy.retainedFraction<1);
+            assert(noisy.surface.indexCount==m.indexCount && noisy.baseWidthMM==out.baseWidthMM);
+            rsFreePrint(noisy);
+        }
         assert(!rsPrintable(xyz.data(),23,.004f,plan).closed);
         assert(!rsPrintable(nullptr,n,.004f,plan).closed);
         xyz[3]=std::numeric_limits<float>::quiet_NaN();

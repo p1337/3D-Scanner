@@ -197,7 +197,7 @@ In Safari genügt **Teilen → RaumScan-Projekt teilen → Nur sichtbare Punkte 
 
 Bei **Orbit** im Slicer **Stützmaterial** aktivieren. In PrusaSlicer 2.9.2 wurden beide 3MF und beide STL als jeweils ein geschlossener Körper erkannt. Mit 0,2 mm Schichthöhe und 0,4-mm-Düse warnt der Slicer bei deaktivierten Stützen vor langen Brücken und Überhängen. Die beiden 3MF mit automatischen Stützen liefen ohne diese Warnung. Es wurde kein physischer Testdruck durchgeführt.
 
-**Lückenschluss** ergänzt fehlende Flächen. „Klein“ schont kleine Öffnungen. „Normal“ und „Stark“ prüfen zusätzlich, ob eine Vertiefung in mehreren Richtungen von Material umgeben ist. Fehlende Geometrie wird angenähert. Maße, Zwischenräume, Standfestigkeit und Stützbedarf im Slicer kontrollieren.
+**Lückenschluss** ergänzt fehlende Flächen. Bei fehlenden Streifen versucht die App zuerst, nahe Teile zu verbinden. Für das Hauptmotiv bestimmt sie das Raster nach dem Entfernen entfernter Ausreißer erneut. Dadurch hängen Auflösung, Farben und Sockeldurchmesser vom verbleibenden Objekt ab. „Klein“ schont kleine Öffnungen. „Normal“ und „Stark“ prüfen zusätzlich, ob eine Vertiefung in mehreren Richtungen von Material umgeben ist. Fehlende Geometrie wird angenähert. Maße, Zwischenräume, Standfestigkeit und Stützbedarf im Slicer kontrollieren.
 
 **Mehrfarbiges 3MF** fasst die gemessenen Punktfarben zu maximal acht Materialien zusammen. Du kannst jeden Farbkreis ändern. Der Sockel übernimmt die dunkelste Ausgangsfarbe. Manche Slicer importieren nur die Geometrie. Filamente vor dem Druck zuordnen. Das binäre STL enthält nur die Form, in Millimetern mit Z nach oben.
 

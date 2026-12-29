@@ -245,26 +245,40 @@ struct Grid {
     std::vector<uint8_t> vox;
     Grid(int x,int y,int z,float step):w(x),h(y),d(z),plane(w*h),pitch(step),vox(size_t(plane)*d) {}
     int index(int x,int y,int z) const {return x+y*w+z*plane;}
-    // Group occupied samples with 6-connectivity, discarding detached returns.
-    int keepMain() {
-        std::vector<int> active,biggest;
-        int n=0;
-        const int dirs[6]={1,-1,w,-w,plane,-plane};
+    // Track runs along X instead of queuing every voxel of a solid. Two
+    // adjacent runs are connected only by a shared face (6-connectivity).
+    // If asked to defer removal, give gaps the configured chance to seal.
+    int keepMain(bool deferIslands=false) {
+        struct Run {int start,end;};
+        std::vector<Run> active,biggest;
+        int n=0,count=0,largest=0;
+        auto fill=[&](int i) {
+            // Stamp and erosion margins guarantee empty boundary voxels.
+            int first=i,last=i+1;
+            while(vox[first-1]==1)--first;
+            while(vox[last]==1)++last;
+            std::fill(vox.begin()+first,vox.begin()+last,2);
+            active.push_back({first,last});
+            count+=last-first;
+        };
         for(int start=0;start<int(vox.size());start++) {
-            if(vox[start]!=1) continue;
-            active.clear();active.push_back(start);vox[start]=2;n++;
+            if(vox[start]!=1)continue;
+            if(deferIslands && n) {
+                for(auto& v:vox)if(v==2)v=1;
+                return -1;
+            }
+            active.clear();count=0;fill(start);n++;
             for(size_t i=0;i<active.size();i++) {
-                for(int delta:dirs) {
-                    const int next=active[i]+delta;
-                    // Stamp padding guarantees that occupied samples are interior.
-                    if(vox[next]==1) {vox[next]=2;active.push_back(next);}
+                const auto run=active[i];
+                for(int delta:{-w,w,-plane,plane}) {
+                    for(int j=run.start+delta;j<run.end+delta;j++)if(vox[j]==1)fill(j);
                 }
             }
-            if(active.size()>biggest.size()) active.swap(biggest);
+            if(count>largest) {largest=count;active.swap(biggest);}
         }
-        if(biggest.size()<48) throw NoSolid{};
+        if(largest<48) throw NoSolid{};
         std::fill(vox.begin(),vox.end(),0);
-        for(int i:biggest) vox[i]=1;
+        for(auto run:biggest)std::fill(vox.begin()+run.start,vox.begin()+run.end,1);
         return n-1;
     }
 
@@ -475,7 +489,13 @@ struct Grid {
     }
 };
 
-RSPrint build(const std::vector<Pt>& points,Pt size,float sourcePitch,RSPrintPlan plan,float step,const uint8_t* rgb,int limit) {
+struct Refit {
+    int rejected=0;
+    std::vector<uint32_t> samples;
+};
+
+RSPrint build(const std::vector<Pt>& points,Pt size,float sourcePitch,RSPrintPlan plan,float step,
+              const uint8_t* rgb,int limit,Refit* refit) {
     auto mesh=std::make_unique<PrintMesh>();
     const bool automatic=plan.baseShape==3;
     float thickness=automatic?5.f:plan.baseShape==0?0:plan.baseHeightMM;
@@ -507,7 +527,16 @@ RSPrint build(const std::vector<Pt>& points,Pt size,float sourcePitch,RSPrintPla
         for(int off:ball) grid.vox[i+off]=1;
     }
     std::vector<uint8_t>().swap(occupied);
-    int islands=grid.keepMain();
+    int islands=grid.keepMain(seal>0);
+    const bool joined=islands<0;
+    if(joined) {
+        // A missing band across a small object can split it in half. Give
+        // closeOpenings a chance to join it before throwing away a half.
+        grid.closeOpenings(seal);
+        islands=grid.keepMain();
+    }
+    const bool recheck=refit && islands>0 && seal>0;
+    if(recheck)refit->samples.reserve(points.size());
     int retained=0;
     Bounds kept;
     std::unique_ptr<printcolor::Samples> colors;
@@ -520,11 +549,22 @@ RSPrint build(const std::vector<Pt>& points,Pt size,float sourcePitch,RSPrintPla
         const int x=cx+int(std::lround(p.x/step)),y=floor+int(std::lround(p.y/step)),z=cz+int(std::lround(p.z/step));
         if(grid.vox[grid.index(x,y,z)]!=0) {
             retained++;kept.add(p);
+            if(recheck)refit->samples.push_back(uint32_t(i));
             if(colors) colors->add({p.x,p.y,p.z},rgb+3*i);
         }
     }
     const float fraction=float(retained)/points.size();
     if(fraction<0.20f) throw NoSolid{};
+    if(recheck && retained>=24 && size_t(retained)<points.size()) {
+        // A single stray return metres away can dominate the original
+        // extent, step and colour search. Refit the original measurements
+        // once the principal component has been identified.
+        const Pt removed=size-kept.size();
+        if(std::max({removed.x,removed.y,removed.z})>step*0.25f) {
+            refit->rejected=islands;
+            return {};
+        }
+    }
     float baseWidth=0;
     if(base) {
         // Find where the real feet touch. Include those contact patches even
@@ -555,7 +595,7 @@ RSPrint build(const std::vector<Pt>& points,Pt size,float sourcePitch,RSPrintPla
             if(inside) for(int y=bottom;y<=top;y++) grid.vox[grid.index(x,y,z)]=1;
         }
     }
-    grid.closeOpenings(seal);
+    if(!joined)grid.closeOpenings(seal);
     int level=0;
     Grid::Opening opening;
     if(automatic || plan.baseShape==0) {
@@ -629,7 +669,7 @@ RSPrint build(const std::vector<Pt>& points,Pt size,float sourcePitch,RSPrintPla
 }
 } // namespace
 
-static RSPrint printable(const float *xyz,const uint8_t *rgb,int32_t count,float sourcePitch,RSPrintPlan plan,int limit) {
+static RSPrint printable(const float *xyz,const uint8_t *rgb,int32_t count,float sourcePitch,RSPrintPlan plan,int limit,int passes=2) {
     if(!xyz || count<24 || count>750000 || !(sourcePitch>=0.0001f && sourcePitch<=0.2f) ||
        !(plan.objectHeightMM>=5 && plan.objectHeightMM<=5000) ||
        plan.baseShape<0 || plan.baseShape>3 || plan.detail<0 || plan.detail>2 ||
@@ -657,7 +697,31 @@ static RSPrint printable(const float *xyz,const uint8_t *rgb,int32_t count,float
         float step=std::max({0.055f,std::max({size.x,size.y,size.z,pad})/cells,
                              inputPitch*(plan.detail==0?0.86f:plan.detail==1?0.61f:0.47f)});
         for(int attempt=0;attempt<5;attempt++) {
-            try {return build(points,size,inputPitch,plan,step,rgb,limit);}
+            try {
+                Refit refit;
+                auto result=build(points,size,inputPitch,plan,step,rgb,limit,passes>0?&refit:nullptr);
+                if(!refit.rejected)return result;
+                std::vector<Pt>().swap(points);
+                const size_t n=refit.samples.size();
+                std::vector<float> subset;
+                std::vector<uint8_t> colors;
+                subset.reserve(n*3);
+                if(rgb)colors.reserve(n*3);
+                for(auto i:refit.samples) {
+                    const uint32_t first=3*i;
+                    for(uint32_t j=first;j<first+3;j++) {
+                        subset.push_back(xyz[j]);
+                        if(rgb)colors.push_back(rgb[j]);
+                    }
+                }
+                std::vector<uint32_t>().swap(refit.samples);
+                result=printable(subset.data(),rgb?colors.data():nullptr,int32_t(n),sourcePitch,plan,limit,passes-1);
+                if(!result.closed)return {};
+                result.rejectedIslands+=refit.rejected;
+                result.retainedFraction*=float(n)/count;
+                if(result.retainedFraction<.20f) {rsFreePrint(result);return {};}
+                return result;
+            }
             catch(TooLarge&) {step*=1.32f;}
         }
     } catch(...) {}
