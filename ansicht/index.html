@@ -8,9 +8,9 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Punktwolke · RaumScan</title>
 <link rel="icon" href="../icon.png">
-<link rel="stylesheet" href="viewer.css?v=5">
-<script src="diagnose.js?v=1" defer></script>
-<script src="viewer.js?v=5" defer></script>
+<link rel="stylesheet" href="viewer.css?v=6">
+<script src="diagnose.js?v=2" defer></script>
+<script src="viewer.js?v=6" defer></script>
 </head>
 <body>
 <main>
@@ -54,6 +54,7 @@
 <button id="rotate" class="round" title="Automatisch drehen" aria-label="Automatisch drehen" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 10C-2 11 0 17 10 17h3m2-7c9 0 9 6 3 6M10 14l3 3-3 3M8 11V5h8v6"/></svg></button>
 <button id="measure" class="round" aria-label="Abstand messen" title="Abstand messen" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m3 15 12-12 6 6L9 21zM6 12l3 3m0-6 2 2m1-5 3 3"/></svg></button>
 </div>
+<button id="metrics" hidden class="round" title="Messwerte" aria-label="Messwerte" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M4 4v16h16M8 15v-3m5 3V6m5 9V9"/></svg></button>
 <output id="message" aria-live="polite">Lade die 3D-Punkte …</output>
 </section>
 <section class="tools">
@@ -80,6 +81,11 @@
 <p class="hint" id="progress" role="status"></p>
 </section>
 </main>
+<dialog id="measurements" aria-labelledby="metricsTitle">
+<div class="metricTop"><h2 id="metricsTitle">Messwerte</h2><button id="metricsDone" autofocus>Fertig</button></div>
+<dl id="values"></dl>
+<p id="analysis" role="status"></p>
+</dialog>
 <dialog id="about">
 <h2>RaumScan im Browser</h2>
 <p>Öffne eine <b>.raumscan</b>-Datei ab Format 2. Die Ansicht liest die Projektbeschreibung und die Punktwolke direkt auf deinem Gerät. Deine Datei wird nicht hochgeladen. Die App auf dem iPhone wird für einen neuen Scan benötigt.</p>

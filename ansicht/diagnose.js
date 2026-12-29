@@ -49,9 +49,65 @@ const ScanPacket = (() => {
       report.selected={stage:selected.stage,quality:count(selected.recipe?.quality,2),
         pitchMM:mm(selected.pitch),faces:count(selected.triangles,1000000),
         photos:count(selected.photos,10000),texturePercent:count(selected.coverage,100),
-        usesDepth:selected.recipe?.fusion===true};
+        usesDepth:selected.recipe?.fusion===true,normalDistance:selected.recipe?.normalDistance===true};
     }
     return report;
+  }
+
+  // Seek across the RGB-D and photo blocks. Decode only a bounded sample
+  // of the tiny JSON headers, just like DriveReport on the iPhone. Never
+  // retain per-image camera transforms, absolute times or raw sensor data.
+  async function inspect(blob,offset,n,crc,signal,progress) {
+    const ok=value=>{if(!value)throw Error('Ungültige Bilddaten.');};
+    ok(count(n,20000)>0);
+    const sampled=Math.min(n,512),decoder=new TextDecoder('utf-8',{fatal:true});
+    const result={sampled,photos:0,grayscale:0,manual:0,masked:0,unreadable:0};
+    const totals={overlap:[],depthFraction:[],detail:[]};
+    function active() {
+      if(signal.aborted)throw new DOMException('Abgebrochen','AbortError');
+    }
+    async function read(length) {
+      active();
+      ok(offset+length<=blob.size);
+      const data=await blob.slice(offset,offset+length).arrayBuffer();
+      active();
+      ok(data.byteLength===length);
+      offset+=length;
+      return data;
+    }
+    async function prefix(limit) {
+      const head=new DataView(await read(8)),length=head.getUint32(0,true);
+      ok(length>0 && length<=limit && offset+length<=blob.size);
+      return [length,head.getUint32(4,true)];
+    }
+    let next=0,nextSample=0;
+    for(let i=0;i<n;i++) {
+      const [length,expected]=await prefix(65536);
+      let pixels=0;
+      if(i===next) {
+        const bytes=new Uint8Array(await read(length));
+        ok(crc(bytes)===expected);
+        const h=JSON.parse(decoder.decode(bytes));
+        ok(count(h.width,2048)>=8 && count(h.height,2048)>=8 && h.width*h.height<=1500000);
+        pixels=h.width*h.height;
+        for(const [key,field] of [['hasImage','photos'],['gray','grayscale'],['manual','manual'],['masked','masked']]) {
+          ok((key==='manual' && h[key]==null) || typeof h[key]==='boolean');
+          if(h[key]===true)result[field]++;
+        }
+        for(const [key,field] of [['overlap','overlap'],['depthFraction','depthFraction'],['detailScore','detail']])
+          if(num(h[key],1)!=null)totals[field].push(h[key]);
+        next=sampled===1 ? n:Math.floor((++nextSample)*(n-1)/(sampled-1));
+      } else offset+=length;
+      const [depthLength]=await prefix(12000000);
+      ok(!pixels || depthLength===8*pixels);
+      offset+=depthLength;
+      const [photoLength]=await prefix(32*1024*1024);
+      offset+=photoLength;
+      if(i%16===0 || i===n-1)progress(i+1,n);
+    }
+    for(const [key,values] of Object.entries(totals))
+      if(values.length)result[key]=values.reduce((a,b)=>a+b)/values.length;
+    return result;
   }
 
   const bytes=text=>new TextEncoder().encode(text);
@@ -155,5 +211,5 @@ const ScanPacket = (() => {
     const archive=pack([['Protokoll.json',report],['Ansichten.jpg',preview],['Punktwolke.ply',ply(cloud)]],crc);
     return new File(archive,stem+'.zip',{type:'application/zip'});
   }
-  return Object.freeze({summary,file});
+  return Object.freeze({summary,file,inspect});
 })();

@@ -74,3 +74,15 @@ dialog::backdrop{background:#060809c9}dialog h2{margin:0}dialog p{color:#c9d2db}
   .start h2,.start p,.start #startInfo{margin:4px auto;font-size:13px}
   .start h2{font-size:23px}.start .primary{min-height:44px}#startDemo{margin:0;min-height:40px}
 }
+
+#metrics{position:absolute;bottom:15px;left:max(16px,env(safe-area-inset-left))}
+#measurements{max-height:min(85dvh,670px);padding:18px 22px;overscroll-behavior:contain}
+.metricTop{display:flex;justify-content:space-between;align-items:center;gap:12px}
+#metricsDone{color:var(--accent);min-height:44px}
+#values{display:grid;grid-template-columns:1fr auto;margin:10px 0 0;font-variant-numeric:tabular-nums}
+#values>*{margin:0;padding:9px 0;border-top:1px solid #ffffff16}
+#values dt{color:#c3c6d0}
+#values dd{text-align:right;font-weight:600;padding-left:9px}
+#analysis{margin:10px 0 0;font-size:13px;color:#b1b8c5}
+#analysis[data-error=true]{color:#ffb996}
+@media(max-width:365px){#measurements{font-size:14px;padding:12px 16px}#metrics{bottom:9px;left:10px}}
