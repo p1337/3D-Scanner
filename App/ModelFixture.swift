@@ -35,7 +35,7 @@ extension Fixture {
             throw NSError(domain:"Test",code:43,userInfo:[NSLocalizedDescriptionKey:"Restored \(rebuilt.triangles) faces, \(rebuilt.photoCount) photos · "+metrics])
         }
         for file in try [rebuilt.usdz(),rebuilt.glb(),rebuilt.obj()] {
-            try manager.moveItem(at:file,to:backup.appendingPathComponent(file.lastPathComponent))
+            try manager.moveItem(at:file,to:backup.appendingPathComponent("Bearbeitet-"+file.lastPathComponent))
         }
         return (base,output,metrics+" · cache, archived replay and USDZ/GLB/OBJ")
     }
