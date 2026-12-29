@@ -42,6 +42,7 @@ rm -f "$root/error.txt" "$root/$mode.ready"
 xcrun simctl launch --terminate-running-process "$device" "$bundle" "--rs-test-$mode"
     attempts=75
     if [[ "$mode" == movie || "$mode" == photoModel ]]; then attempts=180; fi
+    if [[ "$mode" == darkScan ]]; then attempts=305; fi
     if [[ "$mode" == movieFull ]]; then attempts=1140; fi
     for ((poll=0;poll<attempts;poll++)); do
         if test -f "$root/$mode.ready" || test -f "$root/error.txt"; then break; fi

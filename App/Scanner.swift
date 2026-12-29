@@ -50,7 +50,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     init(forceDirect: Bool = false) {
         let explicit = UserDefaults.standard.bool(forKey:"directLiDAR")
         #if targetEnvironment(simulator) && DEBUG
-        direct = Fixture.mode == "depth" || explicit || forceDirect
+        direct = Fixture.mode == "depth" || Fixture.mode == "darkScan" || explicit || forceDirect
         #else
         direct = explicit || forceDirect
         #endif
@@ -167,6 +167,10 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         guard !visible else { return }
         visible = true
         #if targetEnvironment(simulator) && DEBUG
+        if Fixture.mode == "darkScan" {
+            Task { @MainActor in await self.exerciseDepthSession() }
+            return
+        }
         if Fixture.mode == "depth" {
             do {
                 let image = try Fixture.sensor()
@@ -702,3 +706,66 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         }
     }
 }
+
+#if targetEnvironment(simulator) && DEBUG
+extension Scanner {
+    /// Exercise the production recording path off-device, with real metric
+    /// displacement, a pause, a manual depth image and a saved project.
+    @MainActor
+    private func exerciseDepthSession() async {
+        do {
+            view.scene?.rootNode.addChildNode(cloudRoot)
+            let initial = try Fixture.sensor()
+            show(initial,gray:true,dark:true,time:1)
+            process(depth:initial,input:nil,ar:nil,reliable:false,time:1,hot:false)
+            await withCheckedContinuation { wait in DispatchQueue.main.async { wait.resume() } }
+            guard ready else { throw ScanError.empty }
+            start(radius:nil,spacing:0.01,vision:false,frequency:2,adaptive:true)
+            guard active else { throw ScanError.empty }
+            for i in 0...24 {
+                let depth = try Fixture.sensor(travel:Float(i)*0.008)
+                let time = 3.0+Double(i)*0.08
+                if i==3 { takePhoto() }
+                if i==8 || i==10 { togglePause() }
+                let previous = count
+                await withCheckedContinuation { wait in
+                    queue.async {
+                        self.report(depth,time:time,dim:true,gray:true,tracking:"Tiefenabgleich",calibration:"LiDAR")
+                        self.show(depth,gray:true,dark:true,time:time)
+                        self.process(depth:depth,input:nil,ar:nil,reliable:false,time:time,hot:false)
+                        _ = self.recorder?.finish()
+                        DispatchQueue.main.async { wait.resume() }
+                    }
+                }
+                if paused && previous != count { throw RecordIssue.corrupt }
+            }
+            guard count>45_000, savedImages>=4, !trackingLost, error==nil else {
+                Fixture.report("Capture failed at \(count) points, \(savedImages) shots. \(status)",error:true)
+                return
+            }
+            togglePoints()
+            save { project in
+                self.busy = false
+                do {
+                    let points = try project.load()
+                    let frames = try project.frames().map { try $0.header() }
+                    let numManual = frames.filter { $0.manual == true }.count
+                    let first = frames.first!.cameraToScan, last = frames.last!.cameraToScan
+                    let expected = Float(frames.last!.seconds)*0.10
+                    guard frames.allSatisfy({ $0.gray && !$0.hasImage && !$0.viaAR }),numManual==1,
+                          points.allSatisfy({ $0.rgb.x==$0.rgb.y && $0.rgb.x==$0.rgb.z }),
+                          first[12]==0, first[13]==0, first[14]==0,
+                          abs(last[12]+expected)<0.02,abs(last[13])<0.015,abs(last[14])<0.015 else {
+                        Fixture.report("Invalid motion at \(last[12]), expected \(-expected) m, manual \(numManual)",error:true)
+                        return
+                    }
+                    let path = Project.root.appendingPathComponent("export")
+                    try FileManager.default.createDirectory(at:path,withIntermediateDirectories:true)
+                    try ProjectBackup.write(project,to:path.appendingPathComponent("DarkTest.raumscan"))
+                    Fixture.report("Dark scan · \(points.count) points · \(frames.count) PNG · one manual · last X \(last[12]) m, expected \(-expected) m")
+                } catch { Fixture.report(String(describing:error),error:true) }
+            }
+        } catch { Fixture.report(String(describing:error),error:true) }
+    }
+}
+#endif

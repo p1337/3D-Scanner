@@ -13,7 +13,7 @@ enum Fixture {
     }
 
     /// An offset sphere in a rectangular niche. Sensor coordinates are landscape.
-    static func sensor(flat: Bool = false) throws -> DepthSnapshot {
+    static func sensor(flat: Bool = false, travel: Float = 0) throws -> DepthSnapshot {
         let w = 256, h = 192
         var raw: CVPixelBuffer?
         guard CVPixelBufferCreate(nil,w,h,kCVPixelFormatType_DepthFloat32,nil,&raw) == kCVReturnSuccess, let d = raw,
@@ -23,12 +23,15 @@ enum Fixture {
         for y in 0..<h {
             for x in 0..<w {
                 let u = (Float(x)+0.5-128)/206, v = (Float(y)+0.5-96)/206
-                let wall = min(3.2,0.93/max(0.01,abs(v)),1.18/max(0.01,abs(u)))
-                let a = u*u+v*v+1, b: Float = 1.48+0.07*u-0.09*v
-                let c: Float = 1.48*1.48+0.07*0.07+0.09*0.09-0.4*0.4
+                let side: Float = v>0 ? 0.93-travel : 0.93+travel
+                let wall = min(3.2,side/max(0.01,abs(v)),1.18/max(0.01,abs(u)))
+                let offset = Float(0.09)+travel
+                let a = u*u+v*v+1, b: Float = 1.48+0.07*u-offset*v
+                let c: Float = 1.48*1.48+0.07*0.07+offset*offset-0.4*0.4
                 let discriminant = b*b-a*c
                 var z = discriminant < 0 ? wall : (b-sqrt(discriminant))/a
-                if u>0.28 && abs(v+0.068)<0.3 { z = min(z,1.44+0.1*v) }
+                let box = (Float(1.44)+0.07*travel)/(1-Float(0.07)*v)
+                if u>0.28 && abs(v*box+travel+0.1)<0.43 { z = min(z,box) }
                 if flat { z = 1.7 }
                 base.storeBytes(of:z,toByteOffset:y*step+4*x,as:Float.self)
             }
@@ -144,7 +147,7 @@ struct SimulatorHarness: View {
     @State private var message = "Testdaten werden angelegt"
     var body: some View {
         Group {
-            if Fixture.mode == "depth" { ScannerHome() }
+            if Fixture.mode == "depth" || Fixture.mode == "darkScan" { ScannerHome() }
             else if let test {
                 switch Fixture.mode {
                 case "cleanup": CleanupStudio(project:.constant(test),points:points)
@@ -170,7 +173,7 @@ struct SimulatorHarness: View {
             } else { ProgressView(message) }
         }.environmentObject(storage).preferredColorScheme(.dark).tint(.mint)
         .task {
-            guard Fixture.mode != "depth" else { return }
+            guard Fixture.mode != "depth" && Fixture.mode != "darkScan" else { return }
             do {
                 let project: Project
                 if Fixture.mode=="photos" { project = try Fixture.photos() }
