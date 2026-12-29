@@ -1,6 +1,6 @@
 # RaumScan für iPhone mit LiDAR
 
-[**In Safari installieren**](https://p1337.github.io/3D-Scanner/) · [Übungsprojekt laden](https://p1337.github.io/3D-Scanner/demo/Orbit.raumscan) · [3MF mit Sockel](https://p1337.github.io/3D-Scanner/demo/Orbit-115mm.3mf)
+[**In Safari installieren**](https://p1337.github.io/3D-Scanner/) · [Übungsprojekt laden](https://p1337.github.io/3D-Scanner/demo/Orbit.raumscan) · [Orbit in 3D öffnen](https://p1337.github.io/3D-Scanner/demo/Orbit.usdz) · [3MF mit Sockel](https://p1337.github.io/3D-Scanner/demo/Orbit-115mm.3mf)
 
 Kostenlose native iPhone-App ab iOS 17. Der Scan, die Bilderkennung, die Modellberechnung und der Export laufen auf dem Gerät. Die App hat kein Abo und keinen Scanserver. Für die Verteilung per Ad-hoc-Profil sind ein Apple-Entwicklerkonto und ein im Profil registriertes Gerät erforderlich. Der Store zeigt die derzeit signierte Version. Im Hauptzweig können bereits neuere Funktionen enthalten sein.
 
@@ -13,6 +13,8 @@ Kostenlose native iPhone-App ab iOS 17. Der Scan, die Bilderkennung, die Modellb
 5. Im Editor mit einem Finger drehen, mit zwei Fingern zoomen. Für einen Abstand zwei Punkte antippen. Die Messung trifft den vordersten erfassten Punkt in der Nähe des Sichtstrahls. Für eine bessere Auswahl hineinzoomen.
 
 **Orbit** ist ein selbst erzeugter, 364 mm hoher Spielzeugastronaut mit 23.734 Punkten und 28 simulierten RGB-D-Ansichten. An ihm lassen sich Kamerapositionen, Einzelbilder, Tiefenfusion, Splats und Druck unabhängig von Licht und Sensoren prüfen. Das Druckbeispiel hat 110 mm Motivhöhe und einen 5 mm hohen Sockel. Die Testdaten gelangen ausschließlich über das geöffnete Beispiel in die Projektliste.
+
+**Atelier** öffnet über **Projekte → Filtermenü → Übungsraum öffnen** einen weiteren Testscan. Der Raum ist 5,20 m breit, 3,60 m tief und 2,70 m hoch. Er hat eine Tür, ein Fenster und einen Tisch. Die Grundfläche ist 18,72 m². Die Kamera befindet sich am Ursprung auf 1,45 m Höhe. Unter **Grundriss und Schnitt** lässt sich bei Z = −0,30 m durch Tür und Fenster schneiden. Die Messpunkte sind synthetisch und ausschließlich für Funktionsprüfungen geeignet.
 
 ## Im Dunkeln scannen
 
@@ -32,13 +34,25 @@ Die metrische Geometrie kommt von LiDAR und Kamerakalibrierung. **Maßstab prüf
 
 ## Bilder und Nachberechnung
 
-In den Optionen 1, 2 oder 4 Aufnahmen je Sekunde als Obergrenze wählen oder die Aufzeichnung ausschalten. Bei Wärme oder ausgelastetem Bildencoder kann die tatsächliche Rate niedriger sein. Für den Live-Scan werden davon unabhängig mehr Tiefenbilder verarbeitet. Bis zu 750.000 Punkte sind im Arbeitsspeicher vorgesehen.
+In den Optionen 1, 2 oder 4 Aufnahmen je Sekunde als Obergrenze wählen oder die Aufzeichnung ausschalten. Bei Wärme oder ausgelastetem Bildencoder kann die tatsächliche Rate niedriger sein. Für den Live-Scan werden davon unabhängig mehr Tiefenbilder verarbeitet. Bis zu 750.000 Punkte sind im Arbeitsspeicher vorgesehen. Wenn **Raster für große Räume anpassen** aktiviert ist, vergrößert sich der Abstand bei Bedarf schrittweise bis 80 mm. Jede verbleibende Messung behält Position und Farbe. Die gesicherten Tiefenbilder behalten ihre Auflösung. Über die Einzelbilder lässt sich ein kleinerer Bereich mit feinerem Raster berechnen.
 
 * **Einzelbilder** öffnet die Galerie. Ein Bild antippen, um es separat zu teilen und lokal Motive, Text oder Barcodes zu erkennen. Übernommene Begriffe sind in der Projektliste durchsuchbar.
 * **Berechnen** erzeugt eine eigene Punktwolke aus ausgewählten Aufnahmen. Punktabstand, Messqualität, Tiefenkanten, Objektmaske und Zuschnitt sind einstellbar. Neu berechnete Kopien behalten die ursprünglichen Bilder für weitere Bearbeitungen.
 * **3D-Modell** erstellt eine schnelle farbige Oberfläche aus den Punkten. **Tiefenfusion** integriert bis zu 160 zeitlich verteilte RGB-D-Bilder in ein Distanzfeld (TSDF). Jede rekonstruierte Stelle benötigt mindestens zwei Beobachtungen. Die zuletzt berechnete Oberfläche wird für den Modellexport verwendet. Bei wenig Überlappung die schnelle Oberfläche wählen.
+* **Fototextur berechnen** steht nach der Oberflächenberechnung im Modell zur Verfügung. Die App prüft die Kamerawinkel und Sichtbarkeit anhand von bis zu 64 gespeicherten RGB-D-Aufnahmen. Sie überträgt die Kamerafotos auf eine Textur mit bis zu 4096 × 4096 Pixeln. Für fehlende Bereiche gelten die gemessenen Punktfarben. Der angezeigte Anteil zählt Dreiecke, keine Quadratmeter. Einzelne Nähte können bei unterschiedlichen Belichtungen oder Positionsfehlern sichtbar werden. Erzeugte Oberflächen und Texturen bei Bedarf exportieren. Beim erneuten Öffnen können sie aus den Originaldaten rekonstruiert werden.
+* **Punkte bearbeiten** entfernt automatisch eine untere Auflagefläche oder eine angetippte, leicht geneigte Ebene. **Objekt** behält eine zusammenhängende Punktgruppe. Unter **Inseln** wählt man die Mindestzahl verknüpfter Punkte. **Radierer** entfernt die Punkte in einem einstellbaren 3D-Radius. Bis zu zwölf Schritte lassen sich zurücknehmen. **Als Kopie sichern** erhält das Original. Wer später aus den vollständigen Einzelbildern neu rechnet, kann dabei manuell entfernte Bereiche wiederherstellen.
 * **Splats** erzeugt aus der lokalen Oberflächengeometrie anisotrope 3D-Gaußverteilungen. Bei passenden Kamerabildern optimiert die App Farbe und Deckkraft anhand der Bildfehler. Positionen und Form bleiben in der Optimierung fest, Farben sind unabhängig vom Blickwinkel. Das Vorschaufenster rendert mit Metal. Die Regler für Größe und Hintergrund ändern nur die Anzeige.
 * **Breite, Höhe, Tiefe** begrenzen den sichtbaren Ausschnitt. Die zwei Regler legen je Achse Unter- und Obergrenze fest. **Sichern** merkt sich die Grenzen. **Zurücksetzen** und **Sichern** hebt den Zuschnitt wieder auf.
+
+## Grundrisse, Schnitte und Maße
+
+Mit **Grundriss und Schnitt** entsteht ein horizontales oder vertikales Schnittband aus dem aktuell sichtbaren Teil der Punktwolke. Das Schnittmaß bezieht sich auf den lokalen Kameranullpunkt. Die grauen Punkte zeigen örtlich zusammengefasste Messungen. Türkise Linien sind Vorschläge aus einem geometrischen Ausgleich. Eine Kante kann auch ein Schrank oder eine Tischplatte sein. Überprüfe Kanten und Öffnungen am Original.
+
+1. Zwischen **Grundriss**, **Vorne** und **Seite** wählen. Höhe und Breite so einstellen, dass die gesuchten Kanten gut sichtbar sind.
+2. In der 2D-Ansicht zoomen und verschieben. Mit aktivem **Einrasten** werden erkannte Ecken, Endpunkte oder nahe Messpunkte bevorzugt. Durch Antippen entsteht eine Messkette. **Fläche schließen** zeigt Umfang und Fläche in der Schnittebene.
+3. Über **Sichern** eine benannte Ansicht mit Messung im Projekt ablegen. Bis zu 48 Schnitte bleiben in der Projektsicherung erhalten. Eine Maßstabskorrektur passt sie mit an. Gesicherte Ansichten beziehen sich auf das Koordinatensystem des Projekts. Liegt ein Schnitt außerhalb eines neuen Zuschnitts, zuerst den Zuschnitt zurücksetzen.
+4. Über das Teilen-Symbol maßstäblich als A4-PDF exportieren. Für den angegebenen Maßstab mit 100 % ohne Seitenanpassung drucken. Als Bild wird ein PNG erzeugt.
+5. Die DXF-Datei enthält Meter. **Flach** legt die Projektion in Z = 0 ab. **Im 3D-Projekt** erhält die Lage im gemeinsamen System der Punktwolke und projiziert alle Punkte auf die Schnittebene. Die Layer RS_POINTS, RS_EDGES, RS_MEASURE und RS_ORIGIN trennen Projektionspunkte, erkannte Linien, Messkette und Projektnullpunkt.
 
 ## Export für Revit und andere Programme
 
@@ -47,6 +61,8 @@ In den Optionen 1, 2 oder 4 Aufnahmen je Sekunde als Obergrenze wählen oder die
 | Autodesk ReCap und Revit | E57 mit RGB oder ASCII-PTS mit XYZ, Intensitätsplatzhalter 0 und RGB. Meter, Z nach oben |
 | CloudCompare | RGB-PLY oder E57, Meter, Z nach oben |
 | Apple Quick Look und AR | USDZ mit Farbtextur, Meter, Y nach oben |
+| 3D-Austausch | GLB (glTF 2.0) oder ZIP mit OBJ, MTL und PNG. Meter, Y nach oben |
+| Schnitte | DXF in Metern, A4-PDF mit Maßstab oder PNG |
 | Video | MP4 mit H.264, 1080 × 1080, 30 Bilder/s, eine achtsekündige Kamerafahrt |
 | Gaussian Splatting | Binäre Gaussian-PLY mit Z nach oben oder SPLAT mit 32 Byte je Element. Die hohen SH-Koeffizienten der PLY sind null |
 | 3D-Druck | 3MF mit Millimeterangabe oder binäres STL mit Zahlenwerten in Millimetern, Z nach oben |
@@ -75,7 +91,7 @@ Ein Ad-hoc-Build braucht ein gültiges Profil und eine dazu passende Apple-Distr
 
 ### Lokale Regressionsprüfungen
 
-Swift, Python 3, C++17 und zlib werden vorausgesetzt. Für die externen Dateileser werden je nach Test NumPy, Pillow, pye57, usd-core, trimesh, lib3mf und plyfile benötigt.
+Swift, Python 3, C++17 und zlib werden vorausgesetzt. Für die externen Dateileser werden je nach Test NumPy, Pillow, pye57, usd-core, trimesh, lib3mf, ezdxf und plyfile benötigt. Für die glTF-Prüfung dient das npm-Paket gltf-validator.
 
 ```sh
 swiftc App/Cloud.swift App/Draft.swift Tests/main.swift -o /tmp/raumcheck
@@ -90,4 +106,8 @@ python3 Tests/surface.py
 python3 Tests/splats.py
 python3 Tests/print_mesh.py
 python3 Tests/practice.py
+python3 Tests/cleanup.py
+python3 Tests/plan.py
+python3 Tests/models.py
+python3 Tests/paint.py
 ```

@@ -79,10 +79,16 @@
 </div>
 <h2>Neuigkeiten</h2>
 <p class="meta" id="build">Version 0.1.0 · In Vorbereitung</p>
+<p><b>Grundrisse und Schnitte.</b> Im Projekt kannst du eine Schnitthöhe wählen, Ecken antippen und Flächen messen. Exportiere einen A4-Plan, eine PNG-Datei oder eine DXF-Zeichnung in Metern. Mit „Übungsraum öffnen“ im Filtermenü kannst du das an einem 18,72 m² großen Raum testen.</p>
+<p><b>Punkte bearbeiten.</b> Entferne Boden oder Tisch, stelle ein Objekt frei oder radiere einzelne Stellen weg. Die bearbeitete Punktwolke wird als eigenes Projekt gespeichert.</p>
+<p><b>Oberflächen aus Fotos.</b> Nach der Tiefenfusion kannst du die gespeicherten Fotos auf das Modell übertragen. Mit passenden Aufnahmen bekommt das Modell eine Textur mit bis zu 4096 × 4096 Pixeln. Für den Austausch stehen jetzt auch GLB und OBJ zur Wahl.</p>
+<p><b>Lange Raumscans.</b> Bei Platzbedarf lässt sich der Punktabstand automatisch vergrößern. Die gespeicherten Tiefenbilder behalten ihre Auflösung.</p>
+<details><summary>Dunkelheit, Tiefenfusion und Splats</summary>
 <p><b>Hilfe im Dunkeln.</b> Bleiben bei einem dunklen Bild die Tiefen aus oder stockt die Kamera vor dem Scan, probiert RaumScan direkten LiDAR-Zugriff. Unter „Optionen“ siehst du die Zahl der gültigen Messungen und kannst den Sensorstatus ohne Bilder oder Standort teilen.</p>
 <p><b>Tiefenfusion.</b> Aus mindestens zwei überlappenden Aufnahmen berechnest du eine gemeinsame Oberfläche. Die App übernimmt den Maßstab, deinen Ausschnitt und die Bildauswahl. Auch USDZ und Video verwenden die zuletzt berechnete Oberfläche.</p>
 <p><b>Gaussian Splatting.</b> Tippe im Projekt auf „Splats“. RaumScan richtet die einzelnen Elemente an der Oberfläche aus und verfeinert Farbe und Deckkraft mit den verfügbaren Farbbildern. Die Vorschau lässt sich drehen und als Gaussian-PLY oder SPLAT exportieren.</p>
 <p><b>Maßstab und Karte.</b> Zwei bis drei Referenzpunkte oder Kugelmitten helfen, den Maßstab in einer Kopie zu korrigieren. Während des Scans zeigt eine Karte deinen Weg und beim Objekt die erfassten Blickrichtungen.</p>
+</details>
 <details><summary>Bilder, 3D-Druck und Sicherung</summary>
 <p><b>Fotos und Tiefendaten.</b> Neue Scans speichern standardmäßig bis zu zwei Einzelbilder pro Sekunde. Tippe im Projekt auf „Einzelbilder“, um ein Foto zu teilen, Bilder abzuwählen oder den Scan neu zu berechnen. Die neue Punktwolke wird als eigenes Projekt gespeichert.</p>
 <p><b>3D-Druck.</b> Schneide den Boden und die Umgebung ab. Öffne „Exportieren“ → „3D-Druck“. Bestimme die Höhe in Millimetern und wähle auf Wunsch einen runden oder quadratischen Sockel. Drehe die Vorschau und prüfe das Ergebnis in deinem Slicer. Zur Auswahl stehen 3MF und STL.</p>
@@ -95,7 +101,7 @@
 <p>Bei Licht erfasst der automatische Modus farbige Punkte. Metal berechnet die 3D-Positionen, Apple Vision kann das anvisierte Objekt lokal freistellen.</p>
 <p>Die erste stabile Kameraposition bestimmt den Ursprung. RaumScan erfasst Punkte bis fünf Meter Entfernung. Für einzelne Objekte wählst du einen kleineren Radius.</p>
 <p>In deinen Projekten kannst du den Scan drehen, Abstände prüfen und die Punktwolke zuschneiden. Die ursprüngliche Aufnahme bleibt dabei erhalten.</p>
-<p>Projekte lassen sich in einem gewählten iCloud-Drive-Ordner sichern. Zum Export stehen E57, PTS, RGB-PLY, USDZ und MP4 zur Auswahl.</p>
+<p>Projekte lassen sich in einem gewählten iCloud-Drive-Ordner sichern. Zum Export stehen E57, PTS, RGB-PLY, USDZ, GLB, OBJ und MP4 zur Auswahl.</p>
 </details>
 <details><summary>Punktwolken in Revit verwenden</summary><p>Importiere die E57- oder PTS-Datei in Autodesk ReCap mit der Einheit Meter. Verknüpfe anschließend die indexierte RCP- oder RCS-Datei in Revit mit „Ursprung zu Ursprung“.</p></details>
 <details><summary>Datenschutz</summary><p>Die App speichert Projekte auf deinem Gerät. Standortangaben sind freiwillig. Projektsicherungen enthalten auch gespeicherte Standortdaten, unbeschnittene Bilder und Tiefen. Das Bildpaket und die Punktwolken enthalten keine GPS-Felder. Personen und Hintergrund bleiben in den Bildern sichtbar. Du kannst die Bildspeicherung vor dem Scan in den Optionen ausschalten.</p></details>
