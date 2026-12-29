@@ -9,6 +9,10 @@ struct RaumScan: App {
 }
 
 struct Library: View {
+    @StateObject private var storage = Storage()
+    @State private var settings = false
+    @State private var pending: Project?
+    @State private var search = ""
     @State private var projects = [Project]()
     @State private var scanning = false
     @State private var error: String?
@@ -18,13 +22,27 @@ struct Library: View {
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    HStack {
+                        Image(systemName: "cube.transparent.fill").font(.largeTitle).foregroundStyle(.mint)
+                        VStack(alignment: .leading) {
+                            Text("\(projects.count) Projekte").font(.headline)
+                            Text("\(projects.reduce(0) { $0 + $1.count }.formatted()) Punkte").font(.caption.monospacedDigit())
+                        }
+                        Spacer()
+                        Button { settings = true } label: {
+                            Label(storage.automatic ? "Auto" : "Dateien", systemImage: "icloud")
+                        }.buttonStyle(.bordered)
+                    }
+                    if !storage.status.isEmpty { Text(storage.status).font(.footnote) }
+                }.listRowBackground(LinearGradient(colors: [.teal.opacity(0.27),.indigo.opacity(0.2)],startPoint:.leading,endPoint:.trailing))
                 if let error { Text(error).foregroundStyle(.orange) }
                 if projects.isEmpty {
                     ContentUnavailableView("Erster Scan", systemImage: "viewfinder.circle",
                         description: Text("Objekt anvisieren und langsam umrunden. Die erste stabile Kameraposition wird zum Ursprung."))
                 }
-                ForEach(projects) { project in
-                    NavigationLink { Editor(project: project) } label: {
+                ForEach(projects.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }) { project in
+                    NavigationLink { Editor(project: project).environmentObject(storage) } label: {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(project.name).font(.headline)
                             Text(project.date.formatted()).font(.caption).foregroundStyle(.secondary)
@@ -34,17 +52,36 @@ struct Library: View {
                                 Text(project.radius == nil ? "Raum" : "Objekt")
                             }.font(.caption.monospacedDigit()).foregroundStyle(.mint)
                         }.padding(.vertical, 6)
+                    }.contextMenu {
+                        Button("Kopie sichern", systemImage: "icloud.and.arrow.up") {
+                            if storage.destination.isEmpty { settings = true } else { storage.backup(project) }
+                        }
+                        Button("Auslagern", systemImage: "externaldrive") {
+                            if storage.destination.isEmpty { settings = true } else { pending = project }
+                        }
                     }
                 }
             }
+            .disabled(storage.working)
             .navigationTitle("RaumScan")
+            .searchable(text: $search, prompt: "Projekt suchen")
+            .toolbar {
+                Button("Sicherungen", systemImage: "icloud") { settings = true }
+            }
+            .sheet(isPresented: $settings) { BackupSettings(storage: storage) }
+            .onChange(of: storage.generation) { refresh() }
+            .confirmationDialog("Projekt auslagern?", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), presenting: pending) { project in
+                Button("Sichern und lokal entfernen", role: .destructive) { storage.backup(project, offload: true) }
+            } message: { project in
+                Text("„\(project.name)“ wird im Ordner „\(storage.destination)“ gesichert und nach erfolgreichem Lesen lokal entfernt. Der iCloud-Upload kann noch ausstehen.")
+            }
             .onAppear { refresh() }
             .safeAreaInset(edge: .bottom) {
                 Button { scanning = true } label: {
                     Label("Neuer Scan", systemImage: "plus.viewfinder").frame(maxWidth: .infinity)
                 }.buttonStyle(.borderedProminent).controlSize(.large).padding()
             }
-            .fullScreenCover(isPresented: $scanning, onDismiss: refresh) { Capture() }
+            .fullScreenCover(isPresented: $scanning, onDismiss: refresh) { Capture().environmentObject(storage) }
         }
     }
 }
@@ -56,6 +93,7 @@ struct Live: UIViewRepresentable {
 }
 
 struct Capture: View {
+    @EnvironmentObject var storage: Storage
     @Environment(\.dismiss) var dismiss
     @StateObject private var scanner = Scanner()
     @State private var radius: Float = 1
@@ -79,7 +117,7 @@ struct Capture: View {
                 if let error = scanner.error { Text(error).foregroundStyle(.orange) }
                 if scanner.active {
                     Text("\(scanner.count.formatted()) Punkte").font(.title2.monospacedDigit())
-                    Button("Projekt sichern") { scanner.save(name: name) { dismiss() } }
+                    Button("Projekt sichern") { scanner.save(name: name) { p in if storage.automatic { storage.backup(p) }; dismiss() } }
                         .disabled(scanner.count == 0)
                 } else {
                     Picker("Radius", selection: $radius) {
@@ -184,6 +222,7 @@ struct Share: UIViewControllerRepresentable {
 }
 
 struct Editor: View {
+    @EnvironmentObject var storage: Storage
     @State var project: Project
     @State private var points = [Point]()
     @State private var visible = [Point]()
@@ -200,11 +239,14 @@ struct Editor: View {
         revision = UUID()
         note = ""
     }
-    func export(_ ply: Bool) {
+    func export(_ format: String) {
         busy = true
         let snapshot = project, data = points
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = Result { try snapshot.export(data, ply: ply) }
+            let result = Result<URL,Error> {
+                if format == "E57" { return try snapshot.e57(data) }
+                return try snapshot.export(data, ply: format == "PLY")
+            }
             DispatchQueue.main.async {
                 busy = false
                 do { file = SharedFile(url: try result.get()) } catch { note = error.localizedDescription }
@@ -244,20 +286,22 @@ struct Editor: View {
                     HStack {
                         Button("Zurücksetzen") { project.crop = project.extent; update() }
                         Button("Sichern") {
-                            do { try project.save(); note = "Zuschnitt gesichert" }
+                            do { try project.save(); note = "Zuschnitt gesichert"; if storage.automatic { storage.backup(project) } }
                             catch { note = error.localizedDescription }
                         }.disabled(visible.isEmpty)
                     }.buttonStyle(.bordered)
                     HStack {
-                        Button("PTS für ReCap") { export(false) }
-                        Button("RGB-PLY") { export(true) }
+                        Button("E57") { export("E57") }
+                        Button("PTS") { export("PTS") }
+                        Button("RGB-PLY") { export("PLY") }
                     }.buttonStyle(.borderedProminent).disabled(visible.isEmpty)
                 }
+                Text("Für Revit zuerst E57 oder PTS in ReCap indexieren. Maßstab in Metern, Z nach oben.").font(.footnote).foregroundStyle(.secondary)
                 if busy { ProgressView() }
                 Text(note).font(.footnote)
             }.padding()
         }.navigationTitle(project.name).navigationBarTitleDisplayMode(.inline)
-        .disabled(busy)
+        .disabled(busy || storage.working)
         .task {
             do { points = try project.load(); update() } catch { note = error.localizedDescription }
         }

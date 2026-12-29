@@ -11,6 +11,9 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.example.raumscan
         SWIFT_VERSION: "5.0"
+        SWIFT_OBJC_BRIDGING_HEADER: App/E57.h
+        CLANG_CXX_LANGUAGE_STANDARD: "c++17"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_NSCameraUsageDescription: Die Kamera liefert Farben und Positionen für deinen LiDAR-Scan.

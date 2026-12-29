@@ -72,7 +72,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             self.recording = true
         }
     }
-    func save(name: String, done: @escaping () -> Void) {
+    func save(name: String, done: @escaping (Project) -> Void) {
         busy = true
         let location = fix
         queue.async {
@@ -83,7 +83,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                 let project = Project(name: name, location: location, extent: c.extent,
                                       crop: c.extent, count: c.points.count, radius: c.radius)
                 try project.save(c.points)
-                DispatchQueue.main.async { done() }
+                DispatchQueue.main.async { done(project) }
             } catch {
                 DispatchQueue.main.async { self.error = error.localizedDescription; self.busy = false }
             }
