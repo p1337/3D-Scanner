@@ -29,12 +29,17 @@ schemes:
     test:
       targets: [TouchTests]
 YAML
+evidence="$PWD/QA"
+filter=()
+if [[ "${1:-}" == print ]]; then filter=(-only-testing:TouchTests/CaptureTouchTests/testPreparePrintInsideEditor); fi
 cd "$scratch"
 bash Scripts/generate.sh
-if ! xcodebuild test -scheme CameraControls -configuration Debug \
+if ! xcodebuild test ${filter[@]+"${filter[@]}"} -scheme CameraControls -configuration Debug \
     -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
     -derivedDataPath "$RUNNER_TEMP/gesture-build" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO \
     -resultBundlePath "$scratch/Tests.xcresult" -quiet; then
+    mkdir -p "$evidence"
+    xcrun simctl io "$device" screenshot "$evidence/last-test.png" || true
     xcrun xcresulttool get test-results tests --path "$scratch/Tests.xcresult" || true
     exit 1
 fi

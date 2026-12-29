@@ -106,8 +106,13 @@ final class CaptureTouchTests:XCTestCase {
             XCTAssertTrue(item.waitForExistence(timeout:timeout),"Missing "+name)
             return item
         }
-        let gear=find("model.quality",120)
-        XCTAssertTrue(gear.isHittable)
+        // The toolbar replaces the progress strip after the first mesh.
+        // Wait for that handoff, then tap the real, stationary gear.
+        _=find("model.history",150)
+        let gear=app.buttons["model.quality"].firstMatch
+        XCTAssertTrue(gear.waitForExistence(timeout:30))
+        XCTAssertGreaterThanOrEqual(gear.frame.width,44)
+        XCTAssertGreaterThanOrEqual(gear.frame.height,44)
         gear.tap()
         let closed=app.switches["print.closed"].firstMatch
         let base=app.switches["print.stand"].firstMatch

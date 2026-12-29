@@ -1333,17 +1333,20 @@ struct Editor: View {
             #endif
     }
     private func controls(_ height:CGFloat) -> some View {
-        VStack(spacing:8) {
+        let ready = !busy && !showTools && !focus
+        let preview = busy && makingPreview && !queuedModel
+        return VStack(spacing:8) {
             if !busy && !showTools {topControls}
             Spacer(minLength:0)
+            if ready {statusHint}
+            // Keep the same button and accessibility target while the
+            // preview finishes. Replacing the whole row can lose a tap.
+            if ready || preview {modelButton}
             if busy {
-                if makingPreview && !queuedModel {modelButton}
                 progressStrip
             } else if showTools {
                 drawer(height)
-            } else if !focus {
-                statusHint
-                modelButton
+            } else if ready {
                 primaryActions
             }
         }.padding(.horizontal,12).padding(.vertical,7)
