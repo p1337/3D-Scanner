@@ -16,10 +16,13 @@ class Quiet(SimpleHTTPRequestHandler):
         pass
 
 
-def test(pw, url, width, height, output, lite=False):
-    browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM') or '/usr/bin/chromium',
-        args=['--no-sandbox','--disable-webgl'] if lite else
-        ['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+def test(pw, url, width, height, output, lite=False, webkit=False):
+    if webkit:
+        browser=pw.webkit.launch(headless=True,executable_path=os.environ.get('WEBKIT'))
+    else:
+        browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM') or '/usr/bin/chromium',
+            args=['--no-sandbox','--disable-webgl'] if lite else
+            ['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
     page=browser.new_page(viewport={'width':width,'height':height},is_mobile=True,has_touch=True,
                           device_scale_factor=1,ignore_https_errors=True)
     errors=[]
@@ -33,6 +36,13 @@ def test(pw, url, width, height, output, lite=False):
     canvas=page.locator('#scene')
     assert canvas.evaluate("el=>!!el.getContext('webgl2')")== (not lite)
     def snap(key):
+        # Wait for the compositor to present, with no interaction that could
+        # itself trigger a redraw and hide a stale first-frame bug.
+        page.evaluate("""()=>new Promise(resolve=>{
+            let i=0;
+            function tick(){if(++i===8)resolve();else requestAnimationFrame(tick)}
+            tick();
+        })""")
         data=page.screenshot(full_page=True)
         if output:(output/(key+'-'+str(width)+'.png')).write_bytes(data)
         return np.array(Image.open(io.BytesIO(data)).convert('RGB')).astype('i2')
@@ -61,7 +71,13 @@ def test(pw, url, width, height, output, lite=False):
         page.locator('[data-scan="'+key+'"]').click()
         expect(page.locator('#count')).to_contain_text(n,timeout=20000)
         page.evaluate('()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
-        if output:snap(key)
+        if key=='dunkel':
+            depth=snap(key)
+            crop=depth[int(box['y']+.15*box['height']):int(box['y']+.84*box['height']),
+                       int(box['x']+.08*box['width']):int(box['x']+.82*box['width'])]
+            gray=((np.ptp(crop,axis=2)<3)&(crop[:,:,0]>62)).sum()
+            assert gray>600,(width,gray,'Expected visible grayscale depth with no RGB carryover')
+        elif output:snap(key)
         if lite:break
     page.locator('[data-mode="1"]').click()
     page.locator('#clip').fill('40')
@@ -84,6 +100,7 @@ def test(pw, url, width, height, output, lite=False):
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--url')
+    parser.add_argument('--webkit',action='store_true')
     parser.add_argument('--out',type=Path)
     args=parser.parse_args()
     if args.out:args.out.mkdir(parents=True,exist_ok=True)
@@ -96,7 +113,8 @@ if __name__=='__main__':
         base=f'http://127.0.0.1:{server.server_port}/ansicht/'
     try:
         with sync_playwright() as pw:
-            if args.url: test(pw,base,430,932,args.out)
+            if args.webkit: test(pw,base,430,932,args.out,webkit=True)
+            elif args.url: test(pw,base,430,932,args.out)
             else:
                 for w,h in [(430,932),(320,640),(1280,920),(812,375)]:
                     test(pw,base,w,h,args.out)

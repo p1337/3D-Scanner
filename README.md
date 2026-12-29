@@ -200,9 +200,10 @@ python3 Tests/open3d_check.py App/Assets.xcassets/Practice.dataset/Orbit.raumsca
 bash Tests/reference_targets.sh
 python3 Tests/targets.py
 python3 Tests/web_view.py
+python3 Tests/web_view.py --webkit
 ```
 
-Der Videotest braucht FFmpeg, FFprobe und NumPy. Für den RGB-D-Test sind OpenCV und Open3D nötig. Zum Prüfen der Druckdateien werden trimesh und lib3mf verwendet. Der Browser-Test braucht Playwright, Pillow und Chromium, dessen Pfad sich über `CHROMIUM` setzen lässt. Er öffnet auch eine lokale Datei und prüft, dass dabei keine weiteren Netzwerkanfragen entstehen.
+Der Videotest braucht FFmpeg, FFprobe und NumPy. Für den RGB-D-Test sind OpenCV und Open3D nötig. Zum Prüfen der Druckdateien werden trimesh und lib3mf verwendet. Der Browser-Test braucht Playwright, Pillow und Chromium, dessen Pfad sich über `CHROMIUM` setzen lässt. Mit `--webkit` prüft er zusätzlich den WebKit-Browser von Playwright. Beide Varianten kontrollieren die sichtbaren Punkte nach dem Projektwechsel. Der Test öffnet außerdem eine lokale Datei und prüft, dass dabei keine weiteren Netzwerkanfragen entstehen.
 
 ### Lokale Regressionsprüfungen
 
