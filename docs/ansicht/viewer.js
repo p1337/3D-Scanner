@@ -16,7 +16,7 @@
   const clamp = (x,a,b) => Math.min(b,Math.max(a,x));
   let cloud, active='', yaw=0, pitch=0, zoom=1, panX=0, panY=0, mode=0;
   let spinning=false, measuring=false, marks=[], limit=Infinity, scale=1, diameter=1;
-  let token=0, abort=null, scheduled=false, lastTime=0;
+  let token=0, abort=null, scheduled=false, lastTime=0, settle=0;
   let width=1,height=1,dpr=1, right,up,eye;
   const pointers=new Map();
   const valid = ok => {if (!ok) throw Error('Die Punktwolke fehlt oder ist beschädigt.');};
@@ -254,9 +254,20 @@
     lastTime=now;axes();metrics();
     if (drawScene) drawScene(); else fallback();
     drawMarks();
-    if(spinning && !document.hidden) redraw();
+    if(document.hidden)return;
+    if(spinning)redraw();
+    else if(settle>0){settle--;queueFrame();}
   }
-  function redraw(){if(!scheduled){scheduled=true;requestAnimationFrame(draw);}}
+  function queueFrame(){
+    if(!scheduled){scheduled=true;requestAnimationFrame(draw);}
+  }
+  function redraw(){
+    // Some WebKit compositors display the previous WebGL buffer until
+    // another frame is submitted. Present a final still after the gesture,
+    // a file switch or the initial load. Never keep a stationary GPU busy.
+    settle=drawScene?2:0;
+    queueFrame();
+  }
   function resize(){
     width=Math.max(1,scene.clientWidth);height=Math.max(1,scene.clientHeight);
     dpr=Math.min(drawScene?2.5:1.5,devicePixelRatio||1,Math.sqrt(4e6/(width*height)));
