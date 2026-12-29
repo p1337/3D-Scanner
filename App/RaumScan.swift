@@ -84,6 +84,7 @@ struct Capture: View {
     @AppStorage("trackingFeedback") private var feedback = true
     @AppStorage("showMap") private var map = true
     @AppStorage("forceGray") private var forceGray = false
+    @AppStorage("depthFilter") private var depthFilter = DepthFilter.automatic
     @AppStorage("adaptiveRoom") private var adaptiveRoom = true
     @AppStorage("scanSpacing") private var spacing = 0.01
     @AppStorage("subjectVision") private var useVision = true
@@ -165,11 +166,17 @@ struct Capture: View {
         .onAppear { scanner.prepare() }
         .onDisappear { scanner.close() }
         .onChange(of:phase) { _, state in
-            if state == .background { scanner.lamp.stop() }
-            if state == .active && scanner.permissionDenied { reset() }
+            if state == .background {
+                scanner.lamp.stop()
+                scanner.interruptCapture()
+            }
+            if state == .active {
+                if scanner.permissionDenied {reset()} else {scanner.returnedToApp()}
+            }
         }
         .onChange(of:scanner.switchSuggested) { _, _ in attemptFallback() }
         .onChange(of:options) { _, _ in attemptFallback() }
+        .onChange(of:depthFilter) { _, value in scanner.setFilter(value) }
         .onChange(of:forceGray) { _, value in scanner.setGray(value) }
         .sheet(isPresented: $options) {
             NavigationStack {
@@ -182,6 +189,16 @@ struct Capture: View {
                         }.pickerStyle(.segmented)
                     } header: { Text("Objekt") } footer: {
                         Text("Der Radius beginnt am anvisierten Punkt. Wähle genug Platz für die Rückseite. Im Raummodus gilt nur die Reichweite von 5 m.")
+                    }
+                    if scanner.direct {
+                        Section {
+                            Picker("LiDAR-Glättung",selection:$depthFilter) {
+                                ForEach(DepthFilter.allCases,id:\.self) { mode in Text(mode.rawValue).tag(mode) }
+                            }.pickerStyle(.segmented)
+                            LabeledContent("Aktuell",value:scanner.filtered ? "Mit Glättung":"Ohne Glättung")
+                        } header:{ Text("LiDAR-Glättung") } footer:{
+                            Text("Glättung kann Lücken füllen, bei Bewegung aber Kanten verwischen. Auto versucht es vor dem Start ohne Glättung, falls über längere Zeit zu wenige Tiefenwerte ankommen.")
+                        }
                     }
                     if scanner.direct && room {
                         Section {

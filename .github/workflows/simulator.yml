@@ -28,7 +28,7 @@ jobs:
       - id: boot
         run: bash Scripts/simulator.sh boot
         timeout-minutes: 20
-      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'controls') }}
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'controls' || inputs.suite == 'live') }}
         run: bash Scripts/simulator.sh depth
         timeout-minutes: 7
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'controls') }}

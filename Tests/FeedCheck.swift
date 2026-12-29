@@ -62,6 +62,33 @@ func testFeed() {
     precondition(!monitor.tryDirect(at:22.3,direct:false,recording:true))
     receive(23,false,1000)
     precondition(!monitor.tryDirect(at:23,direct:false,recording:false))
+    var gate = ResumeGate()
+    precondition(gate.resume(now:2))
+    gate.interrupt()
+    precondition(!gate.ready && !gate.resume(now:2.1))
+    for (time,good) in [(2.1,true),(2.18,true),(2.22,false),(2.3,true),(2.4,true)] {
+        gate.observe(time:time,matched:good)
+        precondition(!gate.ready)
+    }
+    gate.observe(time:2.52,matched:true)
+    precondition(gate.ready && !gate.resume(now:3.1)) // stale
+    for t in [3.2,3.8,3.91] {gate.observe(time:t,matched:true)}
+    precondition(!gate.ready)
+    gate.observe(time:4.03,matched:true)
+    precondition(gate.ready && gate.resume(now:4.07) && !gate.required)
+    let auto=DepthFilter.automatic
+    receive(23.1,true,1)
+    precondition(!auto.retry(monitor,at:23.2,active:false,filtered:true))
+    receive(25.3,true,1)
+    precondition(auto.retry(monitor,at:25.4,active:false,filtered:true))
+    precondition(!auto.retry(monitor,at:25.4,active:true,filtered:true))
+    precondition(!auto.retry(monitor,at:25.4,active:false,filtered:false))
+    precondition(!auto.retry(monitor,at:26.8,active:false,filtered:true))
+    precondition(!DepthFilter.smooth.retry(monitor,at:25.4,active:false,filtered:true))
+    precondition(!DepthFilter.unfiltered.initial && auto.initial)
+    receive(25.6,true,3000)
+    precondition(!auto.retry(monitor,at:25.7,active:false,filtered:true))
+    print("Interrupted scan rejects stale or discontinuous poses and filtering stays fixed during capture")
     var signal = TrackingSignal()
     for (i,v) in [true,false,false,true,false,false,false,false].enumerated() {
         precondition(signal.receive(at:Double(i)*0.1,valid:v)==nil)

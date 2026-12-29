@@ -148,3 +148,48 @@ struct ViewCoverage {
         rows[row] |= UInt16(1)<<max(0,bin)
     }
 }
+
+/// Only an explicit user action can resume recording after a background or
+/// camera interruption. Require a continuous run of fresh matches first.
+struct ResumeGate {
+    private(set) var required = false
+    private(set) var ready = false
+    private var start: Double?
+    private var prior: Double?
+    private var samples = 0
+
+    mutating func interrupt() {
+        self = ResumeGate()
+        required = true
+    }
+    mutating func observe(time: Double,matched: Bool) {
+        guard required else {return}
+        if !matched || !time.isFinite { interrupt();return }
+        if let prior,time<=prior || time-prior>0.35 { interrupt() }
+        prior = time
+        if start==nil {start=time}
+        samples += 1
+        ready = samples>=3 && time-(start ?? time)>=0.18
+    }
+    mutating func resume(now: Double) -> Bool {
+        guard required else {return true}
+        guard ready,let t=prior,now>=t-0.1,now-t<=0.38 else {
+            interrupt()
+            return false
+        }
+        self = ResumeGate()
+        return true
+    }
+}
+
+/// A filtered depth buffer can occasionally remain empty despite a running
+/// stream. Try the sensor output without temporal smoothing once before start.
+enum DepthFilter: String, CaseIterable {
+    case automatic = "Auto", smooth = "Glatt", unfiltered = "Ohne"
+    var initial: Bool { self != .unfiltered }
+    func retry(_ feed: FeedHealth,at now:Double,active: Bool,filtered:Bool) -> Bool {
+        guard self == .automatic,filtered,!active,feed.width>0,feed.valid<80,
+              let last=feed.lastFrame,now-last < 0.9 else {return false}
+        return now-(feed.lastGood ?? feed.started)>2.1
+    }
+}

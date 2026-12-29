@@ -124,26 +124,57 @@ final class DirectLiDAR: NSObject, AVCaptureDepthDataOutputDelegate, AVCaptureVi
     private let frames = DispatchQueue(label:"RaumScan.direct.frame",qos:.userInteractive)
     var receive: ((AVDepthData,Double,SIMD4<Float>?) -> Void)?
     var failure: ((String) -> Void)?
+    var interrupted: (() -> Void)?
+    private var observers = [NSObjectProtocol]()
+    private var enabled = false
 
-    func start() {
+    func start(filtered: Bool) {
         control.async {
             do {
-                try self.configure()
+                try self.configure(filtered:filtered)
+                self.enabled = true
+                let center = NotificationCenter.default
+                self.observers.append(center.addObserver(forName:AVCaptureSession.wasInterruptedNotification,
+                                                        object:self.session,queue:nil) { [weak self] _ in
+                    self?.interrupted?()
+                })
+                self.observers.append(center.addObserver(forName:AVCaptureSession.runtimeErrorNotification,
+                                                        object:self.session,queue:nil) { [weak self] _ in
+                    self?.interrupted?()
+                })
                 self.session.startRunning()
                 if !self.session.isRunning { self.failure?(CameraIssue.direct.localizedDescription) }
             } catch { self.failure?(error.localizedDescription) }
         }
     }
 
+    func filter(_ on:Bool) {
+        control.async {
+            guard self.enabled else {return}
+            self.output.isFilteringEnabled = on
+        }
+    }
+
+    func wake() {
+        control.async {
+            guard self.enabled,!self.session.isRunning,!self.session.isInterrupted else {return}
+            self.session.startRunning()
+            if !self.session.isRunning {self.failure?(CameraIssue.direct.localizedDescription)}
+        }
+    }
+
     func stop() {
         control.async {
+            self.enabled = false
+            for token in self.observers {NotificationCenter.default.removeObserver(token)}
+            self.observers.removeAll()
             self.output.setDelegate(nil,callbackQueue:nil)
             self.video.setSampleBufferDelegate(nil,queue:nil)
             if self.session.isRunning { self.session.stopRunning() }
         }
     }
 
-    private func configure() throws {
+    private func configure(filtered:Bool) throws {
         guard let camera = AVCaptureDevice.default(.builtInLiDARDepthCamera,for:.video,position:.back) else { throw CameraIssue.direct }
         let input = try AVCaptureDeviceInput(device:camera)
         session.beginConfiguration()
@@ -177,7 +208,7 @@ final class DirectLiDAR: NSObject, AVCaptureDepthDataOutputDelegate, AVCaptureVi
         camera.unlockForConfiguration()
         guard session.canAddOutput(output) else { throw CameraIssue.direct }
         session.addOutput(output)
-        output.isFilteringEnabled = true
+        output.isFilteringEnabled = filtered
         output.alwaysDiscardsLateDepthData = true
         output.setDelegate(self,callbackQueue:frames)
         guard let connection = output.connection(with:.depthData) else { throw CameraIssue.direct }

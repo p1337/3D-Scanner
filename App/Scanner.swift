@@ -97,6 +97,11 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     private let tracking = DepthTracker()
     private var pivot: PivotTracker?
     private var signal = TrackingSignal()
+    private var resumeGate = ResumeGate()
+    @Published private(set) var recovering = false
+    @Published private(set) var alignedAfterPause = false
+    @Published private(set) var filtered = true
+    private var filterMode: DepthFilter = .automatic
     @Published var weakStructure = false
     @Published var trackingLost = false
     @Published var recoveryCount = 0
@@ -158,6 +163,9 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     var ready: Bool { status == "Bereit" && !timeout }
     var hint: String {
         if busy { return "Projekt wird gesichert …" }
+        if paused && recovering {
+            return alignedAfterPause && !timeout ? "Position erkannt · mit Weiter fortsetzen":"Unterbrochen · zur letzten Position zurück oder sichern"
+        }
         if paused { return "Pausiert · Position halten" }
         if active && timeout && !status.hasPrefix("Unterbrochen") {
             return "Kein Tiefensignal · anhalten oder sichern"
@@ -227,7 +235,10 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             raw.failure = { [weak self] message in
                 DispatchQueue.main.async { self?.status = message }
             }
-            raw.start()
+            raw.interrupted = { [weak self] in self?.interruptCapture() }
+            filterMode = DepthFilter(rawValue:UserDefaults.standard.string(forKey:"depthFilter") ?? "") ?? .automatic
+            filtered = filterMode.initial
+            raw.start(filtered:filtered)
         } else {
             guard ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) else {
                 status = "LiDAR erforderlich"
@@ -245,6 +256,19 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         gps.desiredAccuracy = kCLLocationAccuracyReduced
         gps.requestWhenInUseAuthorization()
         motion.start()
+    }
+
+    func setFilter(_ mode:DepthFilter) {
+        guard direct && !active else {return}
+        filterMode = mode
+        filtered = mode.initial
+        raw.filter(filtered)
+    }
+
+    func returnedToApp() {
+        guard visible else {return}
+        if direct {raw.wake()}
+        if active {UIApplication.shared.isIdleTimerDisabled = true}
     }
 
     func setGray(_ enabled: Bool) { queue.async { self.forceGray = enabled } }
@@ -312,14 +336,29 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             }
         }
     }
-    func togglePause() {
+    func togglePause(at time:Double = ProcessInfo.processInfo.systemUptime) {
         guard active && !busy else { return }
-        paused.toggle()
-        let resume = !paused
+        if paused && recovering && (!alignedAfterPause || timeout) {
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            return
+        }
+        let resume = paused
+        if !recovering {paused.toggle()}
         queue.async {
             guard !self.stopped else {
                 DispatchQueue.main.async { self.paused = false }
                 return
+            }
+            if resume && self.resumeGate.required {
+                guard self.resumeGate.resume(now:time) else {
+                    DispatchQueue.main.async {self.alignedAfterPause=false;self.paused=true}
+                    return
+                }
+                DispatchQueue.main.async {
+                    self.recovering=false
+                    self.alignedAfterPause=false
+                    self.paused=false
+                }
             }
             self.sampleTime = 0
             self.sampleCount = 0
@@ -414,17 +453,45 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         queue.async {
             self.recording = false
             self.stopped = true
-            self.message(error.localizedDescription)
+            if self.draft != nil {
+                DispatchQueue.main.async {
+                    self.paused=false
+                    self.recovering=false
+                    self.lamp.stop()
+                }
+                self.message("Unterbrochen · bisherigen Scan sichern")
+            } else {self.message(error.localizedDescription)}
         }
     }
 
-    func sessionWasInterrupted(_ session: ARSession) {
+    func sessionWasInterrupted(_ session: ARSession) { interruptCapture() }
+
+    /// The geometry queue owns all frame transitions. Neither returning to
+    /// the foreground nor receiving a new AR pose starts writing on its own.
+    func interruptCapture() {
         queue.async {
-            guard self.draft != nil else { return }
-            self.stopped = true
-            self.recording = false
-            DispatchQueue.main.async { self.paused = false; self.lamp.stop() }
-            self.message("Unterbrochen · bisherigen Scan sichern")
+            guard let draft=self.draft,!self.stopped else { return }
+            self.recording=false
+            self.signal=TrackingSignal()
+            self.last = -Double.infinity
+            self.tracking.interrupted()
+            self.resumeGate.interrupt()
+            if self.photoRequest != nil {
+                self.photoRequest=nil
+                self.photoFeedback("")
+            }
+            do { try draft.checkpoint() }
+            catch {
+                DispatchQueue.main.async { self.error = "Zwischenspeichern fehlgeschlagen. Bitte Scan sichern." }
+            }
+            DispatchQueue.main.async {
+                guard self.visible && self.active else {return}
+                self.trackingLost=false
+                self.paused=true
+                self.recovering=true
+                self.alignedAfterPause=false
+                self.lamp.stop()
+            }
         }
     }
 
@@ -466,6 +533,10 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             let time = ProcessInfo.processInfo.systemUptime
             let missing = health.missing(at:time)
             if timeout != missing { timeout = missing }
+            if direct && filterMode.retry(health,at:time,active:active,filtered:filtered) {
+                filtered = false
+                raw.filter(false)
+            }
             let suggested = health.tryDirect(at:time,direct:direct,recording:active) && !lamp.on
             if switchSuggested != suggested { switchSuggested = suggested }
         }
@@ -473,6 +544,19 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     }
 
     private func recordTracking(time: Double,valid: Bool) {
+        if resumeGate.required {
+            let previous=resumeGate.ready
+            resumeGate.observe(time:time,matched:valid)
+            if previous != resumeGate.ready {
+                let ready=resumeGate.ready
+                DispatchQueue.main.async {
+                    self.alignedAfterPause=ready
+                    if ready && self.recovering && UserDefaults.standard.object(forKey:"trackingFeedback") as? Bool != false {
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    }
+                }
+            }
+        }
         guard recording else { return }
         guard let event = signal.receive(at:time,valid:valid) else { return }
         DispatchQueue.main.async {
@@ -813,6 +897,11 @@ extension Scanner {
                 let time = 3.0+Double(i)*0.08
                 if i==3 { takePhoto() }
                 if i==8 || i==10 { togglePause() }
+                if i==13 { interruptCapture() }
+                if i==17 {
+                    guard paused,recovering,alignedAfterPause else {throw RecordIssue.corrupt}
+                    togglePause(at:time)
+                }
                 let previous = count
                 await withCheckedContinuation { wait in
                     queue.async {
@@ -824,6 +913,8 @@ extension Scanner {
                     }
                 }
                 if paused && previous != count { throw RecordIssue.corrupt }
+                if i==13 && (!paused || !recovering || alignedAfterPause) {throw RecordIssue.corrupt}
+                if i==17 && (paused || recovering) {throw RecordIssue.corrupt}
             }
             guard count>45_000, savedImages>=4, !trackingLost, error==nil else {
                 Fixture.report("Capture failed at \(count) points, \(savedImages) shots. \(status)",error:true)
@@ -848,7 +939,7 @@ extension Scanner {
                     let path = Project.root.appendingPathComponent("export")
                     try FileManager.default.createDirectory(at:path,withIntermediateDirectories:true)
                     try ProjectBackup.write(project,to:path.appendingPathComponent("DarkTest.raumscan"))
-                    Fixture.report("Dark scan · \(points.count) points · \(frames.count) PNG · one manual · last X \(last[12]) m, expected \(-expected) m")
+                    Fixture.report("Dark scan · \(points.count) points · \(frames.count) PNG · manual, pause and camera recovery · last X \(last[12]) m, expected \(-expected) m")
                 } catch { Fixture.report(String(describing:error),error:true) }
             }
         } catch { Fixture.report(String(describing:error),error:true) }

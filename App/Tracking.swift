@@ -201,6 +201,15 @@ final class DepthTracker {
     private var primary: Key?
     private var history = [Key]()
     private var lastRetry = -Double.infinity
+    private var mustRelocalize = false
+    func interrupted() {
+        // A resumed AR session could report an unrelated world transform.
+        // Keep the original depth anchors until a geometric match is found.
+        fromAR = nil
+        velocity = .zero
+        lastRetry = -Double.infinity
+        mustRelocalize = lastPose != nil
+    }
     private(set) var recoveries = 0
     private(set) var lacksAnchor = false
 
@@ -237,7 +246,7 @@ final class DepthTracker {
                 rotation = simd_mul(ref.orientation.inverse,motion.orientation)
             } else { rotation = simd_mul(reference.pose.inverse,last) }
             // Old views looking in another direction are not relocalization candidates.
-            if recovery && (rotation[2].z<0.83 || time-reference.time>20) { return nil }
+            if recovery && (rotation[2].z<0.83 || (!mustRelocalize && time-reference.time>20)) { return nil }
             var guess: simd_float4x4 = simd_mul(reference.pose,rotation)
             var predicted = xyz(last[3])
             if !recovery && dt>0 && dt<0.15 {
@@ -260,7 +269,7 @@ final class DepthTracker {
             }
             return (pose,quality)
         }
-        if let result = attempt(key,recovery:false) { return result }
+        if let result = attempt(key,recovery:mustRelocalize) { return result }
         guard !history.isEmpty,time-lastRetry>=0.12 else { return nil }
         lastRetry = time
         var best: (simd_float4x4,RSAlignment)?
@@ -331,6 +340,8 @@ final class DepthTracker {
             current = simd_mul(alignment,first)
             current[3] = SIMD4(0,0,0,1)
         }
+        if mustRelocalize && recoveries == previousRecovery { recoveries += 1 }
+        mustRelocalize = false
         remember(Key(depth:depth,pose:current,motion:motion,time:time),ar:viaAR,recovery:recoveries != previousRecovery)
         lastTime = time
         lastPose = current

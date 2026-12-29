@@ -56,6 +56,11 @@ final class Draft {
         mustRewrite = false
     }
 
+    /// Keep a recoverable prefix on disk before iOS suspends the camera.
+    func checkpoint() throws {
+        try file?.synchronize()
+    }
+
     func finish(points: [Point], bounds: Bounds, location: Fix?, heading: Double?,
                 accuracy: Double?, height: Double?, pressure: Double?, frameCount: Int = 0, target: V? = nil, actualVoxel: Float? = nil) throws -> Project {
         guard !points.isEmpty else { throw ScanError.empty }

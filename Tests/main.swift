@@ -26,6 +26,7 @@ precondition(hit == back[0].p)
 let draft = try Draft(radius: 1, location: nil)
 let draftID = draft.project.id
 try draft.append(back)
+try draft.checkpoint()
 let saved = try draft.finish(points: back, bounds: cloud.extent, location: nil,
     heading: nil, accuracy: nil, height: nil, pressure: nil)
 defer { try? FileManager.default.removeItem(at: saved.folder) }

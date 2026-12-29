@@ -46,6 +46,17 @@ enum Fixture {
         let wall = try sensor(flat:true)
         let tracker = DepthTracker()
         let fixed = matrix_identity_float4x4
+        let interrupted=DepthTracker()
+        guard interrupted.next(depth:reference,time:1,ar:fixed,motion:nil) != nil else {throw RecordIssue.corrupt}
+        interrupted.interrupted()
+        var shifted=fixed
+        shifted[3].x=0.28
+        guard interrupted.next(depth:wall,time:1.04,ar:shifted,motion:nil)==nil,
+              let restored=interrupted.next(depth:reference,time:32.3,ar:shifted,motion:nil),
+              interrupted.recoveries==1, !restored.viaAR,
+              abs(restored.camera[3].x)<0.001,
+              let next=interrupted.next(depth:reference,time:32.4,ar:shifted,motion:nil),
+              next.viaAR,abs(next.camera[3].x)<0.001 else {throw RecordIssue.corrupt}
         guard reference.supportsTracking,!wall.supportsTracking,
               tracker.next(depth:reference,time:1,ar:fixed,motion:nil)?.viaAR == true,
               tracker.next(depth:wall,time:1.26,ar:fixed,motion:nil)?.viaAR == true,
