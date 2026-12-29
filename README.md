@@ -24,6 +24,8 @@ Diese simulierten Projekte kannst du ohne Installation drehen und vermessen. Wä
 
 Nach **Stopp** ist die gesicherte Punktwolke bereits im großen Editor verfügbar. Die Oberfläche wird im Hintergrund berechnet. Wenn geeignete Farbfotos vorliegen, folgt die Fototextur. Unter **Optionen → Fototextur nach Stopp** lässt sich dieser letzte Schritt abschalten. Die automatische Berechnung kann bei zu wenigen Messungen ausfallen. Unter **Werkzeuge** lässt sich die Oberfläche erneut berechnen.
 
+**Optionen → Darstellung → Akzentfarbe** bietet Tiefblau, Kornblume, Salbei, Pflaume und Graphit. Die Auswahl bleibt auf dem Gerät gespeichert. Rot für Aufnahme und die Farben für die Messqualität sind unabhängig davon. [Farben vergleichen](https://p1337.github.io/3D-Scanner/demo/palette.png)
+
 ## Direkt im Sucher
 
 * **Qualität** lässt alle Messungen, mindestens mittlere oder nur hohe LiDAR-Vertrauenswerte zu. Beim direkten Sensorzugriff ohne Vertrauenskarte steht hier die Glättung.
