@@ -35,7 +35,12 @@ Ad-hoc-IPA nicht. Es sind kein GitHub-Token und keine GitHub-Minuten nötig.
 Zum Testen in RaumScan
 
 Ein Projekt öffnen → Zahnrad neben „Berechnen“ → „Löcher schließen“.
-„Runder Sockel“ fügt 5 mm hinzu. Der Durchmesser ist das 1,5-Fache des
-kleinsten Kreises um den Schatten des bereinigten Modells. Die Maße unter
-dem Modell öffnen den Querschnitt. 3MF enthält die gewählten Farben,
-STL nur die Form. Die Messdaten bleiben separat erhalten.
+Für einen Sockel „Runder Sockel“ → „Größe & Dicke“ wählen. Die Vorschau
+reagiert sofort. Der Konturfaktor bezieht sich auf den kleinsten Kreis um
+den Schatten des Motivs. Damit die Auflagefläche vollständig aufliegt,
+hängt der kleinste Wert vom Motiv ab. Die Dicke kommt zur Motivhöhe hinzu.
+Startwerte sind 1,5× und 5 mm. „Ohne Sockel“ entfernt den Sockel.
+
+Nach „Übernehmen“ auf „Berechnen“ tippen. Die Maße unter dem Modell öffnen
+den Querschnitt. 3MF enthält die gewählten Farben, STL nur die Form.
+Die Messdaten bleiben separat erhalten.

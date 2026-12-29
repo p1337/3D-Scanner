@@ -297,7 +297,7 @@ Projekte liegen im App-Speicher. **Projekte → Sicherungen** öffnet die Speich
 2. `RaumScan.xcodeproj` öffnen und das angeschlossene iPhone als Ziel auswählen. Unter „Signing & Capabilities“ das passende Apple-Team prüfen. Für ein Update müssen Team und App-ID zur vorhandenen Installation passen.
 3. Scans sichern, die vorhandene App behalten und **⌘R** drücken. Das iPhone benötigt für den direkten Test gegebenenfalls den Entwicklermodus. Für Updates in Xcode **Pull** wählen und erneut **⌘R** drücken.
 
-**[Mac-Download für 0.29.3](https://p1337.github.io/3D-Scanner/RaumScan-Mac-0.29.3.zip?v=1)** enthält eine einzelne Version mit demselben Xcode-Projekt. Nach dem Entpacken bei Schritt 2 beginnen. Details zur [lokalen Signierung](SIGNING.md) stehen auch in „Lies-mich.txt“.
+**[Mac-Download für 0.30.0](https://p1337.github.io/3D-Scanner/RaumScan-Mac-0.30.0.zip?v=1)** enthält eine einzelne Version mit demselben Xcode-Projekt. Nach dem Entpacken bei Schritt 2 beginnen. Details zur [lokalen Signierung](SIGNING.md) stehen auch in „Lies-mich.txt“.
 
 Wer eine schlanke Arbeitskopie ohne Videobeispiele möchte, kann im Terminal Folgendes ausführen. Der Zielordner muss dafür frei sein.
 
@@ -365,6 +365,9 @@ c++ -std=c++17 -O2 -IApp Tests/print_capacity.cpp App/Printer.cpp App/PrintFiles
 node Tests/text_points.mjs --large
 python3 Tests/web_print.py --solid
 python3 Tests/web_print.py --webkit --solid
+python3 Tests/web_stand.py --out "$root/stand"
+python3 Tests/web_stand.py --webkit --out "$root/stand"
+python3 Tests/stand_sizes.py --web "$root/stand/webkit-compact"
 python3 Tests/practice.py
 python3 Tests/cleanup.py
 python3 Tests/plan.py
