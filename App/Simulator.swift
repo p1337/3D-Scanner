@@ -259,7 +259,8 @@ struct SimulatorHarness: View {
                     for url in try [model.usdz(),model.glb(),model.obj(),project.e57(p)] {
                         try FileManager.default.copyItem(at:url,to:directory.appendingPathComponent(url.lastPathComponent))
                     }
-                    Fixture.report("Editor, \(p.count) points, \(model.triangles) triangles, E57 + USDZ + GLB + OBJ")
+                    try IFCReference.write(model.mesh,to:directory.appendingPathComponent("Vase.ifc"),name:project.name)
+                    Fixture.report("Editor, \(p.count) points, \(model.triangles) triangles, E57 + USDZ + GLB + OBJ + IFC4")
                 } else if Fixture.mode == "projects" { Fixture.report("Library loaded") }
             } catch {
                 message = error.localizedDescription

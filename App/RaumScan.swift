@@ -263,7 +263,7 @@ struct Share: UIViewControllerRepresentable {
 }
 
 enum ScanExport: String {
-    case preview, ar = "AR", usdz = "USDZ", glb = "GLB", obj = "OBJ", video = "MP4"
+    case preview, ar = "AR", usdz = "USDZ", glb = "GLB", obj = "OBJ", video = "MP4", ifc = "IFC4"
     case e57 = "E57", ply = "PLY", pts = "PTS"
     var requiresSurface: Bool {
         switch self {
@@ -352,6 +352,10 @@ struct Editor: View {
                             case .usdz,.ar: return try model.usdz()
                             case .glb: return try model.glb()
                             case .obj: return try model.obj()
+                            case .ifc:
+                                let file = try exportURL("ifc")
+                                try IFCReference.write(model.mesh,to:file,name:snapshot.name)
+                                return file
                             default: throw ModelError.modelFile
                             }
                         }.value
@@ -460,6 +464,7 @@ struct Editor: View {
                 Button("Gaussian Splatting · PLY / SPLAT",systemImage:"sparkles") { splats = true }
                 Button("USDZ · Apple AR",systemImage:"arkit") { export(.usdz) }
                 Button("GLB · glTF 2.0",systemImage:"cube.fill") { export(.glb) }
+                Button("IFC4 · 3D-Referenz für BIM",systemImage:"building.2") { export(.ifc) }
                 Button("OBJ · ZIP mit Textur",systemImage:"archivebox") { export(.obj) }
                 Button("MP4 · 360°-Video", systemImage:"video") { export(.video) }
             }
