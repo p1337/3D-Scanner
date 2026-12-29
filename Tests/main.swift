@@ -34,3 +34,27 @@ precondition(saved.id == draftID && savedPoints.count == back.count && savedPoin
 let empty = try Draft(radius: nil, location: nil)
 try empty.discard()
 precondition(!FileManager.default.fileExists(atPath: empty.project.folder.path))
+
+precondition(MemoryLayout<ProjectedPoint>.stride == 16)
+let parallel = Cloud(voxel:0.005)
+let testRows = (0..<48_000).map { i in
+    ProjectedPoint(x:Float(i%200)*0.01,y:Float(i/200)*0.01,z:-0.8,rgb:0x01332211)
+}
+let bad: [ProjectedPoint] = [.missing, .init(x:.nan,y:0,z:0,rgb:1), .init(x:0,y:.infinity,z:0,rgb:1)]
+bad.withUnsafeBufferPointer(parallel.merge)
+precondition(parallel.points.isEmpty)
+testRows.withUnsafeBufferPointer(parallel.merge)
+testRows.withUnsafeBufferPointer(parallel.merge)
+precondition(parallel.points.count == 48_000 && parallel.points[0].rgb == SIMD3<UInt8>(17,34,51))
+precondition(parallel.extent.low == V(0,0,-0.8))
+let packed = Project.encode(parallel.points)
+precondition(packed.count == 48_000*15 && packed[12] == 17 && packed[13] == 34 && packed[14] == 51)
+let limited = Cloud()
+limited.radius = 0.5
+limited.target = V(0,0,-0.8)
+testRows.withUnsafeBufferPointer(limited.merge)
+precondition(!limited.points.isEmpty && limited.points.allSatisfy {
+    let v = $0.p - V(0,0,-0.8)
+    return (v*v).sum() <= 0.25
+})
+print("Parallel projection merge and packed point records OK")

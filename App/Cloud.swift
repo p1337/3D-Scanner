@@ -49,12 +49,18 @@ struct Project: Identifiable, Codable {
         }.sorted { $0.date > $1.date }
     }
     static func encode(_ points: [Point]) -> Data {
-        var data = Data(capacity: points.count * 15)
-        for point in points {
-            for i in 0..<3 { withUnsafeBytes(of: point.p[i].bitPattern.littleEndian) { data.append(contentsOf: $0) } }
-            data.append(point.rgb.x)
-            data.append(point.rgb.y)
-            data.append(point.rgb.z)
+        var data = Data(count: points.count * 15)
+        data.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) in
+            var i = 0
+            for point in points {
+                bytes.storeBytes(of: point.p.x.bitPattern.littleEndian, toByteOffset:i, as:UInt32.self)
+                bytes.storeBytes(of: point.p.y.bitPattern.littleEndian, toByteOffset:i+4, as:UInt32.self)
+                bytes.storeBytes(of: point.p.z.bitPattern.littleEndian, toByteOffset:i+8, as:UInt32.self)
+                bytes[i+12] = point.rgb.x
+                bytes[i+13] = point.rgb.y
+                bytes[i+14] = point.rgb.z
+                i += 15
+            }
         }
         return data
     }
@@ -107,24 +113,86 @@ enum ScanError: LocalizedError {
     case empty
     var errorDescription: String? { "Keine Punkte im Ausschnitt." }
 }
-struct Cloud {
-    var points = [Point]()
-    var extent = Bounds()
-    var cells = Set<SIMD3<Int32>>()
+/// Matches the 16-byte Metal Sample layout. A separate validity bit preserves black points.
+struct ProjectedPoint {
+    var x, y, z: Float
+    var rgb: UInt32
+    var position: V { V(x,y,z) }
+    var color: SIMD3<UInt8> {
+        SIMD3(UInt8(truncatingIfNeeded: rgb), UInt8(truncatingIfNeeded: rgb >> 8), UInt8(truncatingIfNeeded: rgb >> 16))
+    }
+    static let missing = ProjectedPoint(x:0,y:0,z:0,rgb:0)
+}
+
+/// One serial owner submits frames. Each voxel always belongs to the same worker,
+/// so concurrent workers have disjoint hash sets and never lock each other.
+final class Cloud {
+    private final class Shard: @unchecked Sendable {
+        var seen = Set<SIMD3<Int32>>()
+        var pending: [(SIMD3<Int32>, ProjectedPoint)] = []
+        var added = [Point]()
+        func resolve() {
+            added.removeAll(keepingCapacity:true)
+            for (key,value) in pending where seen.insert(key).inserted {
+                added.append(Point(p:value.position,rgb:value.color))
+            }
+            pending.removeAll(keepingCapacity:true)
+        }
+    }
+    private let workers = (0..<4).map { _ in Shard() }
+    private(set) var points = [Point]()
+    private(set) var extent = Bounds()
     var target: V?
     var radius: Float?
+    let voxel: Float
+    private let inverseVoxel: Float
     static let limit = 750_000
-    mutating func insert(_ p: V, color: @autoclosure () -> SIMD3<UInt8>) {
-        guard points.count < Self.limit else { return }
+
+    init(voxel: Float = 0.01) {
+        self.voxel = (0.002...0.10).contains(voxel) ? voxel : 0.01
+        inverseVoxel = 1/self.voxel
+        points.reserveCapacity(32_768)
+    }
+
+    private func cell(_ p: V) -> SIMD3<Int32>? {
+        guard abs(p.x) < 10_000 && abs(p.y) < 10_000 && abs(p.z) < 10_000 else { return nil }
         if let radius {
-            guard let target else { return }
+            guard let target else { return nil }
             let d = p - target
-            guard (d*d).sum() <= radius*radius else { return }
+            guard (d*d).sum() <= radius*radius else { return nil }
         }
-        let cell = SIMD3<Int32>((p * 100).rounded(.down))
-        guard cells.insert(cell).inserted else { return }
-        points.append(Point(p: p, rgb: color()))
+        return SIMD3<Int32>((p * inverseVoxel).rounded(.down))
+    }
+
+    private func worker(_ key: SIMD3<Int32>) -> Shard {
+        workers[Int((key.x ^ key.y ^ key.z) & 3)]
+    }
+
+    func insert(_ p: V, color: @autoclosure () -> SIMD3<UInt8>) {
+        guard points.count < Self.limit, let key = cell(p),
+              worker(key).seen.insert(key).inserted else { return }
+        points.append(Point(p:p,rgb:color()))
         extent.add(p)
+    }
+
+    func merge(_ samples: UnsafeBufferPointer<ProjectedPoint>) {
+        guard points.count < Self.limit else { return }
+        for item in samples where item.rgb != 0 {
+            guard let key = cell(item.position) else { continue }
+            worker(key).pending.append((key,item))
+        }
+        let shards = workers
+        if samples.count > 4096 {
+            DispatchQueue.concurrentPerform(iterations:shards.count) { i in shards[i].resolve() }
+        } else {
+            for shard in shards { shard.resolve() }
+        }
+        for shard in workers {
+            let room = Self.limit - points.count
+            let batch = shard.added.prefix(room)
+            points.append(contentsOf:batch)
+            for item in batch { extent.add(item.p) }
+        }
     }
 }
 

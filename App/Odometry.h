@@ -1,0 +1,28 @@
+#pragma once
+#include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// Native camera coordinates (+x right, +y up, -z forward), all distances in metres.
+// The opaque owner holds a snapshot of geometry, never camera images or ARFrames.
+typedef struct RSDepth {
+    void *owner;
+    const uint8_t *gray;
+    int32_t width, height, count;
+} RSDepth;
+
+typedef struct RSAlignment {
+    int32_t accepted, pairs;
+    float overlap, residual, structure;
+} RSAlignment;
+
+RSDepth rsDepth(const float *depth, int32_t zRowBytes, const uint8_t *quality, int32_t qRowBytes,
+                int32_t width,int32_t height,float fx,float fy,float cx,float cy);
+void rsFreeDepth(RSDepth image);
+int32_t rsGrayPoints(RSDepth image,const float *toScan,void *output,int32_t capacity);
+// Column-major transforms map current camera coords into the reference camera.
+RSAlignment rsTrack(RSDepth reference,RSDepth current,const float *estimate,float *out,int32_t inertial);
+#ifdef __cplusplus
+}
+#endif
