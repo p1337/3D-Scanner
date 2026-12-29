@@ -9,6 +9,7 @@ name: iOS
       - '.github/workflows/ios.yml'
       - 'sign.sh'
       - 'Scripts/signing.py'
+      - 'Scripts/generate.sh'
   pull_request:
   workflow_dispatch:
     inputs:
@@ -22,12 +23,10 @@ name: iOS
         default: false
 permissions:
   contents: read
-env:
-  HOMEBREW_NO_AUTO_UPDATE: '1'
-  HOMEBREW_NO_INSTALL_CLEANUP: '1'
 jobs:
   verify:
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -35,8 +34,10 @@ jobs:
       - run: |
           swiftc App/Cloud.swift App/Draft.swift Tests/main.swift -o "$RUNNER_TEMP/check"
           "$RUNNER_TEMP/check"
-          brew install xcodegen
-          xcodegen generate
+      - run: bash Scripts/generate.sh
+      - name: iPhone Release
+        run: |
+          xcodebuild -version
           xcodebuild -quiet -scheme RaumScan -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/unsigned" CODE_SIGNING_ALLOWED=NO build
           app="$RUNNER_TEMP/unsigned/Build/Products/Release-iphoneos/RaumScan.app"
@@ -60,12 +61,13 @@ jobs:
     needs: verify
     if: github.event_name == 'workflow_dispatch' && (inputs.sign || inputs.publish) && github.ref == 'refs/heads/main'
     environment: apple-signing
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - run: brew install xcodegen && xcodegen generate
+      - run: bash Scripts/generate.sh
       - run: bash sign.sh
         env:
           RAUMSCAN_KEY_BASE64: ${{ secrets.RAUMSCAN_KEY_BASE64 }}
