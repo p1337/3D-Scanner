@@ -8,17 +8,33 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Punktwolke · RaumScan</title>
 <link rel="icon" href="../icon.png">
-<link rel="stylesheet" href="viewer.css?v=2">
-<script src="viewer.js?v=3" defer></script>
+<link rel="stylesheet" href="viewer.css?v=5">
+<script src="diagnose.js?v=1" defer></script>
+<script src="viewer.js?v=5" defer></script>
 </head>
 <body>
 <main>
 <header>
 <a href="../" aria-label="Zum RaumScan Store"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>Store</a>
-<b><i></i> RaumScan</b>
+<b>RaumScan</b>
 <button id="open"><svg viewBox="0 0 24 24"><path d="M4 20a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h6l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2zM2 10h20"/></svg>Öffnen</button>
 <input hidden id="file" type="file">
 </header>
+<section id="driveIntro" hidden>
+<div class="start">
+<svg class="scan-mark" viewBox="0 0 160 148" aria-hidden="true">
+<path class="corner" d="M25 42V23a5 5 0 015-5h19m62 0h19a5 5 0 015 5v19m0 64v19a5 5 0 01-5 5h-19m-62 0H30a5 5 0 01-5-5v-19"/>
+<path class="glass" d="m80 30 39 22v44l-39 22-39-22V52z"/>
+<path class="seams" d="M41 52l39 22 39-22M80 74v44m0-88v44M41 96l39-22 39 22"/>
+<path class="planes" d="m41 63 39 22 39-22M41 74l39 22 39-22M41 85l39 22 39-22M50.75 46.5l39 22v44M60.5 41l39 22v44M70.25 35.5l39 22v44M109.25 46.5l-39 22v44M99.5 41l-39 22v44M89.75 35.5l-39 22v44"/>
+</svg>
+<h2>Diagnose für Drive</h2>
+<p>Erstelle aus deiner .raumscan-Datei ein kleines Paket ohne Originalfotos und GPS-Daten.</p>
+<button class="primary" id="startLoad"><svg viewBox="0 0 24 24"><path d="M4 20a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h6l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2zM2 10h20"/></svg>Scan öffnen</button>
+<button id="startDemo">Beispiel ausprobieren</button>
+<p id="startInfo" role="status">Die Auswertung läuft auf diesem Gerät.</p>
+</div>
+</section>
 <section class="stage">
 <canvas id="scene" role="img" aria-label="Drehbare Punktwolke. Mit einem Finger drehen, mit zwei Fingern zoomen und verschieben." tabindex="0"></canvas>
 <canvas id="overlay" aria-hidden="true"></canvas>
@@ -28,7 +44,7 @@
   <text>A</text><text>B</text><text>C</text>
 </svg>
 <svg id="ruler" aria-hidden="true">
-  <line stroke="#061d24" stroke-width="5"/><line stroke="#65f3cf" stroke-width="2.5"/>
+  <line stroke="#061d24" stroke-width="5"/><line stroke="#9ccff4" stroke-width="2.5"/>
   <circle r="6"/><circle r="6"/>
 </svg>
 <div class="caption"><div><h1 id="subject">Punktwolke</h1><p id="count">Wird geladen …</p></div>
@@ -49,7 +65,19 @@
 <button data-mode="0" aria-pressed="true">Farbe</button><button data-mode="1">Höhe</button><button data-mode="2">S/W</button></div>
 <label for="size">Punkte</label><input id="size" type="range" min="0.35" max="2.8" step="0.05" value="1" aria-label="Punktgröße"></div>
 <div class="line crop"><label for="clip">Schnitt</label><input id="clip" type="range" min="0" max="100" step="1" value="100" aria-label="Punkte oberhalb der Schnitthöhe ausblenden"><span id="height">Alles</span></div>
-<p class="hint">Ziehen dreht, zwei Finger zoomen und verschieben. Mit dem Lineal zwei Punkte antippen. <button id="info">Mehr</button></p>
+<p class="hint">Ziehen dreht, zwei Finger zoomen und verschieben. Mit dem Lineal zwei Punkte antippen. <button id="info">Mehr</button> <button id="drive">Diagnose</button></p>
+</section>
+<section id="driveTools" class="tools" hidden>
+<div id="kind" role="group" aria-label="Dateiinhalt">
+<button id="bundle" aria-pressed="true">Kompakt</button>
+<button id="onlyLog" aria-pressed="false">Nur Protokoll</button>
+</div>
+<p class="hint" id="contents">Punktwolke, zwei Ansichten und Messwerte</p>
+<div id="transfer">
+<button class="primary" id="send" disabled>Vorbereiten …</button>
+<a class="round" id="save" hidden download aria-label="Datei laden" title="Datei laden"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></a>
+</div>
+<p class="hint" id="progress" role="status"></p>
 </section>
 </main>
 <dialog id="about">
