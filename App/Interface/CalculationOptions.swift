@@ -39,17 +39,28 @@ struct CalculationOptions: View {
         apply(ModelQuality(rawValue:settings.detail) ?? .standard,photos,solid ? settings:nil,run)
         dismiss()
     }
-    private var stand:Binding<Bool> {
-        Binding(get:{settings.stand},set:{ value in
-            if value {solid=true}
-            settings.stand=value
-        })
-    }
-    private var closeHoles:Binding<Bool> {
-        Binding(get:{solid},set:{ value in
-            solid=value
-            if !value {settings.stand=false}
-        })
+    // One hit target per row, including the text and the checkmark. The
+    // photo controls go below these rows so both stay put during a tap.
+    private func printChoice(_ title:String,detail:String?=nil,selected:Bool,
+                             action:@escaping ()->Void) -> some View {
+        Button(action:action) {
+            HStack(spacing:12) {
+                VStack(alignment:.leading,spacing:3) {
+                    Text(title).foregroundStyle(.primary)
+                    if let detail {
+                        Text(detail).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength:0)
+                Image(systemName:selected ? "checkmark.circle.fill":"circle")
+                    .font(.title2).foregroundStyle(selected ? palette.ink:Color.secondary)
+                    .accessibilityHidden(true)
+            }
+            .frame(maxWidth:.infinity,minHeight:44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(Text(selected ? "Ein":"Aus"))
     }
     private var height:some View {
         HStack {
@@ -99,22 +110,25 @@ struct CalculationOptions: View {
                     Picker("Qualität",selection:$settings.detail) {
                         ForEach(ModelQuality.allCases,id:\.self) { tier in Text(tier.name).tag(tier.rawValue) }
                     }.pickerStyle(.segmented).accessibilityIdentifier("calculation.quality")
-                    if hasPhotos && !solid {Toggle("Fototextur",isOn:$photos)}
                 }
                 Section {
                     if printingOnly {
                         Label("Geschlossenes Volumen",systemImage:"checkmark.seal").foregroundStyle(palette.ink)
                     } else {
-                        Toggle("Löcher schließen",isOn:closeHoles).accessibilityIdentifier("print.closed")
+                        printChoice("Löcher schließen",selected:solid) {
+                            solid.toggle()
+                            if !solid {settings.stand=false}
+                        }.accessibilityIdentifier("print.closed")
                     }
-                    Toggle(isOn:stand) {
-                        VStack(alignment:.leading,spacing:3) {
-                            Text("Runder Sockel")
-                            Text("5 mm hoch · Ø 1,5 × Schatten").font(.caption).foregroundStyle(.secondary)
-                        }
+                    printChoice("Runder Sockel",detail:"5 mm hoch · Ø 1,5 × Schatten",selected:settings.stand) {
+                        settings.stand.toggle()
+                        if settings.stand {solid=true}
                     }.accessibilityIdentifier("print.stand")
-                        .accessibilityHint("Verbinden mit einem runden Sockel. Der Durchmesser ist das 1,5-Fache des kleinsten Kreises um den Schatten des Motivs.")
+                        .accessibilityHint("Der Sockel schließt die Oberfläche automatisch. Sein Durchmesser ist das 1,5-Fache des kleinsten Kreises um den Schatten des Motivs.")
                 } header:{Text("3D-Druck")}
+                if hasPhotos && !solid {
+                    Section {Toggle("Fototextur",isOn:$photos)}
+                }
                 printRows
             }
             .scrollDismissesKeyboard(.interactively)

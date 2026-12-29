@@ -114,8 +114,8 @@ final class CaptureTouchTests:XCTestCase {
         XCTAssertGreaterThanOrEqual(gear.frame.width,44)
         XCTAssertGreaterThanOrEqual(gear.frame.height,44)
         gear.tap()
-        let closed=app.switches["print.closed"].firstMatch
-        let base=app.switches["print.stand"].firstMatch
+        let closed=app.buttons["print.closed"].firstMatch
+        let base=app.buttons["print.stand"].firstMatch
         XCTAssertTrue(base.waitForExistence(timeout:24))
         func capture(_ name:String) {
             let item=XCTAttachment(screenshot:app.screenshot())
@@ -123,31 +123,30 @@ final class CaptureTouchTests:XCTestCase {
             item.lifetime = .keepAlways
             add(item)
         }
-        func expectSwitch(_ control:XCUIElement,_ on:Bool) {
-            let expect=NSPredicate(format:"value == %@",on ? "1":"0")
+        func expectChoice(_ control:XCUIElement,_ on:Bool) {
+            let expect=NSPredicate(format:"value == %@",on ? "Ein":"Aus")
             let change=XCTNSPredicateExpectation(predicate:expect,object:control)
             let result=XCTWaiter.wait(for:[change],timeout:15)
             if result != .completed {
-                capture("Switch failure")
+                capture("Choice failure")
                 print(control.debugDescription)
             }
             XCTAssertEqual(result,.completed,control.identifier+" did not toggle")
         }
-        func tapStand(_ turnOn:Bool) {
-            // SwiftUI can expose the entire Form row as a switch. Touch
-            // the trailing UISwitch, not the gap between text and thumb.
-            let fraction:CGFloat=base.frame.width>100 ? 0.88:0.5
-            base.coordinate(withNormalizedOffset:CGVector(dx:fraction,dy:0.5)).tap()
-            expectSwitch(base,turnOn)
-            expectSwitch(closed,true)
+        func tapStand(_ turnOn:Bool,at x:CGFloat) {
+            XCTAssertTrue(base.isHittable)
+            XCTAssertGreaterThanOrEqual(base.frame.height,44)
+            base.coordinate(withNormalizedOffset:CGVector(dx:x,dy:0.5)).tap()
+            expectChoice(base,turnOn)
+            expectChoice(closed,true)
         }
-        expectSwitch(closed,false)
-        expectSwitch(base,false)
-        tapStand(true)
+        expectChoice(closed,false)
+        expectChoice(base,false)
+        tapStand(true,at:0.18)
         _=find("print.height")
         capture("Round stand and closed volume")
-        tapStand(false)
-        tapStand(true)
+        tapStand(false,at:0.92)
+        tapStand(true,at:0.5)
         find("calculation.run").tap()
         XCTAssertTrue(find("print.3mf",150).isHittable)
         XCTAssertTrue(find("print.stl").isHittable)
