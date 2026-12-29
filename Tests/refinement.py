@@ -91,7 +91,7 @@ def wall_test(offset,replay=False):
     region=lambda p:p[(abs(p['p'][:,0])<0.7)&(abs(p['p'][:,1])<0.5)]
     p=region(m.copy())
     assert len(p)>2000 and np.abs(p['p'][:,2]+true+offset).max()<1e-5
-    if not replay: assert m.cover[height//2,width//2,0]==255
+    if not replay: assert m.cover[height//2,width//2,3]==83 and m.cover[height//2,width//2,0]>210
     t=transform(0,0,(0,0,-true+near))
     if replay: m.replay(near,t)
     else: m.frame(near,t,correct=True,rgb=(0,99,248))
@@ -106,7 +106,7 @@ def wall_test(offset,replay=False):
     if not replay:
         assert np.all(q['rgb']==np.array([0,99,248]))
         assert (q['grade']==3).mean()>.995 and np.all(q['n'][:,2]>122)
-        assert m.cover[height//2,width//2,1]>200
+        assert m.cover[height//2,width//2,3]==123 and m.cover[height//2,width//2,1]<115
     # Return to the distant viewpoint. The newly refined wall must stay put.
     for j in range(3):
         if replay:m.replay(d)

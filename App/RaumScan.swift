@@ -143,35 +143,24 @@ struct Capture: View {
 
     private var fixed: Bool { scanner.direct && room && station }
     private var ready: Bool { scanner.ready && (!fixed || scanner.health.orientation) }
-    private var prompt: String {
-        if fixed && !scanner.active && scanner.ready {
-            return scanner.health.orientation ? "Am selben Standort nur um die Kamera drehen":"Standscan · warte auf Bewegungsdaten"
-        }
-        return scanner.hint
-    }
-
     private var viewfinder: some View {
         ZStack {
             CameraWindow(scanner:scanner,framing:framing,coverage:coverage)
             ViewfinderShade()
             ScanControls(active: scanner.active, paused: scanner.paused, pointsOnly: scanner.pointsOnly, depthOnly:scanner.grayscale,
                          room: room, ready: scanner.active || ready,
-                         title: scanner.name ?? "RaumScan",
-                         status: prompt,
-                         distance: scanner.active ? "\(scanner.count.formatted()) Punkte" : "",
-                         info: scanner.active ? scanner.performance : (scanner.grayscale ? "LiDAR S/W":"LiDAR"),
                          primary: shutter, left: {
                 if scanner.active { scanner.togglePause() } else { openLibrary() }
             }, right: {
                 if scanner.active { scanner.togglePoints() } else { detent = .medium; options = true }
-            }, select: { room = $0 }, unavailable: { guidance = true },adjustment:adjustments,showCrosshair:false)
+            }, select: { room = $0 }, unavailable: { guidance = true },adjustment:adjustments)
             VStack {
-                LightBar(scanner:scanner,lamp:scanner.lamp,level:level)
+                LightBar(scanner:scanner,lamp:scanner.lamp,level:level,fixed:fixed)
                 if map, scanner.active, let guide = scanner.scanMap, !scanner.pointsOnly {
                     HStack { ScanGuide(map:guide); Spacer() }
                 }
                 Spacer()
-            }.padding(.top,49).padding(.horizontal,18)
+            }.padding(.top,8).padding(.horizontal,18)
             if scanner.timeout && !scanner.active && !scanner.ready && !scanner.permissionDenied {
                 if scanner.previewOnly {
                     VStack {
@@ -287,7 +276,7 @@ struct Capture: View {
                         CoverageKey(style:coverStyle)
                     }
                 } header:{Text("Darstellung")} footer:{
-                    Text("Die Punktwolke und das 3D-Modell entstehen automatisch. Splats kannst du danach separat berechnen. Die Anzeige verändert keine Exportfarben.")
+                    Text("Die Farben gelten nur für die Vorschau.")
                 }
                 Section {
                     Picker("Objektradius", selection: $radius) {

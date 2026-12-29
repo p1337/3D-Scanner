@@ -260,59 +260,77 @@ struct LightBar: View {
     @ObservedObject var lamp: ScanLight
     let level: Double
 
+    let fixed:Bool
+    @State private var visible:String?
+    @State private var lastDismissal=Date.distantPast
+    private var message:String {
+        if scanner.busy || scanner.permissionDenied {return ""}
+        if let note=lamp.note ?? scanner.imageNote {return note}
+        if !scanner.photoStatus.isEmpty {return scanner.photoStatus}
+        if scanner.active && scanner.trackingLost && !scanner.paused {return "Position gesucht · zurück zur letzten Fläche"}
+        if scanner.paused || scanner.timeout {return scanner.hint}
+        if scanner.dark {return "Zu dunkel · LiDAR in S/W"}
+        if fixed && !scanner.active {return scanner.health.orientation ? "Am selben Standort drehen":"Warte auf Bewegungsdaten"}
+        if scanner.status=="Kamera wird vorbereitet" {return ""}
+        return scanner.hint
+    }
     var body: some View {
         VStack(spacing:8) {
             HStack(spacing:10) {
                 if scanner.active {
                     Button { scanner.takePhoto() } label: {
-                        HStack(spacing:8) {
-                            if scanner.awaitingPhoto { ProgressView() }
-                            else { Image(systemName:"camera.fill").font(.title3) }
-                            Text(scanner.savedImages.formatted())
-                                .font(.subheadline.monospacedDigit().bold()).contentTransition(.numericText())
-                        }.padding(.horizontal,14).frame(minHeight:46)
-                            .background(.black.opacity(0.68),in:Capsule())
-                            .overlay(Capsule().stroke(.white.opacity(0.26)))
+                        Group {
+                            if scanner.awaitingPhoto {ProgressView().tint(.white)}
+                            else {Image(systemName:"camera.fill").font(.title3)}
+                        }.frame(width:46,height:46)
+                            .background(.black.opacity(0.65),in:Circle())
+                            .overlay(Circle().stroke(.white.opacity(0.20)))
                     }.buttonStyle(.plain)
                         .disabled(scanner.paused || scanner.awaitingPhoto || scanner.imageNote != nil)
                         .accessibilityLabel("Einzelbild mit Tiefendaten aufnehmen")
                         .accessibilityValue("\(scanner.savedImages) aufgenommen")
-                    if !scanner.photoStatus.isEmpty {
-                        Text(scanner.photoStatus).font(.caption.bold()).lineLimit(2)
-                            .padding(8).background(.black.opacity(0.72),in:RoundedRectangle(cornerRadius:12))
-                    }
                 }
                 Spacer()
                 Button {
                     lamp.set(!lamp.on,level:Float(level),direct:scanner.direct)
                 } label: {
                     Image(systemName:lamp.on ? "flashlight.on.fill" : "flashlight.off.fill")
-                        .font(.title3.bold()).frame(width:48,height:48)
+                        .font(.title3.bold()).frame(width:46,height:46)
                         .foregroundStyle(lamp.on ? Color.black : Color.white)
-                        .background(lamp.on ? Color.yellow : Color.black.opacity(0.65),in:Circle())
-                        .overlay(Circle().stroke(.white.opacity(0.25)))
+                        .background(lamp.on ? Color.white : Color.black.opacity(0.65),in:Circle())
+                        .overlay(Circle().stroke(.white.opacity(0.20)))
                 }.accessibilityLabel(lamp.on ? "Taschenlampe ausschalten" : "Taschenlampe einschalten")
                  .disabled(lamp.busy)
             }.foregroundStyle(.white)
-            if let issue = scanner.imageNote {
-                Text(issue).font(.footnote).foregroundStyle(.yellow)
-                    .padding(8).background(.black.opacity(0.75),in:RoundedRectangle(cornerRadius:12))
-            }
             if scanner.permissionDenied {
                 Button("Kamerazugriff erlauben") {
                     if let url = URL(string:UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                 }.primaryControl()
-            } else if let note = lamp.note {
-                Text(note).font(.footnote).foregroundStyle(.yellow)
-            } else if scanner.active && scanner.trackingLost && !scanner.paused {
-                Label("Position gesucht · keine neuen Punkte",systemImage:"exclamationmark.triangle.fill")
-                    .font(.footnote.bold()).foregroundStyle(.orange).lineLimit(2)
-                    .padding(.horizontal,12).padding(.vertical,8).background(.black.opacity(0.80),in:Capsule())
-            } else if scanner.dark {
-                Label("Zu dunkel · LiDAR in S/W",systemImage:"moon.fill")
-                    .font(.footnote.bold()).foregroundStyle(.yellow)
-                    .padding(.horizontal,12).padding(.vertical,8).background(.black.opacity(0.75),in:Capsule())
+            } else if let visible {
+                Text(visible).font(.footnote.weight(.medium)).foregroundStyle(.white)
+                    .multilineTextAlignment(.center).lineLimit(2)
+                    .padding(.horizontal,15).padding(.vertical,9)
+                    .background(.black.opacity(0.8),in:RoundedRectangle(cornerRadius:18))
+                    .allowsHitTesting(false)
             }
+        }
+        .task(id:message) {
+            let text=message
+            visible=nil
+            guard !text.isEmpty else {return}
+            let immediate = !scanner.photoStatus.isEmpty || lamp.note != nil || scanner.imageNote != nil
+            if !immediate {
+                // Debounce isolated depth dropouts and prevent flashing on a noisy boundary.
+                try? await Task.sleep(nanoseconds:500_000_000)
+                guard !Task.isCancelled else {return}
+                if Date().timeIntervalSince(lastDismissal)<3 && !scanner.trackingLost && !scanner.timeout {return}
+            }
+            visible=text
+            if scanner.trackingLost || scanner.timeout || scanner.imageNote != nil {return}
+            try? await Task.sleep(nanoseconds:2_700_000_000)
+            guard !Task.isCancelled else {return}
+            visible=nil
+            lastDismissal=Date()
         }
     }
 }

@@ -84,7 +84,7 @@ struct ScanGuide: View {
                 let q = xy(p)
                 points.addRect(CGRect(x:q.x-0.65,y:q.y-0.65,width:1.3,height:1.3))
             }
-            context.fill(points,with:.color(.mint.opacity(0.82)))
+            context.fill(points,with:.color(.white.opacity(0.82)))
             var route = Path()
             for (i,p) in map.path.enumerated() {
                 if i==0 { route.move(to:xy(p)) } else { route.addLine(to:xy(p)) }
@@ -111,7 +111,7 @@ struct ScanGuide: View {
             HStack(spacing:1) {
                 ForEach(0..<24,id:\.self) { i in
                     let done = sweep & (UInt32(1)<<i) != 0
-                    Capsule().fill(done ? Color.mint:Color.white.opacity(0.24)).frame(width:3,height:6)
+                    Capsule().fill(done ? Color.accentColor:Color.white.opacity(0.24)).frame(width:3,height:6)
                 }
             }
             Text("\(sweep.nonzeroBitCount) / 24 Richtungen").font(.caption2).foregroundStyle(.white)
@@ -123,7 +123,7 @@ struct ScanGuide: View {
                             .font(.system(size:8,weight:.bold)).foregroundStyle(.white).frame(width:10)
                         ForEach(0..<12,id:\.self) { i in
                             let covered = map.coverage.rows[row] & (UInt16(1)<<i) != 0
-                            Capsule().fill(covered ? Color.mint : Color.white.opacity(0.23))
+                            Capsule().fill(covered ? Color.accentColor : Color.white.opacity(0.23))
                                 .frame(width:6,height:4)
                         }
                     }

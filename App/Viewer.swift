@@ -17,9 +17,9 @@ enum ViewAngle: String,CaseIterable {
 extension Point {
     var scanColor:SIMD3<UInt8> {
         switch grade {
-        case 1:return SIMD3(255,170,40)
-        case 2:return SIMD3(37,146,255)
-        case 3:return SIMD3(25,243,169)
+        case 1:return SIMD3(212,199,227)
+        case 2:return SIMD3(181,153,235)
+        case 3:return SIMD3(140,105,217)
         default:return rgb
         }
     }
@@ -34,7 +34,7 @@ enum CloudTint: String,CaseIterable {
         case .monochrome: return data.map { Point(p:$0.p,rgb:SIMD3<UInt8>(209,224,234),view:$0.view) }
         case .elevation:
             let range = max(0.0001,bounds.high.y-bounds.low.y)
-            let stops: [V] = [V(86,86,234),V(38,168,250),V(32,222,186),V(235,219,94),V(248,89,51)]
+            let stops: [V] = [V(82,54,130),V(119,83,180),V(163,122,214),V(199,178,237),V(240,227,252)]
             let colors = (0...256).map { index -> SIMD3<UInt8> in
                 let t = Float(index)/64
                 let i = min(3,Int(t)),f = t-Float(i)

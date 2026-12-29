@@ -172,6 +172,10 @@ struct Fit {
     }
 };
 
+// A single lilac hue family. The fresh sample's distinct alpha identifies
+// the measured grade. History carries that grade separately from the tint.
+constexpr uint8_t roughA=83, mappedA=119, stableA=123;
+const V roughRGB{212,199,227},mappedRGB{181,153,235},stableRGB{140,105,217};
 // Display-only temporal filter. Sampling the last screen at the same pixel
 // causes trails on pans. Instead reproject each measured point into the
 // previous camera and accept history only when both depths agree. Never
@@ -181,6 +185,7 @@ struct ColourHistory {
         float z,confirmedAge;
         V normal;
         std::array<uint8_t,4> rgba;
+        bool rough;
     };
     int width=0,height=0,mode=-1;
     float fx=0,fy=0,cx=0,cy=0;
@@ -206,9 +211,10 @@ struct ColourHistory {
             if(!dst[3] || sample.range<=0){back[i]=Pixel{};continue;}
             // Classify the fresh quality before blending. A blended frame
             // can never renew itself, only a new confirmed return can.
-            const bool green=style==0 && dst[1]>dst[2] && dst[1]>dst[0];
-            const bool blue=style==0 && dst[2]>dst[1] && dst[1]>dst[0];
-            float age=green ? 0.f:1.f;
+            const bool stable=style==0 && dst[3]==stableA;
+            const bool mapped=style==0 && dst[3]==mappedA;
+            const bool rough=style==0 && dst[3]==roughA;
+            float age=stable ? 0.f:1.f;
             if(available) {
                 const V q=sample.p;
                 const V p=a*q.x+b*q.y+c*q.z+shift;
@@ -227,8 +233,8 @@ struct ColourHistory {
                             const Pixel& s=front[k];
                             if(w<=0 || !s.rgba[3] || std::abs(s.z-p.z)>tolerance ||
                                s.normal.dot(direction)<.60f)return;
-                            if(style==0 && (green || blue)!=(s.rgba[1]>s.rgba[0]))return;
-                            if(blue && s.confirmedAge<.42f && std::abs(s.z-p.z)<tolerance*.74f) {
+                            if(rough!=s.rough)return;
+                            if(mapped && s.confirmedAge<.42f && std::abs(s.z-p.z)<tolerance*.74f) {
                                 confirmed+=w;
                                 totalAge+=w*s.confirmedAge;
                             }
@@ -242,15 +248,16 @@ struct ColourHistory {
                         if(weight>=0.48f) {
                             // Motion across a silhouette should converge faster
                             // than noise on a flat, repeatedly observed wall.
-                            // A neighbouring voxel may still be blue on
+                            // A neighbouring voxel may still be unconfirmed on
                             // an already confirmed wall. Suppress brief
                             // downgrades only at the same measured surface.
-                            if(blue && confirmed>=.68f) {
+                            if(mapped && confirmed>=.68f) {
                                 age=totalAge/confirmed+float(dt);
                                 const float keep=std::clamp((.42f-age)/.17f,0.f,1.f);
-                                const float brightness=dst[2]/255.f;
-                                const float mint[3]={25,243,169};
-                                for(int l=0;l<3;l++)dst[l]=uint8_t(dst[l]*(1-keep)+brightness*mint[l]*keep+.5f);
+                                const float brightness=dst[2]/mappedRGB.z;
+                                const float target[3]={stableRGB.x,stableRGB.y,stableRGB.z};
+                                dst[3]=uint8_t(dst[3]*(1-keep)+stableA*keep+.5f);
+                                for(int l=0;l<3;l++)dst[l]=uint8_t(dst[l]*(1-keep)+brightness*target[l]*keep+.5f);
                             }
                             const float mix=amount*weight;
                             for(int l=0;l<4;l++) {
@@ -262,7 +269,7 @@ struct ColourHistory {
                     }
                 }
             }
-            back[i]=Pixel{sample.p.z,age,sample.n,{dst[0],dst[1],dst[2],dst[3]}};
+            back[i]=Pixel{sample.p.z,age,sample.n,{dst[0],dst[1],dst[2],dst[3]},rough};
         }
         width=raster.w;height=raster.h;
         fx=raster.fx;fy=raster.fy;cx=raster.cx;cy=raster.cy;
@@ -519,20 +526,22 @@ struct Map {
         V color;
         if(displayMode==1) {
             // Metric distance stays comparable on subsequent passes. Moving
-            // towards a subject gradually reveals the near, warm end.
+            // towards a subject gradually reveals the light end.
             float t=std::clamp((o.range-0.22f)/std::max(0.16f,range-0.22f),0.f,1.f);
-            const V palette[]={{255,58,150},{181,69,250},{77,98,255},{29,206,254},{37,242,181}};
+            const V palette[]={{240,227,252},{199,178,237},{163,122,214},{119,83,180},{82,54,130}};
             float u=(t*0.55f+std::sqrt(t)*0.45f)*4;
             int k=std::min(3,int(u));
             color=palette[k]+(palette[k+1]-palette[k])*(u-k);
             dst[3]=o.surface ? (grade==3 ? 174:153):98;
         } else if(displayMode==2) {
-            color={125+111*n.x,134+112*n.y,145+104*std::max(0.f,n.z)};
+            // Cool lilac on the unlit side, pearlescent mauve on the lit side.
+            const float light=std::clamp(.5f+.34f*n.y-.38f*n.x,0.f,1.f);
+            color={163+79*light,133+103*light,192+61*light};
             dst[3]=o.surface ? 173:65;
         } else {
-            if(grade==1) {color={255,170,40};dst[3]=112;}
-            else if(grade==2) {color={37,146,255};dst[3]=121;}
-            else {color={25,243,169};dst[3]=121;}
+            if(grade==1) {color=roughRGB;dst[3]=roughA;}
+            else if(grade==2) {color=mappedRGB;dst[3]=mappedA;}
+            else {color=stableRGB;dst[3]=stableA;}
         }
         // Modulate colour rather than alpha so the colour/camera balance
         // does not change as the phone sweeps across a wall.

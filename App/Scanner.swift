@@ -262,6 +262,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         health.advice(now:ProcessInfo.processInfo.systemUptime,permissionDenied:permissionDenied,
                       previewOnly:previewOnly,weak:weakStructure)
     }
+    private var quietStatus=false
     var hint: String {
         if busy { return "Projekt wird gesichert …" }
         if paused && recovering {
@@ -274,10 +275,9 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         if !active && ready {
             if outOfRange {return "Motiv zu weit weg · Reichweite erhöhen oder näher heran"}
             if weakStructure { return "Wenig Struktur · eine Ecke oder Kante ins Bild nehmen" }
-            if grayscale { return "LiDAR in S/W · nah hell, fern dunkel" }
             return ""
         }
-        return status
+        return quietStatus ? "":status
     }
 
     func prepare() {
@@ -617,10 +617,11 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         }
     }
 
-    private func message(_ text: String) {
+    private func message(_ text: String,quiet:Bool=false) {
         guard lastMessage != text else { return }
         lastMessage = text
         DispatchQueue.main.async {
+            self.quietStatus=quiet || text=="Bereit"
             self.status = text
             if text == "Bereit" { self.timeout = false }
         }
@@ -910,7 +911,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         if surface.radius != nil && surface.target==nil {
             guard let center=depth.center,simd_length(center)<=surface.maxRange else {
                 clearOverlay()
-                message("Motiv im Fadenkreuz · bis "+surface.maxRange.scanDistance)
+                message("Motiv in die Bildmitte · bis "+surface.maxRange.scanDistance)
                 return
             }
         }
@@ -963,7 +964,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         }
         if scanPerson && mask==nil {
             clearOverlay()
-            message(input==nil ? "Person braucht Kameralicht · Lampe einschalten":"Person im Fadenkreuz halten")
+            message(input==nil ? "Person braucht Kameralicht · Lampe einschalten":"Person in der Bildmitte halten")
             return
         }
         let step=hot ? 2:1
@@ -1029,13 +1030,13 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         }
         else if hot {message("iPhone warm · Leistung angepasst")}
         else if let pivot {
-            message("Nur drehen · "+String(Int((pivot.agreement*100).rounded()))+" % Tiefenübereinstimmung")
-        } else if scanPerson {message("Person erkannt · langsam umrunden")}
+            message("Nur drehen · "+String(Int((pivot.agreement*100).rounded()))+" % Tiefenübereinstimmung",quiet:true)
+        } else if scanPerson {message("Person erkannt · langsam umrunden",quiet:true)}
         else if let alignment=pose.alignment {
             let value=Int((alignment.overlap*100).rounded())
-            message("LiDAR-Abgleich · "+String(value)+" % Überlappung")
-        } else if mask != nil {message("Objekt erkannt · bis "+surface.maxRange.scanDistance)}
-        else {message(input==nil ? "LiDAR in S/W · nah hell, fern dunkel":"Aufnahme · bis "+surface.maxRange.scanDistance)}
+            message("LiDAR-Abgleich · "+String(value)+" % Überlappung",quiet:true)
+        } else if mask != nil {message("Objekt erkannt · bis "+surface.maxRange.scanDistance,quiet:true)}
+        else {message(input==nil ? "LiDAR in S/W · nah hell, fern dunkel":"Aufnahme · bis "+surface.maxRange.scanDistance,quiet:true)}
         // Atomically persist the current geometry, even when the point count
         // stayed constant. An interrupted scan can never replay retired layers.
         let interval=n>350000 ? 6.0:2.5

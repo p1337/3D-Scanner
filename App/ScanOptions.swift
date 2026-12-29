@@ -28,6 +28,14 @@ struct ScanOptions:View {
     private var quality:String {direct ? filter.rawValue:["Alle","Mittel","Hoch"][min(2,max(0,minimum))]}
     private var mask:String {subject == .room ? "Raum":subject == .person ? "Person":"Objekt"}
     private var length:String {Float(distance).scanDistance}
+    private func value(_ key:Adjustment) -> String {
+        switch key {
+        case .confidence:return quality
+        case .range:return length
+        case .mask:return mask
+        case .pitch:return "\(millimeters) mm"
+        }
+    }
     @Environment(\.scanPalette) private var palette
 
     var body:some View {
@@ -35,6 +43,7 @@ struct ScanOptions:View {
             if let active {
                 HStack {
                     Text(title(active)).font(.caption.weight(.semibold))
+                    Text(value(active)).font(.subheadline.bold().monospacedDigit()).foregroundStyle(palette.ink)
                     Spacer()
                     Button {self.active=nil} label:{
                         Image(systemName:"chevron.down").font(.caption.bold()).frame(width:44,height:36).contentShape(Rectangle())
@@ -79,10 +88,10 @@ struct ScanOptions:View {
                     .padding(.horizontal,10).padding(.bottom,5)
             }
             HStack(spacing:3) {
-                tile(.confidence,quality,"chart.bar.fill")
-                tile(.range,length,"arrow.left.and.right")
-                tile(.mask,mask,subject == .person ? "person.fill":subject == .room ? "house":"viewfinder")
-                tile(.pitch,"\(millimeters) mm","circle.grid.3x3.fill")
+                tile(.confidence,"chart.bar.fill")
+                tile(.range,"arrow.left.and.right")
+                tile(.mask,subject == .person ? "person.fill":subject == .room ? "house":"viewfinder")
+                tile(.pitch,"circle.grid.3x3.fill")
             }
         }
         .padding(4)
@@ -96,24 +105,18 @@ struct ScanOptions:View {
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .accessibilityAction(.escape) {active=nil}
     }
-    private func tile(_ key:Adjustment,_ value:String,_ symbol:String) -> some View {
+    private func tile(_ key:Adjustment,_ symbol:String) -> some View {
         let selected=active==key
         return Button {
             active=selected ? nil:key
         } label:{
-            HStack(spacing:4) {
-                Image(systemName:symbol).font(.system(size:12,weight:.semibold))
-                Text(value).font(.system(size:14,weight:.semibold,design:.rounded)).monospacedDigit()
-            }
-            .padding(.horizontal,3).lineLimit(1).minimumScaleFactor(0.72)
+            Image(systemName:symbol).font(.system(size:18,weight:.medium))
             .frame(maxWidth:.infinity,minHeight:44)
             .foregroundStyle(Color.white)
-            .background(selected ? palette.fill:Color.white.opacity(0.10),in:RoundedRectangle(cornerRadius:14))
-            .overlay {
-                if selected {RoundedRectangle(cornerRadius:14).strokeBorder(palette.ink.opacity(0.86),lineWidth:1.25)}
-            }
+            .background(selected ? palette.fill:Color.clear,in:RoundedRectangle(cornerRadius:14))
+            .contentShape(Rectangle())
         }.buttonStyle(.plain)
-        .accessibilityLabel(title(key)).accessibilityValue(value)
+        .accessibilityLabel(title(key)).accessibilityValue(value(key))
         .accessibilityHint(selected ? "Einklappen":"Einstellung öffnen")
         .accessibilityAddTraits(selected ? .isSelected:[])
         .accessibilityIdentifier("scan.adjust.\(key)")
@@ -134,16 +137,16 @@ struct CoverageKey:View {
             switch style {
             case .depth:
                 Text("Nah")
-                Capsule().fill(LinearGradient(colors:[.pink,.purple,.indigo,.blue,.cyan,.mint],
+                Capsule().fill(LinearGradient(colors:[Color(red:0.94,green:0.89,blue:0.99),Color(red:0.64,green:0.48,blue:0.84),Color(red:0.32,green:0.21,blue:0.51)],
                                               startPoint:.leading,endPoint:.trailing))
                     .frame(width:104,height:8)
                 Text("Fern")
             case .normals:
                 Label("Flächenrichtung",systemImage:"move.3d")
             case .quality:
-                dot("Grob",Color(red:1,green:0.67,blue:0.16))
-                dot("Erfasst",Color(red:0.15,green:0.57,blue:1))
-                dot("Bestätigt",Color(red:0.10,green:0.95,blue:0.66))
+                dot("Grob",Color(red:0.83,green:0.78,blue:0.89))
+                dot("Erfasst",Color(red:0.71,green:0.60,blue:0.92))
+                dot("Bestätigt",Color(red:0.55,green:0.41,blue:0.85))
             }
         }.font(.caption2.weight(.semibold))
     }
@@ -162,14 +165,10 @@ struct ScanStatus:View {
         HStack(spacing:6) {
             if !scanner.pointsOnly {
                 Button {coverage.toggle()} label:{
-                    HStack(spacing:9) {
-                        Image(systemName:coverage ? "eye.fill":"eye.slash")
-                            .foregroundStyle(coverage ? Color.accentColor:Color.white)
-                        if coverage {CoverageKey(style:style)}
-                        else {Text("Abdeckung einblenden").font(.caption.bold())}
-                    }
-                    .padding(.horizontal,12).frame(minHeight:44)
-                    .background(Color.black.opacity(0.73),in:Capsule())
+                    Image(systemName:coverage ? "eye.fill":"eye.slash")
+                        .font(.body.weight(.medium))
+                        .frame(width:44,height:44)
+                        .background(Color.black.opacity(0.68),in:Circle())
                 }.buttonStyle(.plain)
                 .accessibilityLabel(coverage ? "Farbige Abdeckung ausblenden":"Farbige Abdeckung einblenden")
             }
@@ -180,13 +179,19 @@ struct ScanStatus:View {
                     }.disabled(!coverage)
                 }
                 Section("Aufnahme") {
+                    Text(scanner.name ?? "RaumScan")
+                    Text(scanner.performance)
+                    Text("\(scanner.count.formatted()) Punkte · \(scanner.savedImages) Bilder")
+                    if let cm=scanner.laserCM,!scanner.timeout,!scanner.previewOnly {
+                        Text(String(format:"Abstand mittig %d,%02d m",cm/100,cm%100))
+                    }
                     Text(subject == .room ? "Raum":subject == .object ? "Objekt":"Person")
                     Text("Reichweite \(Float(range).scanDistance)")
                     Text("Punktabstand \(Int((scanner.actualPitch*1000).rounded())) mm")
                     Text("\(scanner.corrections.formatted()) Bilder ausgerichtet")
                 }
             } label:{
-                Image(systemName:scanner.pointsOnly ? "info.circle":"paintpalette").font(.body.weight(.medium))
+                Image(systemName:"ellipsis.circle").font(.body.weight(.medium))
                     .frame(width:44,height:44).background(Color.black.opacity(0.73),in:Circle())
             }.accessibilityLabel(scanner.pointsOnly ? "Aufnahmedetails":"Einfärbung und Aufnahmedetails")
         }.lineLimit(1).minimumScaleFactor(0.75).padding(.horizontal,8)

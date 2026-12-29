@@ -20,10 +20,6 @@ struct SampleHome: View {
                 SampleScene(dots: active, dark: pointsOnly, room: room, angle: 0).ignoresSafeArea()
                 ViewfinderShade()
                 ScanControls(active: active, paused: paused, pointsOnly: pointsOnly, room: room, ready: true,
-                    title: active ? "Scan \(count)" : "RaumScan",
-                    status: active ? (paused ? "Aufnahme pausiert" : "Langsam um das Objekt bewegen") : "Start Scan legt ein neues Projekt an",
-                    distance: active ? (room ? "164.820 Punkte" : "86.450 Punkte") : "1,24 m",
-                    info: "DEMO · Beispieldaten",
                     primary: {
                         if active {
                             active = false
