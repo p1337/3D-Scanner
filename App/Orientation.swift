@@ -183,6 +183,8 @@ extension Project {
         return try derived(points:data,bounds:extent,suffix:fit.reset ? "Scanstart":"Ausgerichtet",
                            transformHeader:{ h in try axes.update(&h,projectScale:scale) }) { result in
             if automatic {
+                result.rootProjectID=nil
+                result.parentProjectID=nil
                 result.name=name
                 result.date=date
                 result.favorite=favorite

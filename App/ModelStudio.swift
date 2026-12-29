@@ -96,7 +96,11 @@ struct ModelStudio: View {
         guard let result,match,!saving,!running else {return}
         saving=true
         var doc=project
-        doc.meshRecipe=result.recipe
+        doc.prepareVersions(pitch:source?.pitch,faces:source?.triangles,photos:source?.photoCount,
+                            coverage:source?.photoCoverage,fused:(source?.fusedViews ?? 0)>0)
+        doc.addResult(result.recipe,pitch:result.model.pitch,faces:result.model.triangles,
+                      photos:result.model.photoCount,coverage:result.model.photoCoverage,
+                      before:result.originalCount,edited:true)
         let snapshot=doc
         Task { @MainActor in
             defer {saving=false}

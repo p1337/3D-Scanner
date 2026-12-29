@@ -47,6 +47,10 @@ final class ModelCache: @unchecked Sendable {
         p.sections = nil
         p.measurements = nil
         p.flights = nil
+        p.versions = nil
+        p.selectedVersion = nil
+        p.rootProjectID = nil
+        p.parentProjectID = nil
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         guard let context = try? encoder.encode(p) else { return nil }

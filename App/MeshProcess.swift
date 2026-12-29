@@ -90,12 +90,12 @@ extension MeshRecipe {
         if let input {model=input}
         else if fusion {
             progress("Tiefenbilder verbinden",0)
-            model=try ScanModel(fusing:points,project:project) {p in
+            model=try ScanModel(fusing:points,project:project,quality:quality ?? .standard,adjustedSpacing:adjustedSpacing) {p in
                 progress("Tiefenbilder verbinden",buildWeight*p/total)
             }
         } else {
             progress("Oberfläche aufbauen",0)
-            model=try ScanModel(points,voxel:project.voxelSize ?? 0.01)
+            model=try ScanModel(points,voxel:project.voxelSize ?? 0.01,quality:quality ?? .standard)
         }
         let before=model.triangles
         try Task.checkCancellation()

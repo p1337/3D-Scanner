@@ -20,7 +20,7 @@ struct Point: Codable {
     }
 }
 
-struct Bounds: Codable {
+struct Bounds: Codable, Equatable {
     var low = V(repeating: .infinity)
     var high = V(repeating: -.infinity)
     mutating func add(_ p: V) {
@@ -173,12 +173,90 @@ struct MeshEdit: Codable, Equatable {
     var valid: Bool {(0...8).contains(smooth) && (10...100).contains(keep)}
 }
 
+enum ModelQuality:Int,Codable,CaseIterable {
+    case standard,fine,maximum
+    var name:String {
+        switch self {case .standard:return "HD";case .fine:return "Fein";case .maximum:return "Max"}
+    }
+    var next:Self {self == .standard ? .fine:.maximum}
+    var depthLimit:Int {
+        switch self {case .standard:return 160;case .fine:return 240;case .maximum:return 320}
+    }
+}
+
 struct MeshRecipe: Codable, Equatable {
     var fusion = false
     var steps = [MeshEdit]()
     var photos = 0
+    var quality:ModelQuality?
+    var adjustedSpacing:Float?
     var valid: Bool {
+        (adjustedSpacing==nil || (fusion && quality != nil && quality != .standard && (0.00001...10).contains(adjustedSpacing ?? 0))) &&
         (0...64).contains(photos) && steps.count<=8 && steps.allSatisfy{$0.active && $0.valid}
+    }
+}
+
+/// Snapshot metadata is part of the backup. The immutable capture is
+/// shared by every recipe. Only the currently visible surface is cached.
+struct ModelVersion:Identifiable,Codable,Equatable {
+    enum Stage:String,Codable {
+        case points,preview,depth,geometry,texture,edited,earlier
+        var name:String {
+            switch self {
+            case .points:return "Originalpunkte"
+            case .preview:return "Vorschau"
+            case .depth:return "Tiefenfusion"
+            case .geometry:return "Oberfläche"
+            case .texture:return "Fototextur"
+            case .edited:return "Bearbeitung"
+            case .earlier:return "Bisheriges Modell"
+            }
+        }
+        var symbol:String {
+            switch self {
+            case .points:return "circle.grid.3x3"
+            case .preview:return "cube"
+            case .depth:return "square.3.layers.3d"
+            case .geometry:return "cube.fill"
+            case .texture:return "photo.on.rectangle"
+            case .edited:return "slider.horizontal.3"
+            case .earlier:return "archivebox"
+            }
+        }
+    }
+    var id=UUID()
+    var parent:UUID?
+    var date:Date
+    var stage:Stage
+    var crop:Bounds
+    var recipe:MeshRecipe?
+    var pitch:Float?
+    var triangles:Int?
+    var photos:Int?
+    var coverage:Int?
+    var quality:ModelQuality {recipe?.quality ?? .standard}
+    var detail:String {
+        var labels=[String]()
+        if recipe != nil {labels.append(quality.name)}
+        if let pitch {labels.append(String(format:"%.1f mm",pitch*1000).replacingOccurrences(of:".0 mm",with:" mm").replacingOccurrences(of:".",with:","))}
+        if let triangles {labels.append("\(triangles.formatted()) Dreiecke")}
+        if let photos,photos>0 {labels.append("\(photos) Fotos")}
+        if let coverage,coverage>0 {labels.append("\(coverage) %")}
+        return labels.joined(separator:" · ")
+    }
+    func valid(_ extent:Bounds)->Bool {
+        guard abs(date.timeIntervalSinceReferenceDate)<10_000_000_000,recipe?.valid != false,
+              (recipe == nil) == (stage == .points || stage == .preview),
+              (0.000001...1000).contains(pitch ?? 0.01),(1...3_000_000).contains(triangles ?? 1),
+              (0...64).contains(photos ?? 0),(0...100).contains(coverage ?? 0),
+              extent.contains(crop.low),extent.contains(crop.high),
+              (0..<3).allSatisfy({crop.low[$0]<=crop.high[$0]}) else {return false}
+        switch stage {
+        case .texture:return (recipe?.photos ?? 0)>0
+        case .geometry,.depth:return recipe?.photos==0
+        case .points:return crop==extent
+        default:return true
+        }
     }
 }
 
@@ -217,6 +295,10 @@ struct Project: Identifiable, Codable {
     var cameraCuts: [Int]?
     var flights: [SavedFlight]?
     var meshRecipe: MeshRecipe?
+    var versions:[ModelVersion]?
+    var selectedVersion:UUID?
+    var rootProjectID:UUID?
+    var parentProjectID:UUID?
     var useFrameMasks: Bool?
     var highConfidenceOnly: Bool?
     var filterDepthEdges: Bool?
@@ -265,7 +347,10 @@ struct Project: Identifiable, Codable {
             }
             try Self.encode(points).write(to: folder.appendingPathComponent("cloud.bin"), options: .atomic)
         }
-        try JSONEncoder().encode(self).write(to: folder.appendingPathComponent("project.json"), options: .atomic)
+        let metadata=try JSONEncoder().encode(self)
+        guard metadata.count<=1_048_576 else {throw VersionError.full}
+        if versions != nil && !validVersions {throw VersionError.invalid}
+        try metadata.write(to: folder.appendingPathComponent("project.json"), options: .atomic)
     }
     func load(includingView:Bool = true) throws -> [Point] {
         let data = try Data(contentsOf: folder.appendingPathComponent("cloud.bin"))
@@ -460,4 +545,99 @@ func closestPoint(_ points: [Point], start: V, direction: V, tolerance: Float,
         }
     }
     return best
+}
+
+
+enum VersionError:LocalizedError {
+    case invalid,full
+    var errorDescription:String? {
+        switch self {
+        case .invalid:return "Dieser Stand lässt sich nicht vollständig wiederherstellen. Der bisherige Stand bleibt erhalten."
+        case .full:return "Für weitere Stände reicht der Platz in diesem Projekt nicht aus. Bitte mit einer Punktkopie weiterarbeiten."
+        }
+    }
+}
+
+extension Project {
+    var familyID:UUID {rootProjectID ?? id}
+    var currentVersion:ModelVersion? {
+        guard let selectedVersion else {return nil}
+        return versions?.first {$0.id==selectedVersion}
+    }
+    var validVersions:Bool {
+        guard rootProjectID != id,parentProjectID != id else {return false}
+        guard let versions else {return selectedVersion==nil}
+        guard !versions.isEmpty,versions.count<=2048,versions.first?.stage == .points,
+              let currentVersion,currentVersion.crop==crop,currentVersion.recipe==meshRecipe else {return false}
+        var seen=Set<UUID>()
+        for item in versions {
+            guard item.valid(extent),item.parent.map({seen.contains($0)}) ?? seen.isEmpty,seen.insert(item.id).inserted else {return false}
+        }
+        return true
+    }
+    mutating func forkHistory(from original:Project) {
+        versions=nil
+        selectedVersion=nil
+        rootProjectID=original.familyID
+        parentProjectID=original.id
+        meshRecipe=nil
+    }
+    private mutating func appendVersion(_ stage:ModelVersion.Stage,_ recipe:MeshRecipe?,date:Date,
+                                        pitch:Float?=nil,faces:Int?=nil,photos:Int?=nil,coverage:Int?=nil) {
+        let version=ModelVersion(parent:selectedVersion,date:date,stage:stage,
+            crop:stage == .points ? extent:crop,recipe:recipe,pitch:pitch,triangles:faces,photos:photos,coverage:coverage)
+        if versions==nil {versions=[]}
+        versions?.append(version)
+        selectedVersion=version.id
+    }
+
+    /// Build a compatible history the first time an older scan is opened.
+    /// No scan is rewritten merely because the user looked at it.
+    mutating func prepareVersions(pitch:Float?=nil,faces:Int?=nil,photos:Int?=nil,coverage:Int?=nil,
+                                  fused:Bool=false) {
+        guard versions==nil else {return}
+        let existing=meshRecipe ?? (fused || (photos ?? 0)>0 ? MeshRecipe(fusion:fused,photos:(photos ?? 0)>0 ? 64:0):nil)
+        appendVersion(.points,nil,date:date,pitch:voxelSize)
+        appendVersion(.preview,nil,date:date,pitch:existing==nil ? pitch:nil,faces:existing==nil ? faces:nil)
+        if let existing {
+            meshRecipe=existing
+            appendVersion(.earlier,existing,date:date,pitch:pitch,faces:faces,photos:photos,coverage:coverage)
+        }
+    }
+    mutating func describeVersion(pitch:Float,faces:Int,photos:Int,coverage:Int) {
+        guard let i=versions?.firstIndex(where:{$0.id==selectedVersion}),versions?[i].stage != .points else {return}
+        versions?[i].pitch=pitch
+        versions?[i].triangles=faces
+        versions?[i].photos=photos
+        versions?[i].coverage=coverage
+    }
+    /// Append to the selected parent. Selecting a past state never drops its
+    /// existing children, even if a different quality is used next.
+    mutating func addResult(_ recipe:MeshRecipe,pitch:Float,faces:Int,photos:Int,coverage:Int,
+                            before:Int,edited:Bool=false,at time:Date=Date()) {
+        prepareVersions()
+        var plain=recipe
+        plain.photos=0
+        if !edited && recipe.fusion && !recipe.steps.isEmpty {
+            var raw=plain
+            raw.steps=[]
+            appendVersion(.depth,raw,date:time,pitch:pitch,faces:before)
+        }
+        let sameGeometry=currentVersion?.recipe==plain && currentVersion?.crop==crop
+        if !sameGeometry || recipe.photos==0 {
+            appendVersion(edited ? .edited:.geometry,plain,date:time,pitch:pitch,faces:faces)
+        }
+        if recipe.photos>0 {
+            appendVersion(.texture,recipe,date:time,pitch:pitch,faces:faces,photos:photos,coverage:coverage)
+        }
+        meshRecipe=recipe
+    }
+    func selecting(_ id:UUID) throws -> Project {
+        guard validVersions,let item=versions?.first(where:{$0.id==id}) else {throw VersionError.invalid}
+        var changed=self
+        changed.crop=item.crop
+        changed.meshRecipe=item.recipe
+        changed.selectedVersion=id
+        return changed
+    }
 }

@@ -25,7 +25,7 @@ final class ScanModel {
     var triangles: Int { Int(mesh.indexCount)/3 }
     var pitch: Float { mesh.pitch }
 
-    init(_ points: [Point], voxel: Float) throws {
+    init(_ points: [Point], voxel: Float, quality:ModelQuality = .standard) throws {
         guard points.count > 2 else { throw ModelError.noSurface }
         var xyz = [Float](), rgb = [UInt8]()
         xyz.reserveCapacity(points.count * 3)
@@ -36,15 +36,15 @@ final class ScanModel {
             rgb.append(point.rgb.x); rgb.append(point.rgb.y); rgb.append(point.rgb.z)
             bounds.add(point.p)
         }
-        let result = buildSurface(xyz, rgb, Int32(points.count), voxel)
+        let result = buildFineSurface(xyz, rgb, Int32(points.count), voxel,Int32(quality.rawValue))
         guard result.owner != nil && result.indexCount > 0 else { throw ModelError.noSurface }
         mesh = result
         extent = bounds
         fusedViews = 0
     }
 
-    init(fusing points: [Point], project: Project, progress: (Double) -> Void) throws {
-        let surface = try DepthFusion.build(points,project:project,progress:progress)
+    init(fusing points: [Point], project: Project, quality:ModelQuality = .standard, adjustedSpacing:Float?=nil, progress: (Double) -> Void) throws {
+        let surface = try DepthFusion.build(points,project:project,quality:quality,adjustedSpacing:adjustedSpacing,progress:progress)
         mesh = surface.mesh
         extent = surface.bounds
         fusedViews = surface.views

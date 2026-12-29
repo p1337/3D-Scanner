@@ -56,6 +56,7 @@ enum CloudTint: String,CaseIterable {
 private final class FittedView: SCNView {
     var fitting: (Bounds,ViewAngle)?
     var immersive=false
+    var subjects=[Point]()
     var didFit: ((SCNView) -> Void)?
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -66,12 +67,17 @@ private final class FittedView: SCNView {
         let verticalFit=immersive ? min(1.70,Float(bounds.height/max(220,bounds.height-330))):1
         let size = cloud.high-cloud.low
         let diagonal = max(0.06,simd_length(size))
-        let center = cloud.center
+        var center = cloud.center
         let pad = max(0.04,diagonal*0.04)
         camera.zNear = Double(max(0.001,min(0.02,diagonal*0.001)))
         camera.zFar = Double(max(500,diagonal*12))
         camera.projectionDirection = .vertical
-        if mode == .free {
+        if mode == .free,immersive,
+           let fit=ProjectFit.choose(points:subjects,bounds:cloud,width:Float(bounds.width),height:Float(bounds.height)) {
+            center=fit.target
+            node.simdPosition=fit.eye
+            node.simdLook(at:center)
+        } else if mode == .free {
             let tanHalf = tan(Float(53)*Float.pi/360)
             let tilt: Float = 0.17
             let cosT: Float = 1/sqrt(1+tilt*tilt)
@@ -235,7 +241,7 @@ struct Viewer: UIViewRepresentable {
         }
 
         @MainActor @objc func tap(_ gesture: UITapGestureRecognizer) {
-            guard owner.placement == nil,let view = gesture.view as? SCNView, let camera = view.pointOfView else { return }
+            guard !owner.immersive,owner.placement == nil,let view = gesture.view as? SCNView, let camera = view.pointOfView else { return }
             let pos = gesture.location(in:view)
             if let clip=owner.clip,clip.region.kind == .brush {
                 if clip.brushEnabled {editing?.dot(at:pos)}
@@ -274,6 +280,7 @@ struct Viewer: UIViewRepresentable {
     func makeUIView(context: Context) -> SCNView {
         let v = FittedView()
         v.immersive=immersive
+        if immersive {v.subjects=points}
         v.backgroundColor = UIColor(white: 0.06, alpha: 1)
         let scene = SCNScene()
         v.scene = scene
@@ -320,6 +327,7 @@ struct Viewer: UIViewRepresentable {
             uiView.setNeedsDisplay()
         }
         if frameRequest != owner.frameRequest,let fitted=uiView as? FittedView {
+            if immersive {fitted.subjects=points}
             fitted.fitting=(frameBounds,angle)
             fitted.setNeedsLayout()
         }

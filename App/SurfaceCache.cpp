@@ -20,7 +20,7 @@ constexpr uint32_t magic = 0x434d5352, version = 1;
 bool valid(const Header& h) {
     if(h.magic!=magic || h.version!=version || h.vertices<3 || h.vertices>450000 ||
        h.indices<3 || h.indices>3000000 || h.indices%3 ||
-       !(h.pitch>0.f && h.pitch<1000.f) || h.views<0 || h.views>160 ||
+       !(h.pitch>0.f && h.pitch<1000.f) || h.views<0 || h.views>320 ||
        h.photos<0 || h.photos>64 || h.coverage<0 || h.coverage>100) return false;
     if(!h.photos) return !h.side && h.tile==4 && !h.coverage;
     if(h.tile<4 || h.tile>24 || h.side<64 || h.side>4096 || (h.side&(h.side-1))) return false;

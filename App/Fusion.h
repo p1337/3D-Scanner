@@ -6,6 +6,10 @@ extern "C" {
 #endif
 // Truncated signed distance volume over the occupied region of the edited scan.
 void *rsBeginFusion(const float *xyz,int32_t count,float spacing);
+// Levels 1 and 2 use progressively finer, occupancy-packed TSDF samples.
+void *rsBeginFineFusion(const float *xyz,int32_t count,float spacing,int32_t level);
+// If extraction exceeded the mesh budget, suggest one bounded retry.
+float rsRecommendedPitch(const void *owner);
 void rsFreeFusion(void *owner);
 int32_t rsIntegrate(void *owner,const uint8_t *rgbd,int32_t byteCount,int32_t width,int32_t height,
                     const float *intrinsics,const float *cameraToScan,float scale,int32_t useMask);

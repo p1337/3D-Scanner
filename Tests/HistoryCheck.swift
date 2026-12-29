@@ -1,0 +1,63 @@
+import Foundation
+
+func testHistory(_ directory:URL) throws {
+    let a=Point(p:V(-1,0,0),rgb:.zero),b=Point(p:V(0,0,0),rgb:.zero),c=Point(p:V(1,1,1),rgb:.zero)
+    let extent=Bounds(low:a.p,high:c.p)
+    var doc=Project(name:"Versions",extent:extent,crop:Bounds(low:b.p,high:c.p),count:3,voxelSize:0.02)
+    let fm=FileManager.default
+    defer {try? fm.removeItem(at:doc.folder)}
+    let bytes=try JSONEncoder().encode(doc)
+    precondition(!String(decoding:bytes,as:UTF8.self).contains("versions"))
+    doc.prepareVersions(pitch:0.035,faces:55)
+    precondition(doc.validVersions && doc.versions?.count==2 && doc.currentVersion?.stage == .preview)
+    let settings=MeshRecipe(fusion:true,steps:[MeshEdit(smooth:1)],photos:24,quality:.fine)
+    doc.addResult(settings,pitch:0.012,faces:2020,photos:10,coverage:84,before:2020)
+    precondition(doc.validVersions && doc.versions?.map(\.stage)==[.points,.preview,.depth,.geometry,.texture])
+    let output=doc.selectedVersion!,smooth=doc.versions![3].id
+    let original=try doc.selecting(doc.versions![0].id)
+    precondition(original.crop==extent && original.meshRecipe==nil && original.versions==doc.versions)
+    var branch=try doc.selecting(smooth)
+    precondition(branch.meshRecipe?.photos==0 && branch.meshRecipe?.quality == .fine)
+    branch.addResult(MeshRecipe(steps:[MeshEdit(keep:50)],quality:.maximum),
+                     pitch:0.008,faces:3848,photos:0,coverage:0,before:7696,edited:true)
+    precondition(branch.validVersions && branch.versions?.count==6)
+    precondition(branch.currentVersion?.parent==smooth && branch.selectedVersion != output)
+    let latest=branch.selectedVersion!
+    try branch.save([a,b,c])
+    let found=try Project.list().first {$0.id==branch.id}!
+    let previous=try found.selecting(output)
+    precondition(previous.meshRecipe==settings && previous.currentVersion?.coverage==84)
+    precondition(previous.versions?.last?.id==latest && previous.versions?.count==6)
+    let points=try previous.load()
+    let copy=try previous.derived(points:points,bounds:extent,suffix:"copy") {_ in}
+    defer {try? fm.removeItem(at:copy.folder)}
+    precondition(copy.familyID==doc.id && copy.parentProjectID==doc.id && copy.versions==nil && copy.meshRecipe==nil)
+    var exported=previous
+    exported.rootProjectID=UUID()
+    exported.parentProjectID=UUID()
+    let url=directory.appendingPathComponent("versions.raumscan")
+    try ProjectBackup.write(exported,to:url)
+    try ProjectBackup.readArchive(url,comparing:exported)
+    let imported=try ProjectBackup.readArchive(url)
+    defer {try? fm.removeItem(at:imported.folder)}
+    precondition(imported.versions==exported.versions && imported.selectedVersion==output && imported.familyID==imported.id)
+    let revisited=try imported.selecting(latest)
+    precondition(revisited.meshRecipe?.quality == .maximum)
+    for i in 0...6 {
+        var bad=exported
+        switch i {
+        case 0:bad.versions![2].parent=latest
+        case 1:bad.versions![2].id=latest
+        case 2:bad.versions![1].pitch=Float.infinity
+        case 3:bad.versions![2].crop.low.x = -3
+        case 4:bad.versions![3].recipe?.steps=[MeshEdit(smooth:18)]
+        case 5:bad.selectedVersion=UUID()
+        default:bad.versions![4].recipe=nil
+        }
+        precondition(!bad.validVersions)
+        precondition((try? bad.selecting(smooth))==nil)
+        let path=directory.appendingPathComponent("bad-\(i).raumscan")
+        precondition((try? ProjectBackup.write(bad,to:path))==nil && !fm.fileExists(atPath:path.path))
+    }
+    print("Reversible raw, preview, depth, refined, textured and alternate edits · close, reopen, backup and lineage OK")
+}

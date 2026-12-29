@@ -18,6 +18,7 @@ typedef struct RSSurface {
 } RSSurface;
 
 RSSurface buildSurface(const float *xyz, const uint8_t *rgb, int32_t count, float voxel);
+RSSurface buildFineSurface(const float *xyz, const uint8_t *rgb, int32_t count, float voxel, int32_t level);
 void freeSurface(RSSurface surface);
 int saveUSDZ(RSSurface surface, const char *path);
 int saveOBJ(RSSurface surface, const char *zipPath);

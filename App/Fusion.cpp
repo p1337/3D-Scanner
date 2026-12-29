@@ -17,7 +17,7 @@ struct Voxel {
 
 struct Volume {
     Vec lo,hi,origin;
-    float pitch=0;
+    float pitch=0,retry=0;
     int w,h,d,plane;
     std::vector<Voxel> voxels;
     struct Span {int offset,x,y,z,length;};
@@ -26,7 +26,81 @@ struct Volume {
     int index(int x,int y,int z) const {return x+w*y+plane*z;}
     Vec position(int x,int y,int z) const {return origin+Vec{float(x),float(y),float(z)}*pitch;}
 
-    bool prepare(const float* xyz,int n,float spacing) {
+    // A room is mostly empty. Use one bit per grid location and one prefix
+    // per word. Adjacent runs in a row still have contiguous Voxel storage.
+    std::vector<uint64_t> occupied;
+    std::vector<uint32_t> prefix;
+    const Voxel& at(int id) const {
+        if(occupied.empty()) return voxels[id];
+        const uint64_t word=occupied[id>>6];
+        const uint64_t flag=uint64_t(1)<<(id&63);
+        static const Voxel missing{};
+        if(!(word&flag)) return missing;
+        return voxels[prefix[id>>6]+__builtin_popcountll(word&(flag-1))];
+    }
+
+    bool packed(const float *xyz,int n,float spacing,int level) {
+        const Vec extent=hi-lo;
+        // Limit the diameter as well as total memory. Pitch is an output,
+        // never a claim about the physical precision of these measurements.
+        const float side=level==2 ? 1100.f:680.f;
+        const float requested=spacing*(level==2 ? .38f:.56f);
+        pitch=std::max({.001f,requested,extent.x/side,extent.y/side,extent.z/side});
+        constexpr int maxCells=180000000,maxActive=5400000,maxRuns=820000;
+        for(int pass=0;pass<40;pass++) {
+            w=int(std::ceil(extent.x/pitch))+2*pad+1;
+            h=int(std::ceil(extent.y/pitch))+2*pad+1;
+            d=int(std::ceil(extent.z/pitch))+2*pad+1;
+            plane=w*h;
+            const int64_t cells=int64_t(plane)*d;
+            if(cells>maxCells) {
+                pitch*=std::max(1.05f,float(std::cbrt(double(cells)/maxCells)*1.01));
+                continue;
+            }
+            origin=lo-Vec{1,1,1}*(pad*pitch);
+            occupied.assign((cells+63)/64,0);
+            for(int i=0;i<n;i++) {
+                const Vec p=(Vec{xyz[3*i],xyz[3*i+1],xyz[3*i+2]}-origin)*(1/pitch);
+                const int a=int(std::round(p.x)),b=int(std::round(p.y)),c=int(std::round(p.z));
+                if(a<2 || a>=w-2 || b<2 || b>=h-2 || c<2 || c>=d-2) return false;
+                for(int z=c-2;z<=c+2;z++) for(int y=b-2;y<=b+2;y++) {
+                    const int base=index(a-2,y,z),bit=base&63;
+                    occupied[base>>6]|=uint64_t(31)<<bit;
+                    if(bit>59) occupied[(base>>6)+1]|=uint64_t(31)>>(64-bit);
+                }
+            }
+            int active=0;
+            prefix.resize(occupied.size());
+            for(size_t j=0;j<occupied.size();j++) {
+                prefix[j]=active;
+                active+=__builtin_popcountll(occupied[j]);
+            }
+            if(active>maxActive) {
+                pitch*=std::clamp(std::sqrt(float(active)/maxActive)*1.01f,1.08f,1.65f);
+                continue;
+            }
+            spans.clear();
+            int last=-2,offset=0;
+            for(size_t j=0;j<occupied.size() && spans.size()<=maxRuns;j++) {
+                uint64_t word=occupied[j];
+                while(word) {
+                    const int id=int(j*64)+__builtin_ctzll(word);
+                    // The padding guarantees no run can cross a row boundary.
+                    if(id==last+1) ++spans.back().length;
+                    else spans.push_back({offset,id%w,(id%plane)/w,id/plane,1});
+                    last=id;
+                    offset++;
+                    word&=word-1;
+                }
+            }
+            if(spans.size()>maxRuns) {pitch*=1.24f;continue;}
+            if(spans.empty() || offset!=active) return false;
+            voxels.resize(active);
+            return true;
+        }
+        return false;
+    }
+    bool prepare(const float* xyz,int n,float spacing,int level=0) {
         lo=hi={xyz[0],xyz[1],xyz[2]};
         for(int i=0;i<n;i++) {
             float x=xyz[3*i],y=xyz[3*i+1],z=xyz[3*i+2];
@@ -34,6 +108,7 @@ struct Volume {
             lo={std::min(lo.x,x),std::min(lo.y,y),std::min(lo.z,z)};
             hi={std::max(hi.x,x),std::max(hi.y,y),std::max(hi.z,z)};
         }
+        if(level>0) return packed(xyz,n,spacing,level);
         const Vec extent=hi-lo;
         pitch=std::max({0.001f,spacing*0.8f,extent.x/254,extent.y/254,extent.z/254});
         do {
@@ -133,53 +208,71 @@ struct Image {
 
 RSSurface extract(Volume& volume,int views) {
     auto mesh=std::make_unique<Mesh>();
-    const int w=volume.w,h=volume.h,d=volume.d,plane=w*h;
+    const int w=volume.w,h=volume.h,plane=w*h;
     const int corner[8]={0,1,w,w+1,plane,plane+1,plane+w,plane+w+1};
     const int steps[3]={1,w,plane},bits[3]={1,2,4};
     const Vec axes[3]={{1,0,0},{0,1,0},{0,0,1}};
-    const auto& voxels=volume.voxels;
     std::vector<uint32_t> indices(plane*2,UINT32_MAX);
     const auto cell=[&](int i)->uint32_t& {return indices[i%(2*plane)];};
-    for(int z=0;z<d-1;z++) for(int y=0;y<h-1;y++) for(int x=0;x<w-1;x++) {
-        const int base=volume.index(x,y,z);
-        cell(base)=UINT32_MAX;
-        if(voxels[base].views<views) continue;
-        int inside=0;
-        bool observed=true;
-        for(int k=0;k<8;k++) {
-            const auto& node=voxels[base+corner[k]];
-            if(node.views<views) {observed=false;break;}
-            if(node.distance<0) inside|=1<<k;
+    int previous=-2;
+    int crossingCount=0;
+    volume.retry=0;
+    for(const auto& span:volume.spans) {
+        const int z=span.z,y=span.y;
+        if(z!=previous) {
+            if(z>previous+1) std::fill(indices.begin(),indices.end(),UINT32_MAX);
+            else std::fill_n(indices.begin()+(z%2)*plane,plane,UINT32_MAX);
+            previous=z;
         }
-        if(!observed || !inside || inside==255) continue;
-        Vec sum{},rgb{};
-        int crossings=0;
-        for(int a=0;a<3;a++) for(int i=0;i<8;i++) {
-            if(i&bits[a]) continue;
-            const int j=i|bits[a];
-            const Voxel& p=voxels[base+corner[i]],&q=voxels[base+corner[j]];
-            if((p.distance<0)==(q.distance<0)) continue;
-            const float t=p.distance/(p.distance-q.distance);
-            const Vec start{float(i&1),float((i>>1)&1),float((i>>2)&1)};
-            sum=sum+start+axes[a]*t;
-            rgb=rgb+p.color()*(1-t)+q.color()*t;
-            crossings++;
+        for(int x=span.x;x<span.x+span.length;x++) {
+            const int base=volume.index(x,y,z);
+            const Voxel *samples[8];
+            if(volume.voxels[span.offset+x-span.x].views<views) continue;
+            int inside=0;
+            bool observed=true;
+            for(int k=0;k<8;k++) {
+                const auto& node=volume.at(base+corner[k]);
+                samples[k]=&node;
+                if(node.views<views) {observed=false;break;}
+                if(node.distance<0) inside|=1<<k;
+            }
+            if(!observed || !inside || inside==255) continue;
+            crossingCount++;
+            if(mesh->vertices.size()>=410000 || mesh->indices.size()>2900000) continue;
+            Vec sum{},rgb{};
+            int crossings=0;
+            for(int a=0;a<3;a++) for(int i=0;i<8;i++) {
+                if(i&bits[a]) continue;
+                const int j=i|bits[a];
+                const Voxel& p=*samples[i],&q=*samples[j];
+                if((p.distance<0)==(q.distance<0)) continue;
+                const float t=p.distance/(p.distance-q.distance);
+                const Vec start{float(i&1),float((i>>1)&1),float((i>>2)&1)};
+                sum=sum+start+axes[a]*t;
+                rgb=rgb+p.color()*(1-t)+q.color()*t;
+                crossings++;
+            }
+            const Vec p=volume.position(x,y,z)+sum*(volume.pitch/crossings);
+            const float pad=volume.pitch*0.52f;
+            if(p.x<volume.lo.x-pad || p.y<volume.lo.y-pad || p.z<volume.lo.z-pad ||
+               p.x>volume.hi.x+pad || p.y>volume.hi.y+pad || p.z>volume.hi.z+pad) continue;
+            const Vec c=rgb*(1.f/(255*crossings));
+            const auto id=uint32_t(mesh->vertices.size());
+            cell(base)=id;
+            mesh->vertices.push_back({p.x,p.y,p.z,0,0,0,c.x,c.y,c.z,1});
+            for(int a=0;a<3;a++) {
+                if(((inside>>bits[a])&1)==(inside&1)) continue;
+                const int u=steps[(a+1)%3],v=steps[(a+2)%3];
+                const auto b=cell(base-u),c0=cell(base-u-v),d0=cell(base-v);
+                if(b!=UINT32_MAX && c0!=UINT32_MAX && d0!=UINT32_MAX) mesh->quad(id,b,c0,d0,!(inside&1));
+            }
         }
-        const Vec p=volume.position(x,y,z)+sum*(volume.pitch/crossings);
-        const float pad=volume.pitch*0.52f;
-        if(p.x<volume.lo.x-pad || p.y<volume.lo.y-pad || p.z<volume.lo.z-pad ||
-           p.x>volume.hi.x+pad || p.y>volume.hi.y+pad || p.z>volume.hi.z+pad) continue;
-        const Vec c=rgb*(1.f/(255*crossings));
-        if(mesh->vertices.size()>=410000 || mesh->indices.size()>2900000) return {};
-        const auto id=uint32_t(mesh->vertices.size());
-        cell(base)=id;
-        mesh->vertices.push_back({p.x,p.y,p.z,0,0,0,c.x,c.y,c.z,1});
-        for(int a=0;a<3;a++) {
-            if(((inside>>bits[a])&1)==(inside&1)) continue;
-            const int u=steps[(a+1)%3],v=steps[(a+2)%3];
-            const auto b=cell(base-u),c0=cell(base-u-v),d0=cell(base-v);
-            if(b!=UINT32_MAX && c0!=UINT32_MAX && d0!=UINT32_MAX) mesh->quad(id,b,c0,d0,!(inside&1));
-        }
+    }
+    if(mesh->vertices.size()>=410000 || mesh->indices.size()>2900000) {
+        // Surface area scales approximately with the inverse squared pitch.
+        // Leave headroom for extra coverage after filling gaps at this pitch.
+        volume.retry=volume.pitch*std::max(1.08f,std::sqrt(float(crossingCount)/342000.f));
+        return {};
     }
     if(mesh->indices.empty()) return {};
     for(auto& v:mesh->vertices) {
@@ -200,6 +293,17 @@ void *rsBeginFusion(const float *xyz,int32_t n,float spacing) {
         if(!volume->prepare(xyz,n,spacing)) return nullptr;
         return volume.release();
     } catch(...) {return nullptr;}
+}
+void *rsBeginFineFusion(const float *xyz,int32_t n,float spacing,int32_t level) {
+    if(!xyz || n<3 || n>750000 || !(spacing>=.00001f && spacing<=10) || level<1 || level>2) return nullptr;
+    try {
+        auto volume=std::make_unique<Volume>();
+        if(!volume->prepare(xyz,n,spacing,level)) return nullptr;
+        return volume.release();
+    } catch(...) {return nullptr;}
+}
+float rsRecommendedPitch(const void *owner) {
+    return owner ? static_cast<const Volume*>(owner)->retry:0;
 }
 void rsFreeFusion(void *owner) {delete static_cast<Volume*>(owner);}
 

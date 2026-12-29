@@ -466,7 +466,10 @@ struct Editor: View {
     @State private var file: SharedFile?
     @State private var note = ""
     @State private var busy = false
-    @State private var axis = 0
+    @State private var history=false
+    @State private var quality=ModelQuality.standard
+    @State private var replayQuality:ModelQuality?
+    @State private var reframe=0
     @State private var loadedID: UUID?
     @State private var retained = false
     @State private var surface: ScanModel?
@@ -569,6 +572,9 @@ struct Editor: View {
                         model = generated.0
                         retained = generated.1
                         surface = model
+                        project.describeVersion(pitch:model.pitch,faces:model.triangles,
+                                                photos:model.photoCount,coverage:model.photoCoverage)
+                        if project.meshRecipe==nil,quality == .standard,!queuedModel {quality=suggestedQuality(project)}
                     }
                     if format == .preview {
                         #if targetEnvironment(simulator) && DEBUG
@@ -589,7 +595,7 @@ struct Editor: View {
                         #endif
                         viewingMesh = true
                         #if targetEnvironment(simulator) && DEBUG
-                        if Fixture.mode=="firstModel" || Fixture.mode=="toolDrawer" {
+                        if Fixture.mode=="firstModel" || Fixture.mode=="toolDrawer" || Fixture.mode=="refit" {
                             guard surface != nil,retained,project.meshRecipe==nil else {throw RecordIssue.corrupt}
                             if Fixture.mode=="toolDrawer" {showTools=true}
                             Fixture.report("Fast surface · \(model.triangles) triangles · ready for primary action")
@@ -654,7 +660,7 @@ struct Editor: View {
             catch {
                 note = error.localizedDescription
                 #if targetEnvironment(simulator) && DEBUG
-                if ["finish","quickResult","firstModel","toolDrawer","fullModel","focus"].contains(Fixture.mode ?? "") {Fixture.report(note,error:true)}
+                if ["finish","quickResult","firstModel","toolDrawer","fullModel","focus","timeline","restoreStep","refit"].contains(Fixture.mode ?? "") {Fixture.report(note,error:true)}
                 #endif
             }
         }
@@ -669,7 +675,7 @@ struct Editor: View {
             queuedModel=true
             return
         }
-        let doc=project,data=visible,paint=autoPhotoTexture
+        let doc=project,data=visible,paint=autoPhotoTexture,wanted=quality
         let fast=surface
         let token=UUID()
         calculationID=token
@@ -706,7 +712,7 @@ struct Editor: View {
                             }
                         } catch ModelError.noSurface {}
                     }
-                    return try FinalReconstruction.build(doc,points:data,paint:paint,onGeometry:{ geometry in
+                    return try FinalReconstruction.build(doc,points:data,paint:paint,quality:wanted,onGeometry:{ geometry in
                         Task { @MainActor in
                             guard calculating,calculationID==token,project.id==doc.id,!committingModel else {return}
                             intermediate=geometry
@@ -735,7 +741,10 @@ struct Editor: View {
                 activity="Modell sichern"
                 movieProgress=0.98
                 var changed=doc
-                changed.meshRecipe=result.recipe
+                changed.prepareVersions(pitch:fast?.pitch,faces:fast?.triangles,photos:fast?.photoCount,
+                                        coverage:fast?.photoCoverage,fused:(fast?.fusedViews ?? 0)>0)
+                changed.addResult(result.recipe,pitch:result.model.pitch,faces:result.model.triangles,
+                                  photos:result.model.photoCount,coverage:result.model.photoCoverage,before:result.originalCount)
                 let saved=changed
                 let kept=try await Task.detached(priority:.userInitiated) {
                     try saved.save()
@@ -747,13 +756,27 @@ struct Editor: View {
                 retained=kept
                 viewingMesh=true
                 showQuality=false
-                note=kept ? "":"Die Berechnung ist gespeichert. Bei Bedarf wird das Modell neu aufgebaut."
+                quality=suggestedQuality(saved)
+                note=kept ? "":"Berechnung gespeichert · Modell wird bei Bedarf neu aufgebaut"
                 if storage.automatic {storage.backup(saved)}
                 #if targetEnvironment(simulator) && DEBUG
-                if ["fullModel","quickResult","focus"].contains(Fixture.mode ?? "") {
+                if ["fullModel","quickResult","focus","timeline","restoreStep"].contains(Fixture.mode ?? "") {
                     guard kept,let restored=ScanModel.restore(saved,points:data),restored.triangles==result.model.triangles,
                           restored.photoCount>0,restored.fusedViews>1 else {throw RecordIssue.corrupt}
                     if Fixture.mode=="focus" {focus=true}
+                    if Fixture.mode=="timeline" || Fixture.mode=="restoreStep" {
+                        let found=try Project.list().first {$0.id==saved.id}
+                        guard let entries=found?.versions,entries.map(\.stage)==[.points,.preview,.depth,.geometry,.texture],
+                              found?.validVersions==true,let step=entries.first(where:{$0.stage == .geometry}) else {throw VersionError.invalid}
+                        if Fixture.mode=="restoreStep" {
+                            Task { @MainActor in
+                                try? await Task.sleep(nanoseconds:500_000_000)
+                                restoreVersion(step.id)
+                            }
+                            return
+                        }
+                        history=true
+                    }
                     Fixture.report("One button · \(restored.fusedViews) depth views · \(restored.triangles) faces · \(restored.photoCount) photos · saved")
                 }
                 #endif
@@ -762,35 +785,162 @@ struct Editor: View {
             } catch {
                 note=error.localizedDescription
                 #if targetEnvironment(simulator) && DEBUG
-                if ["fullModel","quickResult","focus"].contains(Fixture.mode ?? "") {Fixture.report(note,error:true)}
+                if ["fullModel","quickResult","focus","timeline","restoreStep"].contains(Fixture.mode ?? "") {Fixture.report(note,error:true)}
                 #endif
             }
         }
     }
 
-    private var modelButton:some View {
-        let ready=project.meshRecipe != nil && surface != nil
-        let title=ready ? "3D-Modell anzeigen":"3D-Modell berechnen"
-        return Button {
-            if ready {
-                viewingMesh=true
-                focus=true
-            } else if project.meshRecipe != nil {export(.preview)}
-            else {calculateModel()}
-        } label:{
-            HStack(spacing:11) {
-                Image(systemName:ready ? "arrow.up.left.and.arrow.down.right":"cube.fill")
-                Text(title).font(.headline.weight(.semibold))
+@MainActor private func restoreVersion(_ id:UUID) {
+        guard !busy,!loading,project.selectedVersion != id else {return}
+        let input=project,data=points,token=UUID()
+        calculationID=token
+        busy=true
+        calculating=true
+        showTools=false
+        focus=false
+        note=""
+        activity="Stand wiederherstellen"
+        movieProgress=0
+        operation=Task { @MainActor in
+            defer {
+                committingModel=false
+                calculating=false
+                busy=false
+                operation=nil
+                movieProgress=nil
             }
-            .lineLimit(1).minimumScaleFactor(0.8)
-            .foregroundStyle(Color.white)
-            .frame(maxWidth:.infinity,minHeight:56)
+            do {
+                let worker=Task.detached(priority:.userInitiated) {
+                    try RestoredVersion.build(id,in:input,points:data) { name,p in
+                        Task { @MainActor in
+                            guard calculating,calculationID==token,!committingModel else {return}
+                            activity=name
+                            movieProgress=p*0.94
+                        }
+                    }
+                }
+                let result=try await withTaskCancellationHandler(operation:{try await worker.value},onCancel:{worker.cancel()})
+                try Task.checkCancellation()
+                guard input.id==project.id else {throw CancellationError()}
+                committingModel=true
+                activity="Stand sichern"
+                movieProgress=0.98
+                let stored=try await Task.detached(priority:.userInitiated) {
+                    try result.project.save()
+                    return result.model?.remember(result.project) ?? false
+                }.value
+                guard project.id==input.id else {return}
+                if result.project.crop != input.crop {revision=UUID()}
+                project=result.project
+                visible=result.visible
+                surface=result.model
+                viewingMesh=result.model != nil
+                retained=stored
+                showQuality=false
+                quality=suggestedQuality(project)
+                if storage.automatic {storage.backup(result.project)}
+                #if targetEnvironment(simulator) && DEBUG
+                if Fixture.mode=="restoreStep" {
+                    let saved=try Project.list().first {$0.id==input.id}
+                    guard let model=result.model,model.photoCount==0,saved?.currentVersion?.stage == .geometry,
+                          saved?.versions?.last?.stage == .texture,stored else {throw VersionError.invalid}
+                    Fixture.report("Previous surface restored and saved · later texture retained · \(model.triangles) faces")
+                }
+                #endif
+            } catch is CancellationError {} catch {
+                note=error.localizedDescription
+                #if targetEnvironment(simulator) && DEBUG
+                if Fixture.mode=="restoreStep" {Fixture.report(note,error:true)}
+                #endif
+            }
+        }
+    }
+
+    @MainActor private func replayOriginals() {
+        guard !busy,!loading,project.usedFrameCount>0 else {return}
+        let input=project,wanted=quality,token=UUID()
+        calculationID=token
+        busy=true
+        calculating=true
+        note=""
+        activity="Messpunkte ausrichten"
+        movieProgress=0
+        operation=Task { @MainActor in
+            var opened:Project?
+            defer {
+                calculating=false
+                busy=false
+                operation=nil
+                movieProgress=nil
+                if let opened {
+                    buildMesh=true
+                    replayQuality=wanted
+                    project=opened
+                    if storage.automatic {storage.backup(opened)}
+                }
+            }
+            do {
+                let worker=Task.detached(priority:.userInitiated) {
+                    try input.rebuildOriginals(quality:wanted) { p in
+                        Task { @MainActor in
+                            guard calculating,calculationID==token else {return}
+                            movieProgress=p
+                        }
+                    }
+                }
+                let next=try await withTaskCancellationHandler(operation:{try await worker.value},onCancel:{worker.cancel()})
+                if Task.isCancelled || input.id != project.id {
+                    // Only a new, never-presented working copy can be discarded.
+                    if next.id != input.id && next.parentProjectID==input.id {
+                        try? FileManager.default.removeItem(at:next.folder)
+                    }
+                    throw CancellationError()
+                }
+                opened=next
+            } catch is CancellationError {} catch {note=error.localizedDescription}
+        }
+    }
+
+    private func suggestedQuality(_ item:Project)->ModelQuality {
+        if let recipe=item.meshRecipe {return (recipe.quality ?? .standard).next}
+        if (item.voxelSize ?? 0)>0.025 || (item.currentVersion?.pitch ?? 0)>0.035 {return .fine}
+        return .standard
+    }
+
+    private var modelButton:some View {
+        let ready=project.meshRecipe != nil
+        let title=ready ? "Neu berechnen":"3D-Modell berechnen"
+        return HStack(spacing:0) {
+            Button {calculateModel()} label:{
+                HStack(spacing:8) {
+                    Image(systemName:ready ? "arrow.triangle.2.circlepath":"cube.fill")
+                    Text(title).font(.headline.weight(.semibold))
+                }
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .frame(maxWidth:.infinity,minHeight:54)
+                .contentShape(Rectangle())
+            }.buttonStyle(.plain)
+                .accessibilityIdentifier(ready ? "model.recalculate":"model.calculate")
+                .accessibilityHint("Berechnet einen neuen Stand aus den Messdaten.")
+            Rectangle().fill(.white.opacity(0.27)).frame(width:1,height:26)
+            Menu {
+                Picker("Qualität",selection:$quality) {
+                    ForEach(ModelQuality.allCases,id:\.self) { tier in Text(tier.name).tag(tier) }
+                }
+                if project.usedFrameCount>0 {
+                    Toggle("Fototextur",isOn:$autoPhotoTexture)
+                }
+            } label:{
+                HStack(spacing:5) {
+                    Text(quality.name).font(.subheadline.bold())
+                    Image(systemName:"chevron.down").font(.caption2.weight(.bold))
+                }.frame(minWidth:76,minHeight:54).contentShape(Rectangle())
+            }.accessibilityLabel("Qualität").accessibilityValue(quality.name)
+                .accessibilityIdentifier("model.quality")
+        }.foregroundStyle(.white)
             .background(palette.fill,in:RoundedRectangle(cornerRadius:17))
-            .overlay(RoundedRectangle(cornerRadius:17).strokeBorder(palette.ink.opacity(0.55)))
-            .contentShape(Rectangle())
-        }.buttonStyle(.plain)
-        .accessibilityIdentifier(ready ? "model.open":"model.calculate")
-        .accessibilityHint(ready ? "Zeigt das gespeicherte Modell.":"Verbindet zuverlässige Tiefenbilder, glättet und speichert das Ergebnis.")
+            .overlay(RoundedRectangle(cornerRadius:17).strokeBorder(palette.ink.opacity(0.42)).allowsHitTesting(false))
     }
 
     private var displayed:ScanModel? {viewingMesh ? (intermediate ?? surface):nil}
@@ -798,7 +948,13 @@ struct Editor: View {
     private var displayMode:some View {
         Menu {
             Button {viewingMesh=false;showQuality=false} label:{Label("Punktwolke",systemImage:"circle.grid.3x3")}
-            Button {export(.preview)} label:{Label(project.meshRecipe == nil ? "Schnelle Oberfläche":"3D-Modell",systemImage:"cube")}
+            Button {
+                if project.currentVersion?.stage == .points,
+                   let preview=project.versions?.first(where:{$0.stage == .preview && $0.crop==project.crop}) {
+                    restoreVersion(preview.id)
+                } else {export(.preview)}
+            } label:{Label(project.meshRecipe == nil ? "Schnelle Oberfläche":"3D-Modell",systemImage:"cube")}
+            Button("Einpassen",systemImage:"viewfinder") {reframe+=1}
             Button {splats=true} label:{Label("Gaussian Splatting",systemImage:"sparkles")}
             if !viewingMesh {
                 Divider()
@@ -922,7 +1078,7 @@ struct Editor: View {
         // changes of tools or processing stage never recreate the camera.
         Viewer(points:visible,bounds:project.crop,model:displayed,
                measurement:$measurement,voxel:project.voxelSize ?? 0.01,
-               style:showQuality ? .coverage:.original,fitView:true,hideBacks:hideBacks,immersive:true)
+               style:showQuality ? .coverage:.original,fitView:true,hideBacks:hideBacks,frameRequest:reframe,immersive:true)
             .id(revision)
             .frame(maxWidth:.infinity,maxHeight:.infinity)
             .ignoresSafeArea()
@@ -939,6 +1095,8 @@ struct Editor: View {
             if !focus {
                 displayMode
                 Spacer()
+                roundButton("clock.arrow.circlepath","Verlauf") {history=true}
+                    .accessibilityIdentifier("model.history")
                 roundButton("arkit","USDZ in AR ansehen") {export(.ar)}
             } else {Spacer()}
             roundButton(focus ? "arrow.down.right.and.arrow.up.left":"arrow.up.left.and.arrow.down.right",
@@ -956,8 +1114,14 @@ struct Editor: View {
             } else if showQuality && !viewingMesh {
                 CoverageKey()
             } else {
-                Text(displayed.map {"\($0.triangles.formatted()) Dreiecke"} ?? "\(visible.count.formatted()) Punkte")
-                    .font(.caption.monospacedDigit().weight(.medium)).foregroundStyle(.white.opacity(0.87))
+                if let displayed {
+                    let step=String(format:"%.1f",displayed.pitch*1000)
+                        .replacingOccurrences(of:".0",with:"").replacingOccurrences(of:".",with:",")
+                    let state=displayed.photoCount>0 ? "Fototextur":project.meshRecipe==nil ? "Vorschau":"Oberfläche"
+                    Text("\(state) · \(step) mm").font(.caption.monospacedDigit().weight(.medium))
+                } else {
+                    Text("\(visible.count.formatted()) Punkte").font(.caption.monospacedDigit().weight(.medium))
+                }
             }
         }.multilineTextAlignment(.center).padding(.horizontal,12).padding(.vertical,6)
             .background(.black.opacity(0.64),in:Capsule()).allowsHitTesting(false)
@@ -966,8 +1130,7 @@ struct Editor: View {
     private func actionTile(_ title:String,_ symbol:String,highlight:Bool=false) -> some View {
         VStack(spacing:4) {
             Image(systemName:symbol).font(.system(size:18,weight:.medium)).frame(height:21)
-            Text(title).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.72)
-        }.frame(maxWidth:.infinity,minHeight:51)
+        }.frame(maxWidth:.infinity,minHeight:48).accessibilityElement(children:.ignore).accessibilityLabel(title)
             .foregroundStyle(Color.white)
             .background(highlight ? palette.fill:Color(white:0.14).opacity(0.93),in:RoundedRectangle(cornerRadius:17))
             .contentShape(Rectangle())
@@ -994,7 +1157,9 @@ struct Editor: View {
                 if !visible.isEmpty { toolbox }
                 else if !loading && !points.isEmpty {
                     Label("Keine Punkte im Ausschnitt",systemImage:"crop").foregroundStyle(.orange)
-                    Button("Ausschnitt zurücksetzen") { project.crop = project.extent; update() }.buttonStyle(.bordered)
+                    Button("Originalpunkte") {
+                        if let raw=project.versions?.first {restoreVersion(raw.id)}
+                    }.buttonStyle(.bordered)
                 }
                 if visible.count != project.count && !points.isEmpty {
                     Text("\(visible.count.formatted()) von \(project.count.formatted()) Punkten")
@@ -1059,32 +1224,6 @@ struct Editor: View {
                         }
                     }.font(.footnote)
                 }
-                if !points.isEmpty {
-                    Picker("Zuschnitt", selection: $axis) {
-                        Text("Breite").tag(0)
-                        Text("Höhe").tag(1)
-                        Text("Tiefe").tag(2)
-                    }.pickerStyle(.segmented)
-                    let lo = project.extent.low[axis], hi = project.extent.high[axis]
-                    if lo < hi {
-                        Text(String(format: "%.2f m … %.2f m", project.crop.low[axis], project.crop.high[axis]))
-                        Slider(value: Binding(get: { project.crop.low[axis] },
-                            set: { project.crop.low[axis] = min($0,project.crop.high[axis]) }),
-                            in: lo...hi, onEditingChanged: { if !$0 { update() } })
-                        Slider(value: Binding(get: { project.crop.high[axis] },
-                            set: { project.crop.high[axis] = max($0,project.crop.low[axis]) }),
-                            in: lo...hi, onEditingChanged: { if !$0 { update() } })
-                    }
-                    HStack {
-                        Button("Zurücksetzen") { project.crop = project.extent; update() }
-                        Button("Sichern") {
-                            do { try project.save(); note = "Zuschnitt gesichert"; if storage.automatic { storage.backup(project) } }
-                            catch { note = error.localizedDescription }
-                        }.disabled(visible.isEmpty)
-                    }.buttonStyle(.bordered)
-                }
-                Text("Für Revit zuerst E57 oder PTS in ReCap indexieren. Maßstab in Metern, Z nach oben.").font(.footnote).foregroundStyle(.secondary)
-
             }.padding(4)
         }.scrollIndicators(.visible)
     }
@@ -1187,6 +1326,10 @@ struct Editor: View {
             // preserve the current surface, crop, camera and view mode.
             guard loadedID != project.id else { return }
             let input = project
+            let replay=replayQuality
+            replayQuality=nil
+            let isNew=buildMesh
+            buildMesh=false
             showTools=false
             focus=false
             queuedModel=false
@@ -1201,29 +1344,39 @@ struct Editor: View {
             do {
                 let loaded = try await Task.detached(priority:.userInitiated) {
                     let points = try input.displayPoints()
-                    return (points,ScanModel.restore(input,points:points))
+                    let mesh=input.currentVersion?.stage == .points ? nil:ScanModel.restore(input,points:points)
+                    return (points,mesh)
                 }.value
                 guard !Task.isCancelled, input.id == project.id else { return }
                 points = loaded.0
                 update()
                 loadedID = input.id
-                if let saved = loaded.1 {
+                let prior=loaded.1
+                project.prepareVersions(pitch:prior?.pitch,faces:prior?.triangles,photos:prior?.photoCount,
+                                        coverage:prior?.photoCoverage,fused:(prior?.fusedViews ?? 0)>0)
+                quality=replay ?? suggestedQuality(project)
+                if let saved = prior {
                     surface = saved
                     retained = true
                     viewingMesh = true
                 }
-                if (buildMesh || input.meshRecipe != nil) && !visible.isEmpty && surface==nil {
-                    buildMesh=false
+                if project.currentVersion?.stage != .points && !visible.isEmpty && surface==nil {
                     export(.preview)
                     #if targetEnvironment(simulator) && DEBUG
-                    if ["fullModel","quickResult","focus"].contains(Fixture.mode ?? "") {calculateModel()}
+                    if ["fullModel","quickResult","focus","timeline","restoreStep"].contains(Fixture.mode ?? "") {calculateModel()}
                     #endif
-                    if finishAfterStop && input.meshRecipe==nil {calculateModel()}
+                    if replay != nil || (isNew && finishAfterStop && input.meshRecipe==nil) {calculateModel()}
                 }
             } catch { note = error.localizedDescription }
             loading = false
         }
         .quickLookPreview($arURL)
+        .sheet(isPresented:$history) {
+            VersionShelf(project:project,quality:quality,select:restoreVersion,open:{ item in
+                showTools=false
+                project=item
+            },rebuild:replayOriginals)
+        }
         .fullScreenCover(isPresented:$checkingSurface) {
             DeviationStudio(project:project,points:visible)
         }
@@ -1250,6 +1403,7 @@ struct Editor: View {
         .fullScreenCover(isPresented:$processing) {
             ModelStudio(project:$project,points:visible,source:surface,onApply:{model,kept in
                 surface=model
+                quality=suggestedQuality(project)
                 retained=kept
                 viewingMesh=true
                 showTools=false

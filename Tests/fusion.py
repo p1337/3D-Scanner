@@ -19,6 +19,10 @@ def load(tmp):
     ptr,i,f=c.c_void_p,c.c_int32,c.c_float
     lib.rsBeginFusion.argtypes=[ptr,i,f]
     lib.rsBeginFusion.restype=ptr
+    lib.rsBeginFineFusion.argtypes=[ptr,i,f,i]
+    lib.rsBeginFineFusion.restype=ptr
+    lib.buildFineSurface.argtypes=[ptr,ptr,i,f,i]
+    lib.buildFineSurface.restype=Mesh
     lib.rsFreeFusion.argtypes=[ptr]
     lib.rsFreeFusion.restype=None
     lib.rsIntegrate.argtypes=[ptr,ptr,i,i,i,ptr,ptr,f,i]
@@ -84,13 +88,13 @@ def plane(lib):
     assert not lib.rsBeginFusion(cloud.ctypes.data,len(cloud),.01)
 
 
-def sphere(lib):
+def sphere(lib,level=0):
     r,d=.21,.68
     angles=np.linspace(0,2*np.pi,240,endpoint=False)
     t=np.linspace(-np.pi/2,np.pi/2,120)[:,None]
     xyz=np.stack((r*np.cos(t)*np.cos(angles),r*np.sin(t)+0*angles,r*np.cos(t)*np.sin(angles)),axis=2)
     cloud=np.ascontiguousarray(xyz.reshape(-1,3),dtype='f4')
-    volume=lib.rsBeginFusion(cloud.ctypes.data,len(cloud),.007)
+    volume=lib.rsBeginFineFusion(cloud.ctypes.data,len(cloud),.007,level) if level else lib.rsBeginFusion(cloud.ctypes.data,len(cloud),.007)
     a=1+X*X+Y*Y
     disc=d*d-a*(d*d-r*r)
     z=np.where(disc>0,(d-np.sqrt(np.maximum(0,disc)))/a,0)
@@ -115,12 +119,49 @@ def sphere(lib):
               np.quantile(err*1000,[.5,.99]),'outward fraction',np.mean(outward>.8))
         assert len(faces)>20000 and np.quantile(err,.99)<.004 and np.mean(outward>.8)>.90
         assert np.allclose(vs[:,:3].max(axis=0),r,atol=.02)
+        return mesh.pitch,len(faces)
     finally:
         lib.freeSurface(mesh)
+
+
+def corridor(lib):
+    # Same patch with an isolated distant wall and empty intervening slices.
+    # A dense grid limited by the longest side previously lost small features.
+    z=np.ones_like(X)
+    xyz=np.stack((X,Y,-z),axis=-1).reshape(-1,3)
+    cloud=np.ascontiguousarray(np.concatenate([xyz,xyz+[0,0,14.6]]),dtype='f4')
+    rgb=np.full((len(cloud),3),155,dtype='u1')
+    p=[]
+    for level in range(3):
+        v=lib.rsBeginFineFusion(cloud.ctypes.data,len(cloud),.05,level) if level else lib.rsBeginFusion(cloud.ctypes.data,len(cloud),.05)
+        for k in [0,14.6]:
+            pose=np.eye(4)
+            pose[2,3]=k
+            for _ in range(2): assert add(lib,v,pose,z)>100
+        out=lib.rsExtractFusion(v,2)
+        lib.rsFreeFusion(v)
+        other=lib.buildFineSurface(cloud.ctypes.data,rgb.ctypes.data,len(cloud),.05,level)
+        try:
+            vs,tris=data(out)
+            assert np.ptp(vs[tris,2],axis=1).max()<1.e-4
+            assert np.ptp(vs[:,2])>14.5
+            data(other)
+            p.append([out.pitch,other.pitch])
+        finally:
+            lib.freeSurface(out)
+            lib.freeSurface(other)
+    print("14.6 m corridor pitches, depth + points [mm]",(np.array(p)*1000).round(2))
+    assert (np.diff(p,axis=0)<0).all() and p[2][0]<.02
+    assert not lib.rsBeginFineFusion(cloud.ctypes.data,len(cloud),.05,0)
+    assert not lib.rsBeginFineFusion(cloud.ctypes.data,len(cloud),.05,3)
+    cloud[1,0]=np.inf
+    assert not lib.rsBeginFineFusion(cloud.ctypes.data,len(cloud),.05,2)
 
 
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as tmp:
         impl=load(tmp)
         plane(impl)
-        sphere(impl)
+        sizes=[sphere(impl,i) for i in range(3)]
+        assert sizes[0][0]>sizes[1][0]>sizes[2][0] and sizes[0][1]<sizes[1][1]<sizes[2][1]
+        corridor(impl)

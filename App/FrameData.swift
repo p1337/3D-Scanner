@@ -205,6 +205,7 @@ extension Project {
         guard !points.isEmpty else { throw ScanError.empty }
         var copy = self
         copy.id = UUID()
+        copy.forkHistory(from:self)
         copy.name = String(name.prefix(66))+" · "+suffix
         copy.date = Date()
         copy.count = points.count

@@ -194,6 +194,7 @@ struct SubjectVolume {
         for p in points {bounds.add(p.p)}
         var next=project
         next.id=UUID()
+        next.forkHistory(from:project)
         next.date=Date()
         next.name=String(project.name.prefix(65))+" · Freigestellt"
         next.extent=bounds

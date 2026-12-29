@@ -31,7 +31,10 @@ schemes:
 YAML
 cd "$scratch"
 bash Scripts/generate.sh
-xcodebuild test -scheme CameraControls -configuration Debug \
+if ! xcodebuild test -scheme CameraControls -configuration Debug \
     -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
     -derivedDataPath "$RUNNER_TEMP/gesture-build" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO \
-    -quiet
+    -resultBundlePath "$scratch/Tests.xcresult" -quiet; then
+    xcrun xcresulttool get test-results tests --path "$scratch/Tests.xcresult" || true
+    exit 1
+fi

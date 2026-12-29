@@ -40,7 +40,7 @@ enum ProjectBackup {
         guard (1...Cloud.limit).contains(p.count), p.name.utf8.count < 4096,
               (0...FrameItem.maxCount).contains(p.frameCount ?? 0),
               (0.01...100).contains(p.scaleFromSensor ?? 1),
-              p.scanAxes?.valid != false,p.meshRecipe?.valid != false,
+              p.scanAxes?.valid != false,p.meshRecipe?.valid != false,p.validVersions,
               (0.00001...10).contains(p.voxelSize ?? 0.01),
               (0.00001...10).contains(p.requestedVoxel ?? 0.01),
               (0.3...5).contains(p.maxRange ?? 5),
@@ -197,6 +197,9 @@ enum ProjectBackup {
                   else { throw RecordIssue.corrupt }
         } else {
             p.id = UUID()
+            // An untrusted archive cannot join a local family by claiming its ID.
+            p.rootProjectID=nil
+            p.parentProjectID=nil
             p.name = String(p.name.prefix(70))+" · Kopie"
             try fm.createDirectory(at:p.folder,withIntermediateDirectories:false)
         }
@@ -213,6 +216,7 @@ enum ProjectBackup {
                 if !bounds.contains(p.crop.low) || !bounds.contains(p.crop.high) || !points.contains(where:{ p.crop.contains($0.p) }) {
                     p.crop = bounds
                 }
+                guard p.validVersions else {throw RecordIssue.corrupt}
             }
             if modern {
                 let sources = try original?.frames()

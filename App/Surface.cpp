@@ -117,6 +117,11 @@ std::unique_ptr<Mesh> reconstruct(const float *xyz, const uint8_t *rgb, int coun
 }
 
 RSSurface buildSurface(const float *xyz, const uint8_t *rgb, int32_t count, float voxel) {
+    return buildFineSurface(xyz,rgb,count,voxel,0);
+}
+
+RSSurface buildFineSurface(const float *xyz, const uint8_t *rgb, int32_t count, float voxel,int32_t level) {
+    if(level<0 || level>2) return {};
     if(!xyz || !rgb || count<3 || count>750000 || !std::isfinite(voxel) || voxel<=0) return {};
     try {
         Vec minimum{xyz[0],xyz[1],xyz[2]}, maximum=minimum;
@@ -128,14 +133,30 @@ RSSurface buildSurface(const float *xyz, const uint8_t *rgb, int32_t count, floa
         }
         Vec extent=maximum-minimum;
         float pitch=std::max({voxel*0.85f,extent.x/204,extent.y/204,extent.z/204,0.001f});
-        for(int attempt=0;attempt<5;attempt++) {
+        if(level>0) {
+            // Keep overlapping support for points sampled one voxel apart,
+            // even near corners. Do not spend the volume budget on empty air
+            // along the two short axes of a corridor.
+            const float length=level==2 ? 600.f:395.f;
+            const int64_t budget=level==2 ? 16400000:12200000;
+            const float step=level==2 ? .59f:.71f;
+            pitch=std::max({voxel*step,extent.x/length,extent.y/length,extent.z/length,.001f});
+            while(true) {
+                const int64_t nx=int(std::ceil(extent.x/pitch))+10;
+                const int64_t ny=int(std::ceil(extent.y/pitch))+10;
+                const int64_t nz=int(std::ceil(extent.z/pitch))+10;
+                if(nx*ny*nz<=budget) break;
+                pitch*=std::max(1.02f,float(std::cbrt(double(nx*ny*nz)/budget)*1.01));
+            }
+        }
+        for(int attempt=0;attempt<(level==0 ? 5:12);attempt++) {
             try {
                 auto result=reconstruct(xyz,rgb,count,minimum,extent,pitch);
                 if(result->indices.empty()) return {};
                 return {result->vertices.data(),result->indices.data(),
                         int32_t(result->vertices.size()),int32_t(result->indices.size()),
                         pitch,result.release()};
-            } catch(ComplexSurface&) {pitch*=1.5f;}
+            } catch(ComplexSurface&) {pitch*=level==0 ? 1.5f:1.16f;}
         }
     } catch(...) {}
     return {};

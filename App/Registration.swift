@@ -139,6 +139,7 @@ extension Project {
         }
         var copy = self
         copy.id = UUID()
+        copy.forkHistory(from:self)
         copy.name = String(name.prefix(32))+" + "+String(second.name.prefix(32))
         copy.date = Date()
         copy.extent = cloud.extent
