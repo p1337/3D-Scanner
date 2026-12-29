@@ -47,17 +47,20 @@ struct Project: Identifiable, Codable {
             return try? JSONDecoder().decode(Project.self, from: data)
         }.sorted { $0.date > $1.date }
     }
+    static func encode(_ points: [Point]) -> Data {
+        var data = Data(capacity: points.count * 15)
+        for point in points {
+            for i in 0..<3 { withUnsafeBytes(of: point.p[i].bitPattern.littleEndian) { data.append(contentsOf: $0) } }
+            data.append(point.rgb.x)
+            data.append(point.rgb.y)
+            data.append(point.rgb.z)
+        }
+        return data
+    }
     func save(_ points: [Point]? = nil) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         if let points {
-            var data = Data(capacity: points.count * 15)
-            for point in points {
-                for i in 0..<3 { withUnsafeBytes(of: point.p[i].bitPattern.littleEndian) { data.append(contentsOf: $0) } }
-                data.append(point.rgb.x)
-                data.append(point.rgb.y)
-                data.append(point.rgb.z)
-            }
-            try data.write(to: folder.appendingPathComponent("cloud.bin"), options: .atomic)
+            try Self.encode(points).write(to: folder.appendingPathComponent("cloud.bin"), options: .atomic)
         }
         try JSONEncoder().encode(self).write(to: folder.appendingPathComponent("project.json"), options: .atomic)
     }

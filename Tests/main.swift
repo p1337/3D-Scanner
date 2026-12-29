@@ -22,3 +22,15 @@ precondition(ply.contains("element vertex 1\n") && ply.hasSuffix("end_header\n0.
 print("OK")
 let hit = closestPoint(back, start: .zero, direction: V(0,0,-1), tolerance: 0.01)
 precondition(hit == back[0].p)
+
+let draft = try Draft(radius: 1, location: nil)
+let draftID = draft.project.id
+try draft.append(back)
+let saved = try draft.finish(points: back, bounds: cloud.extent, location: nil,
+    heading: nil, accuracy: nil, height: nil, pressure: nil)
+defer { try? FileManager.default.removeItem(at: saved.folder) }
+let savedPoints = try saved.load()
+precondition(saved.id == draftID && savedPoints.count == back.count && savedPoints[1].rgb == back[1].rgb)
+let empty = try Draft(radius: nil, location: nil)
+try empty.discard()
+precondition(!FileManager.default.fileExists(atPath: empty.project.folder.path))

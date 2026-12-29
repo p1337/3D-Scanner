@@ -17,13 +17,13 @@ permissions:
   contents: read
 jobs:
   verify:
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - run: |
-          swiftc App/Cloud.swift Tests/main.swift -o "$RUNNER_TEMP/check"
+          swiftc App/Cloud.swift App/Draft.swift Tests/main.swift -o "$RUNNER_TEMP/check"
           "$RUNNER_TEMP/check"
           brew install xcodegen
           xcodegen generate
@@ -32,7 +32,7 @@ jobs:
     needs: verify
     if: github.event_name == 'workflow_dispatch' && (inputs.sign || inputs.publish) && github.ref == 'refs/heads/main'
     environment: apple-signing
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
         with:

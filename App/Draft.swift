@@ -1,0 +1,96 @@
+import Foundation
+
+/// A draft gets its permanent ID as soon as the shutter is pressed.
+/// Only complete, 15-byte records are read after a process interruption.
+final class Draft {
+    private(set) var project: Project
+    private var file: FileHandle?
+    private var length: UInt64 = 0
+
+    init(radius: Float?, location: Fix?, date: Date = Date()) throws {
+        let start = Bounds(low: .zero, high: .zero)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "de_DE")
+        formatter.dateFormat = "dd.MM. HH:mm:ss"
+        project = Project(name: "Scan " + formatter.string(from: date), date: date, location: location,
+                          extent: start, crop: start, count: 0, radius: radius)
+        let folder = project.folder
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        do {
+            try JSONEncoder().encode(project).write(to: folder.appendingPathComponent("draft.json"), options: .atomic)
+            let path = folder.appendingPathComponent("cloud.bin")
+            try Data().write(to: path, options: .withoutOverwriting)
+            file = try FileHandle(forWritingTo: path)
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            throw error
+        }
+    }
+
+    func append(_ batch: [Point]) throws {
+        guard let file else { throw CocoaError(.fileWriteUnknown) }
+        let bytes = Project.encode(batch)
+        try file.seek(toOffset: length)
+        try file.write(contentsOf: bytes)
+        length += UInt64(bytes.count)
+    }
+
+    func finish(points: [Point], bounds: Bounds, location: Fix?, heading: Double?,
+                accuracy: Double?, height: Double?, pressure: Double?) throws -> Project {
+        guard !points.isEmpty else { throw ScanError.empty }
+        try file?.synchronize()
+        try file?.close()
+        file = nil
+        project.location = project.location ?? location
+        project.magneticHeadingDegrees = heading
+        project.headingAccuracyDegrees = accuracy
+        project.relativeHeightChangeMeters = height
+        project.pressureKPa = pressure
+        project.count = points.count
+        project.extent = bounds
+        project.crop = bounds
+        try project.save(length == UInt64(points.count * 15) ? nil : points)
+        try? FileManager.default.removeItem(at: project.folder.appendingPathComponent("draft.json"))
+        return project
+    }
+
+    func discard() throws {
+        try file?.close()
+        file = nil
+        if !FileManager.default.fileExists(atPath: project.folder.appendingPathComponent("project.json").path) {
+            try FileManager.default.removeItem(at: project.folder)
+        }
+    }
+
+    static func recover() throws {
+        let manager = FileManager.default
+        try manager.createDirectory(at: Project.root, withIntermediateDirectories: true)
+        for folder in try manager.contentsOfDirectory(at: Project.root, includingPropertiesForKeys: nil) {
+            let metadata = folder.appendingPathComponent("draft.json")
+            guard let raw = try? Data(contentsOf: metadata),
+                  var project = try? JSONDecoder().decode(Project.self, from: raw),
+                  project.id.uuidString == folder.lastPathComponent else { continue }
+            if manager.fileExists(atPath: folder.appendingPathComponent("project.json").path) {
+                try? manager.removeItem(at: metadata)
+                continue
+            }
+            let cloud = folder.appendingPathComponent("cloud.bin")
+            let bytes = try Data(contentsOf: cloud)
+            project.count = bytes.count / 15
+            if project.count == 0 {
+                try? manager.removeItem(at: folder)
+                continue
+            }
+            if !bytes.count.isMultiple(of: 15) {
+                try bytes.prefix(project.count*15).write(to: cloud, options: .atomic)
+            }
+            var extent = Bounds()
+            for point in try project.load() { extent.add(point.p) }
+            project.extent = extent
+            project.crop = extent
+            project.name += " · wiederhergestellt"
+            try project.save()
+            try? manager.removeItem(at: metadata)
+        }
+    }
+}

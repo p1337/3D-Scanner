@@ -1,20 +1,13 @@
 import SwiftUI
 import ARKit
 
-@main
-struct RaumScan: App {
-    var body: some Scene {
-        WindowGroup { Library().preferredColorScheme(.dark).tint(.mint) }
-    }
-}
-
 struct Library: View {
-    @StateObject private var storage = Storage()
+    @EnvironmentObject var storage: Storage
+    @Environment(\.dismiss) var dismiss
     @State private var settings = false
     @State private var pending: Project?
     @State private var search = ""
     @State private var projects = [Project]()
-    @State private var scanning = false
     @State private var error: String?
     func refresh() {
         do { projects = try Project.list() } catch { self.error = error.localizedDescription }
@@ -77,11 +70,11 @@ struct Library: View {
             }
             .onAppear { refresh() }
             .safeAreaInset(edge: .bottom) {
-                Button { scanning = true } label: {
-                    Label("Neuer Scan", systemImage: "plus.viewfinder").frame(maxWidth: .infinity)
+                Button { dismiss() } label: {
+                    Label("Zur Kamera", systemImage: "plus.viewfinder").frame(maxWidth: .infinity)
                 }.buttonStyle(.borderedProminent).controlSize(.large).padding()
             }
-            .fullScreenCover(isPresented: $scanning, onDismiss: refresh) { Capture().environmentObject(storage) }
+
         }
     }
 }
@@ -92,54 +85,110 @@ struct Live: UIViewRepresentable {
     func updateUIView(_ uiView: ARSCNView, context: Context) {}
 }
 
+struct ScannerHome: View {
+    @StateObject private var storage = Storage()
+    @State private var cycle = UUID()
+    @State private var library = false
+    @State private var saved: Project?
+    @State private var recovered = false
+    @State private var recoveryError = false
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            if recovered && !library && saved == nil {
+                Capture(openLibrary: { library = true }, reset: { cycle = UUID() }) { project in
+                    if storage.automatic { storage.backup(project) }
+                    saved = project
+                }.id(cycle)
+            } else { ProgressView() }
+        }
+        .task {
+            guard !recovered else { return }
+            do { try await Task.detached(priority: .userInitiated) { try Draft.recover() }.value }
+            catch { recoveryError = true }
+            recovered = true
+        }
+        .alert("Ein unterbrochener Scan konnte nicht geladen werden.", isPresented: $recoveryError) { Button("OK") {} }
+        .fullScreenCover(isPresented: $library) {
+            Library().environmentObject(storage)
+        }
+        .fullScreenCover(item: $saved) { project in
+            NavigationStack {
+                Editor(project: project)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) { Button("Fertig") { saved = nil } }
+                    }
+            }.environmentObject(storage)
+        }
+    }
+}
+
 struct Capture: View {
-    @EnvironmentObject var storage: Storage
-    @Environment(\.dismiss) var dismiss
+    let openLibrary: () -> Void
+    let reset: () -> Void
+    let completed: (Project) -> Void
     @StateObject private var scanner = Scanner()
-    @State private var radius: Float = 1
-    @State private var name = "Scan " + Date.now.formatted()
+    @AppStorage("objectRadius") private var radius = 1.0
+    @AppStorage("roomMode") private var room = false
+    @State private var options = false
     @State private var discard = false
+
     var body: some View {
         ZStack {
             Live(scanner: scanner).ignoresSafeArea()
-            if !scanner.active { Image(systemName: "plus").font(.title).shadow(radius: 2) }
-            VStack {
-                HStack {
-                    Button("Schließen") { if scanner.active { discard = true } else { dismiss() } }
-                    Spacer()
-                    Text(scanner.accuracy.map { "GPS ±\(Int($0)) m" } ?? "Ohne GPS")
-                }.font(.subheadline)
-                if !scanner.active { TextField("Projektname", text: $name).textFieldStyle(.roundedBorder) }
-                Text(scanner.status).font(.headline)
-            }.padding().background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22))
-                .padding().frame(maxHeight: .infinity, alignment: .top)
-            VStack(spacing: 12) {
-                if let error = scanner.error { Text(error).foregroundStyle(.orange) }
-                if scanner.active {
-                    Text("\(scanner.count.formatted()) Punkte").font(.title2.monospacedDigit())
-                    Button("Projekt sichern") { scanner.save(name: name) { p in if storage.automatic { storage.backup(p) }; dismiss() } }
-                        .disabled(scanner.count == 0)
-                } else {
-                    Picker("Radius", selection: $radius) {
-                        Text("0,5 m").tag(Float(0.5))
-                        Text("1 m").tag(Float(1))
-                        Text("2 m").tag(Float(2))
-                        Text("Raum").tag(Float(0))
-                    }.pickerStyle(.segmented)
-                    Text(radius == 0 ? "Bis 5 m um die Kamera" : "Objektradius um das erste Ziel im Fadenkreuz")
-                        .font(.footnote)
-                    Button("Scan starten") { scanner.start(radius: radius == 0 ? nil : radius) }
-                        .disabled(scanner.status != "Bereit" || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }.buttonStyle(.borderedProminent).controlSize(.large).padding()
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
-                .padding().frame(maxHeight: .infinity, alignment: .bottom)
+            ViewfinderShade()
+            ScanControls(active: scanner.active, paused: scanner.paused, pointsOnly: scanner.pointsOnly,
+                         room: room, ready: scanner.active || scanner.ready,
+                         title: scanner.name ?? "RaumScan",
+                         status: scanner.hint,
+                         distance: scanner.active ? "\(scanner.count.formatted()) Punkte" : scanner.distance,
+                         info: scanner.active ? scanner.performance : "LiDAR · 5 m",
+                         primary: shutter, left: {
+                if scanner.active { scanner.togglePause() } else { openLibrary() }
+            }, right: {
+                if scanner.active { scanner.togglePoints() } else { options = true }
+            }, select: { room = $0 })
+            if scanner.busy { ProgressView().padding(20).background(.regularMaterial, in: Circle()) }
         }
         .disabled(scanner.busy)
-        .onAppear { scanner.prepare() }.onDisappear { scanner.close() }
-        .confirmationDialog("Aufnahme verwerfen?", isPresented: $discard) {
-            Button("Verwerfen", role: .destructive) { dismiss() }
+        .onAppear { scanner.prepare() }
+        .onDisappear { scanner.close() }
+        .sheet(isPresented: $options) {
+            NavigationStack {
+                Form {
+                    Section {
+                        Picker("Objektradius", selection: $radius) {
+                            Text("0,5 m").tag(0.5)
+                            Text("1 m").tag(1.0)
+                            Text("2 m").tag(2.0)
+                        }.pickerStyle(.segmented)
+                    } header: { Text("Objekt") } footer: {
+                        Text("Der Radius beginnt am anvisierten Punkt. Wähle genug Platz für die Rückseite. Im Raummodus gilt nur die Reichweite von 5 m.")
+                    }
+                    Section("Sensoren") {
+                        LabeledContent("Standort", value: scanner.accuracy.map { "± \(Int($0)) m" } ?? "Nicht verfügbar")
+                        LabeledContent("Ursprung", value: "Kamera bei Scanstart")
+                    }
+                }.navigationTitle("Optionen")
+                .toolbar { Button("Fertig") { options = false } }
+                .presentationDetents([.medium, .large])
+            }
         }
+        .confirmationDialog("Aufnahme ohne Punkte verwerfen?", isPresented: $discard) {
+            Button("Verwerfen", role: .destructive) { scanner.discard(done: reset) }
+        }
+        .alert("RaumScan", isPresented: Binding(get: { scanner.error != nil }, set: { if !$0 { scanner.error = nil } })) {
+            Button("OK") { scanner.error = nil }
+        } message: { Text(scanner.error ?? "") }
+    }
+
+    private func shutter() {
+        if !scanner.active {
+            scanner.start(radius: room ? nil : Float(radius))
+        } else if scanner.count == 0 {
+            discard = true
+        } else { scanner.save(done: completed) }
     }
 }
 
