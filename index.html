@@ -81,17 +81,17 @@ details{scroll-margin:14px}
 <div class="web"><a href="ansicht/?drive=1">Diagnose für Drive</a><a href="ansicht/">3D-Ansicht öffnen</a></div>
 <p>Öffne die .raumscan-Datei in der Diagnose. Tippe unten links auf das Diagramm, um gespeicherte Bildwerte auszuwerten und ins Protokoll aufzunehmen. „Kompakt“ erstellt eine ZIP-Datei mit den sichtbaren Punkten, zwei Ansichten und Messwerten. „Nur Protokoll“ enthält Messwerte ohne Bilder oder Punktkoordinaten. Deine Datei wird lokal verarbeitet. Über „Teilen“ oder „Datei laden“ kannst du das Ergebnis in Drive ablegen.</p>
 </details>
-<details id="mac"><summary>Xcode · 0.30.0 · Build 35</summary>
+<details id="mac"><summary>Xcode · 0.30.1 · Build 36</summary>
 <div class="mac-actions">
 <a class="mac-download" href="xcode://clone?repo=https%3A%2F%2Fgithub.com%2Fp1337%2F3D-Scanner.git">In Xcode klonen</a>
-<a class="mac-zip" href="RaumScan-Mac-0.30.0.zip?v=1" download>ZIP · 2,1 MB</a>
+<a class="mac-zip" href="RaumScan-Mac-0.30.1.zip?v=1" download>ZIP · 2,1 MB</a>
 </div>
 <div class="repo">
 <input id="mac-repo" aria-label="Git-Adresse für Xcode" readonly value="https://github.com/p1337/3D-Scanner.git">
 <button type="button" id="copy-repo" aria-live="polite" hidden>Kopieren</button>
 </div>
 <p><strong>Erster Start</strong> · Scans sichern und die installierte App behalten. Öffne „RaumScan.xcodeproj“, wähle dein iPhone und prüfe das Apple-Team. Mit <strong>⌘R</strong> signiert Xcode die App und installiert sie.</p>
-<p><strong>Schon geklont?</strong> · Für Updates in Xcode „Pull“ wählen und wieder ⌘R drücken. Beim ZIP die neue Version entpacken.</p>
+<p><strong>Updates</strong> · „In Xcode klonen“ lädt das Projekt auf deinen Mac. Für Updates „Pull“ wählen und wieder ⌘R drücken. Beim ZIP die neue Version entpacken.</p>
 <p><strong>3D-Druck</strong> · Zahnrad neben „Berechnen“ → „Runder Sockel“ → „Größe &amp; Dicke“. Dreh das Modell und passe den Sockel direkt in der Vorschau an. Tippe später auf die Maße für den Querschnitt.</p>
 <figure class="screens">
 <div><a href="demo/macBody.png"><img src="demo/macBody.png" loading="lazy" alt="Orbit als geschlossener Körper mit 110 mm Motivhöhe"></a><figcaption>Ohne Sockel</figcaption></div>
@@ -264,12 +264,13 @@ details{scroll-margin:14px}
 <p>Öffne das Übungsprojekt Orbit, dann „Einzelbilder“ und das erste Bild. Wähle „Im Bild messen“. Tippe zwischen dem unteren Rand des Visiers und dem Gurt auf zwei Stellen. Im Beispiel liegen die beiden Punkte rund 14 cm auseinander. Die App rechnet mit den zugehörigen Tiefenwerten. Über die Pfeile kannst du den Blickwinkel wechseln und weitere Punkte setzen.</p>
 <p>Mit „Sichern“ legst du die Messung im Projekt ab. Unter „3D messen“ findest du die gespeicherten Punkte auch für den Export als CSV oder DXF.</p>
 </details>
-<details id="werkstatt"><summary>Werkstatt · Schrift finden und schwärzen</summary>
+<details id="werkstatt"><summary>Werkstatt · Text im Foto suchen</summary>
 <figure class="screens">
 <div><a href="demo/vision.png"><img src="demo/vision.png" loading="lazy" alt="Schriftzug Raum 217 mit ausgewähltem Messpunkt"></a><figcaption>Text und 3D-Punkt</figcaption></div>
-<div><a href="demo/privacy.png"><img src="demo/privacy.png" loading="lazy" alt="Schwarze Abdeckung über der Raumnummer auf der Bildkopie"></a><figcaption>Geschwärzte Kopie</figcaption></div>
+<div><a href="demo/privacy.png"><img src="demo/privacy.png" loading="lazy" alt="Schwarze Abdeckung über der Raumnummer auf der Bildkopie"></a><figcaption>Kopie zum Teilen</figcaption></div>
 </figure>
-<p>Öffne das Testprojekt über „Projekte“ → „Sicherungen“ → „Projekt aus Datei laden“. Suche unter „Einzelbilder“ nach „Raum 217“. Das simulierte Schild steht 1,65 m vor der Kamera. Unter „Export“ kannst du die Raumnummer schwärzen. Prüfe die Vorschläge vor dem Teilen. Die Originalfotos im Projekt bleiben unverändert.</p>
+<p>Öffne das Testprojekt über „Projekte“ → „Sicherungen“ → „Projekt aus Datei laden“. Suche unter „Einzelbilder“ nach „Raum 217“. Der Treffer zeigt die Position des Schilds in 1,65 m Entfernung.</p>
+<p>Wenn du die Nummer für dich behalten willst, wähle „Export“ → „Fotos schwärzen“. Prüfe die Abdeckung und teile die Kopie einzeln oder im ZIP. Im Projekt und auf der 3D-Textur bleibt die Schrift sichtbar.</p>
 <a href="demo/Werkstatt.raumscan" download>Testprojekt laden · 1,2 MB</a>
 </details>
 <details id="flug"><summary>Orbit · 8 Sekunden Video aus der App</summary>
@@ -370,7 +371,7 @@ details{scroll-margin:14px}
 <details><summary>Fotomessung, Suche und Datenschutz</summary>
 <p><b>Im Foto messen.</b> Tippe auf zwei Stellen, auch in verschiedenen Einzelbildern eines Projekts. Angezeigt wird die räumliche Strecke. Die Messpunkte lassen sich als Linie oder geschlossene Fläche sichern.</p>
 <p><b>Fotos lokal durchsuchen.</b> Wähle bis zu 64 Ansichten für die Motiv-, Text- und Codesuche. Wenn eine passende Tiefe vorliegt, kannst du einen Treffer im 3D-Scan markieren. Prüfe den Vorschlag im Bild.</p>
-<p><b>Vor dem Teilen schwärzen.</b> Unter „Einzelbilder“ → „Export“ kannst du Gesichter und Schrift verdecken. Prüfe jede Aufnahme, ziehe bei Bedarf eigene Rechtecke und teile die bearbeiteten Kopien einzeln oder als ZIP. Das Original bleibt im Projekt.</p>
+<p><b>Vertrauliches auf Fotos verdecken.</b> Unter „Einzelbilder“ → „Export“ kannst du Gesichter und Schrift verdecken. Prüfe jede Aufnahme, ziehe bei Bedarf eigene Rechtecke und teile die bearbeiteten Kopien einzeln oder als ZIP. Das Original bleibt im Projekt.</p>
 </details>
 <details><summary>LiDAR, IFC4 und 3D-Modelle</summary>
 <p><b>Schon vor dem Scan.</b> Im Modus „LiDAR S/W“ siehst du die Tiefenwerte, sobald der Sensor sie liefert. Fehlt noch die Kamerakalibrierung, zeigt die App „Nur Vorschau“. Für die 3D-Aufnahme muss die Kalibrierung vorliegen.</p>
