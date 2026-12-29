@@ -70,11 +70,15 @@ xcrun simctl launch --terminate-running-process "$device" "$bundle" "--rs-test-$
     if test -d "$root/export"; then cp -R "$root/export" QA/; fi
     # First-boot system banners can obscure the navigation title.
     if [[ "$mode" == vision || "$mode" == flight || "$mode" == timeline || "$mode" == toolDrawer || "$mode" == refit ]]; then sleep 12; fi
-    for attempt in 1 2 3 4; do
+    # On a cold simulator the first SwiftUI frame can arrive well after
+    # the fixture has finished. Do not accept the white launch screen.
+    tries=4
+    if [[ "$mode" == drivePack || "$mode" == driveSettings ]]; then tries=7; fi
+    for ((attempt=1; attempt<=tries; attempt++)); do
         sleep "$((attempt*3))"
         xcrun simctl io "$device" screenshot "QA/$mode.png"
         if "$RUNNER_TEMP/check_ui" "QA/$mode.png"; then break; fi
-        if [[ "$attempt" == 4 ]]; then
+        if [[ "$attempt" == "$tries" ]]; then
             xcrun simctl spawn "$device" log show --last 90s --predicate 'process == "RaumScan"' --style compact | tail -50
             exit 1
         fi

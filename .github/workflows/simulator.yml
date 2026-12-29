@@ -34,12 +34,12 @@ jobs:
         timeout-minutes: 20
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite == 'drive' }}
         run: |
-          bash Scripts/simulator.sh drivePack
-          bash Scripts/simulator.sh driveSettings
-          bash Scripts/simulator.sh coverage
-          bash Scripts/simulator.sh coverMesh
-          bash Scripts/simulator.sh finish
-          bash Scripts/simulator.sh darkScan
+          # Retain independent capture and file evidence on a UI failure.
+          status=0
+          for mode in drivePack driveSettings finish coverage coverMesh darkScan; do
+            bash Scripts/simulator.sh "$mode" || status=1
+          done
+          exit "$status"
         timeout-minutes: 23
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite == 'history' }}
         run: |

@@ -246,6 +246,13 @@ struct SimulatorHarness: View {
     var body: some View {
         Group {
             if Fixture.scanner {ScannerHome()}
+            else if Fixture.mode=="driveSettings" {
+                NavigationStack {
+                    DriveSettings(storage:storage).onAppear {
+                        Fixture.report("Drive options · import · local statistics")
+                    }
+                }
+            }
             else if Fixture.mode=="palette" {
                 NavigationStack {
                     Form {
@@ -265,7 +272,6 @@ struct SimulatorHarness: View {
             else if let test {
                 switch Fixture.mode {
                 case "drivePack": DriveSheet(storage:storage,project:test)
-                case "driveSettings": NavigationStack {DriveSettings(storage:storage)}
                 case "placement","modelFallback":
                     PlacementStudio(project:.constant(test),points:points,model:baked,didSave:{})
                 case "processing":
@@ -323,14 +329,9 @@ struct SimulatorHarness: View {
             } else { ProgressView(message) }
         }.environmentObject(storage).preferredColorScheme(.dark).scanTheme()
         .task {
-            guard Fixture.mode != "palette" && Fixture.mode != "coverMesh" && Fixture.mode != "shelf" && Fixture.mode != "help" && !Fixture.scanner else { return }
+            guard Fixture.mode != "driveSettings" && Fixture.mode != "palette" && Fixture.mode != "coverMesh" && Fixture.mode != "shelf" && Fixture.mode != "help" && !Fixture.scanner else { return }
             do {
                 let project: Project
-                if Fixture.mode=="driveSettings" {
-                    test=try PracticeRoom.create()
-                    Fixture.report("Drive options · import · local statistics")
-                    return
-                }
                 if Fixture.mode=="drivePack" {
                     let result=try await Task.detached(priority:.userInitiated) {try Fixture.driveDemo()}.value
                     test=result.0
