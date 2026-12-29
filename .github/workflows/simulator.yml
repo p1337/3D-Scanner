@@ -10,7 +10,7 @@ name: iOS Simulator
       suite:
         type: choice
         description: Test all views or focus on exports and editing
-        options: [all, editing, controls, fullVideo, live, vision, printing, inspection, overview, diagnostics, documents, flight, cutout, metric, release, refinement, axes, palette, studio]
+        options: [all, editing, controls, fullVideo, live, vision, printing, inspection, overview, diagnostics, documents, flight, cutout, metric, release, refinement, axes, palette, studio, clip]
         default: all
 permissions:
   contents: read
@@ -32,6 +32,15 @@ jobs:
       - id: boot
         run: bash Scripts/simulator.sh boot
         timeout-minutes: 20
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite == 'clip' }}
+        run: |
+          bash Scripts/simulator.sh box
+          bash Scripts/simulator.sh ball
+          bash Scripts/simulator.sh plane
+          bash Scripts/simulator.sh brush
+          bash Scripts/simulator.sh cleanup
+          bash Scripts/simulator.sh faces
+        timeout-minutes: 18
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite == 'studio' }}
         run: bash Scripts/simulator.sh studio
         timeout-minutes: 27

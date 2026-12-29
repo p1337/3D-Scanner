@@ -119,14 +119,18 @@ struct Viewer: UIViewRepresentable {
     var fitView = false
     var hideBacks = true
     var showGrid = false
+    var clip:ClipInteraction?
     private func cloudGeometry() -> SCNGeometry {
-        geometry(style.display(points,bounds:bounds),voxel:voxel*pointScale,
-                 hideBacks:hideBacks,ortho:angle != .free)
+        let value=geometry(style.display(points,bounds:bounds),voxel:voxel*pointScale,
+                           hideBacks:hideBacks,ortho:angle != .free)
+        if let clip,let material=value.firstMaterial {clip.region.install(on:material)}
+        return value
     }
     func makeCoordinator() -> PickerDelegate { PickerDelegate(self) }
     final class PickerDelegate: NSObject {
         var owner: Viewer
         weak var cloudNode: SCNNode?
+        var editing:ClipGesture?
         var first: V?
         var dots = [SCNNode]()
         var current = [V]()
@@ -213,9 +217,13 @@ struct Viewer: UIViewRepresentable {
             }
         }
 
-        @objc func tap(_ gesture: UITapGestureRecognizer) {
+        @MainActor @objc func tap(_ gesture: UITapGestureRecognizer) {
             guard let view = gesture.view as? SCNView, let camera = view.pointOfView else { return }
             let pos = gesture.location(in:view)
+            if let clip=owner.clip,clip.region.kind == .brush {
+                if clip.brushEnabled {editing?.dot(at:pos)}
+                return
+            }
             let near = view.unprojectPoint(SCNVector3(Float(pos.x),Float(pos.y),0))
             let start = V(near.x,near.y,near.z)
             let far = view.unprojectPoint(SCNVector3(Float(pos.x),Float(pos.y),0.9))
@@ -277,6 +285,10 @@ struct Viewer: UIViewRepresentable {
         v.allowsCameraControl = true
         v.defaultCameraController.target = SCNVector3(bounds.center.x,bounds.center.y,bounds.center.z)
         v.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(PickerDelegate.tap(_:))))
+        if let clip {
+            scene.rootNode.addChildNode(clip.region.guide(bounds))
+            context.coordinator.editing=ClipGesture(v,owner:context.coordinator)
+        }
         return v
     }
     func updateUIView(_ uiView: SCNView, context: Context) {
@@ -297,6 +309,23 @@ struct Viewer: UIViewRepresentable {
             element.pointSize = CGFloat(max(0.0002,min(0.18,voxel*1.15*pointScale)))
             element.minimumPointScreenSpaceRadius = CGFloat(1.5*pointScale)
             element.maximumPointScreenSpaceRadius = CGFloat(6*pointScale)
+        }
+        if let root=uiView.scene?.rootNode {
+            if owner.showGrid != showGrid {
+                root.childNode(withName:"survey-grid",recursively:false)?.removeFromParentNode()
+                if showGrid {root.addChildNode(SurveyGrid.make(bounds))}
+            }
+            if let region=clip?.region,region != owner.clip?.region {
+                SCNTransaction.begin()
+                SCNTransaction.animationDuration=0
+                root.childNode(withName:"crop-geometry",recursively:false)?.removeFromParentNode()
+                root.addChildNode(region.guide(bounds))
+                if let material=context.coordinator.cloudNode?.geometry?.firstMaterial {
+                    region.update(material)
+                }
+                SCNTransaction.commit()
+                uiView.setNeedsDisplay()
+            }
         }
         uiView.debugOptions = showWireframe ? [.showWireframe]:[]
         context.coordinator.owner = self

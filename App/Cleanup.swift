@@ -88,6 +88,16 @@ struct CloudSelection {
         guard result.kept>0 else { throw CleaningProblem.empty }
         guard result.kept<n else { throw CleaningProblem.unchanged }
         try Task.checkCancellation()
+        try applyMask(keep)
+        return result
+    }
+
+    /// The mask is indexed by the currently displayed selection, not the
+    /// source cloud. Merge it into the original indices for precise undo.
+    mutating func applyMask(_ keep:[UInt8]) throws {
+        guard keep.count==displayed.count,keep.allSatisfy({$0<=1}) else {throw CleaningProblem.invalid}
+        guard keep.contains(1) else {throw CleaningProblem.empty}
+        guard keep.contains(0) else {throw CleaningProblem.unchanged}
         var next = mask
         var index = 0
         for i in mask.indices where mask[i] != 0 {
@@ -98,7 +108,6 @@ struct CloudSelection {
         history.append(mask)
         redoHistory.removeAll()
         set(next)
-        return result
     }
 
     func save(_ original: Project) throws -> Project {

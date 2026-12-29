@@ -266,6 +266,7 @@ struct SimulatorHarness: View {
                 case "axes": OrientationStudio(project:.constant(test),points:points,didSave:{})
                 case "faces": FaceExample(points:points,bounds:test.extent)
                 case "cutout": CutoutStudio(project:.constant(test),points:points)
+                case "box","plane","ball","brush": ClipStudio(project:.constant(test),points:points,didSave:{})
                 case "cleanup": CleanupStudio(project:.constant(test),points:points)
                 case "inspection": DeviationStudio(project:test,points:points)
                 case "plan": PlanStudio(project:.constant(test),points:points)
@@ -365,11 +366,12 @@ struct SimulatorHarness: View {
                     try room.save()
                     project = room
                 }
-                else if ["practice","cleanup","movie","photoModel","movieFull","photoMeasure","colorPrint","flight","studio","cutout"].contains(Fixture.mode ?? "") { project = try await Practice.open(reusing:[]) }
+                else if ["practice","box","plane","ball","brush","cleanup","movie","photoModel","movieFull","photoMeasure","colorPrint","flight","studio","cutout"].contains(Fixture.mode ?? "") { project = try await Practice.open(reusing:[]) }
                 else { project = try Fixture.project() }
                 let p = try project.load()
                 points = p
                 test = project
+                if ["box","plane","ball","brush"].contains(Fixture.mode ?? "") {return}
                 if Fixture.mode == "privacy" {
                     photoItems = try project.frames()
                 } else if Fixture.mode == "vision" {

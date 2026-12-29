@@ -475,6 +475,7 @@ struct Editor: View {
     @State private var pictures = false
     @State private var reference = false
     @State private var alignment = false
+    @State private var clipping=false
     @State private var cleanup = false
     @State private var surveying = false
     @State private var checkingSurface = false
@@ -788,6 +789,7 @@ struct Editor: View {
             tool("3D messen","ruler",measures>0 ? "\(measures) gesichert":"Strecke und Fläche") { surveying = true }
             tool("Grundriss & Schnitt","square.split.2x2",slices>0 ? "\(slices) gesichert":"PDF, DXF, IFC4") { plan = true }
             tool("Ausrichten","move.3d",project.groundAligned==true ? "Boden auf Z = 0":"Boden, Wand, Standfläche") { alignment=true }
+            tool("Zuschneiden","crop","Box, Ebene, Kugel, Pinsel") {clipping=true}
             tool("Punkte bearbeiten","eraser","Freistellen und filtern") { cleanup = true }
             tool("3D-Druck","printer","3MF, STL und Sockel") { printSheet = true }
             if project.usedFrameCount>0 {
@@ -1087,6 +1089,9 @@ struct Editor: View {
         .fullScreenCover(isPresented:$alignment) {
             OrientationStudio(project:$project,points:visible) { buildMesh=true }
                 .environmentObject(storage)
+        }
+        .fullScreenCover(isPresented:$clipping) {
+            ClipStudio(project:$project,points:visible,didSave:{buildMesh=true}).environmentObject(storage)
         }
         .fullScreenCover(isPresented:$cleanup) {
             CleanupStudio(project:$project,points:visible).environmentObject(storage)
