@@ -40,7 +40,9 @@ final class ScanModel {
 
     deinit { freeSurface(mesh) }
 
-    func sceneGeometry() -> SCNGeometry {
+    func sceneGeometry() -> SCNGeometry { Self.geometry(mesh) }
+
+    static func geometry(_ mesh: RSSurface) -> SCNGeometry {
         let n = Int(mesh.vertexCount)
         let stride = MemoryLayout<RSVertex>.stride
         let data = Data(bytes: mesh.vertices!, count: n*stride)
@@ -49,7 +51,7 @@ final class ScanModel {
                               componentsPerVector: channels, bytesPerComponent: 4, dataOffset: offset, dataStride: stride)
         }
         let indices = Data(bytes: mesh.indices!, count: Int(mesh.indexCount)*4)
-        let element = SCNGeometryElement(data: indices, primitiveType: .triangles, primitiveCount: triangles, bytesPerIndex: 4)
+        let element = SCNGeometryElement(data: indices, primitiveType: .triangles, primitiveCount: Int(mesh.indexCount)/3, bytesPerIndex: 4)
         let object = SCNGeometry(sources: [source(.vertex,0,3),source(.normal,12,3),source(.color,24,4)], elements: [element])
         let material = SCNMaterial()
         material.isDoubleSided = true

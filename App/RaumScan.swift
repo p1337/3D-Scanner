@@ -328,6 +328,7 @@ struct Editor: View {
     @State private var surface: ScanModel?
     @State private var viewingMesh = false
     @State private var movieProgress: Double?
+    @State private var printSheet = false
     @State private var operation: Task<Void,Never>?
     @State private var editingName = false
     @State private var newName = ""
@@ -405,6 +406,7 @@ struct Editor: View {
 
     private var exportMenu: some View {
         Menu {
+            Button("3D-Druck · 3MF und STL",systemImage:"printer.fill") { printSheet = true }
             Section("3D-Modell") {
                 Button("USDZ · Apple AR",systemImage:"arkit") { export("USDZ") }
                 Button("MP4 · 360°-Video", systemImage:"video") { export("MP4") }
@@ -513,6 +515,9 @@ struct Editor: View {
         .onDisappear { operation?.cancel() }
         .task {
             do { points = try project.load(); update() } catch { note = error.localizedDescription }
+        }
+        .sheet(isPresented:$printSheet) {
+            PrintStudio(points:visible,voxel:project.voxelSize ?? 0.01)
         }
         .sheet(item: $file) { Share(url: $0.url) }
     }
