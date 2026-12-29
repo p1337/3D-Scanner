@@ -159,7 +159,7 @@ Mit **Grundriss und Schnitt** entsteht ein horizontales oder vertikales Schnittb
 | Apple Quick Look und AR | USDZ mit Farbtextur, Meter, Y nach oben |
 | 3D-Austausch | GLB (glTF 2.0) oder ZIP mit OBJ, MTL und PNG. Meter, Y nach oben |
 | Schnitte | DXF in Metern, A4-PDF mit Maßstab oder PNG |
-| Video | MP4 mit H.264, 1080 × 1080, 30 Bilder/s, eine achtsekündige Kamerafahrt |
+| Video | H.264 im MP4, 30 Bilder/s, Filmstudio bis 4K oder direkte 360°-Drehung |
 | Gaussian Splatting | Binäre Gaussian-PLY mit Z nach oben oder SPLAT mit 32 Byte je Element. Die hohen SH-Koeffizienten der PLY sind null |
 | 3D-Druck | 3MF mit Millimeterangabe oder binäres STL mit Zahlenwerten in Millimetern, Z nach oben |
 | Eigene Nachberechnung | ZIP mit separaten Bildern, optional RGB-D-Rastern, Kalibrierung und Posen. Für Farbbilder zusätzlich transforms.json im Nerfstudio-Format |
@@ -172,13 +172,41 @@ Mit **Grundriss und Schnitt** entsteht ein horizontales oder vertikales Schnittb
 
 **Mehrfarbiges 3MF** kann die gemessenen Punktfarben auf bis zu acht Materialien reduzieren. Unter **Farben für 3MF** eine Obergrenze wählen. Die Vorschau zeigt dieselbe Zuordnung von Dreiecken zu Materialien wie der Export. Jeder Farbkreis ist editierbar, der Sockel übernimmt die dunkelste Ausgangsfarbe. Die Materialgruppen folgen der 3MF-Kernspezifikation. Manche Slicer importieren nur die Geometrie. Vor dem Druck die Filamente zuordnen und die Vorschau des Slicers prüfen. [115-mm-Beispiel mit vier Farben](https://p1337.github.io/3D-Scanner/demo/Orbit-Farbe.3mf)
 
-## Kamerafahrt
+## Oberfläche bearbeiten
 
-Im Editor **Teilen → MP4 · Kamerafahrt** auswählen. Mindestens zwei aktive Aufnahmen mit unterschiedlichen Positionen oder Blickrichtungen sind erforderlich. Die App rendert das 3D-Modell entlang des Aufnahmewegs. Die [Testfahrt um Orbit](https://p1337.github.io/3D-Scanner/demo/Fahrt.mp4) nutzt 28 simulierte Kamerapositionen.
+Unter **Werkzeuge → Modell bearbeiten** gibt es drei Wege.
 
-* Die Vorschau an die gewünschte Stelle schieben, **Ab hier** und **Bis hier** setzen. Die grüne Linie zeigt den gewählten Abschnitt. Die Auswahl ändert keine Bilder im Projekt.
-* Im Hochformat (1080 × 1440), Quadrat (1080 × 1080) oder Querformat (1920 × 1080) ausgeben. Die Wiedergabe dauert 8, 15 oder 30 Sekunden, auf Wunsch in Gegenrichtung. Das MP4 enthält H.264 mit 30 Bildern pro Sekunde und keinen Ton.
-* Übergänge zwischen kombinierten Projekten und große Sprünge werden geschnitten. Kurze Lücken werden durch Kamerabewegung überbrückt. Verdeckte oder fehlende Flächen im 3D-Modell bleiben sichtbar. Die ursprünglichen JPEGs oder Tiefenbilder findest du weiterhin unter **Einzelbilder**.
+* **Schnell** erzeugt ein Modell aus den sichtbaren Punkten und nutzt bis zu 16 Fotos für die Farbe.
+* **HD** nutzt bei geeigneten Projekten die gespeicherten Tiefenbilder, glättet leicht und berücksichtigt bis zu 64 Fotos. Bei bereinigten Projekten startet die Berechnung mit den sichtbaren Punkten.
+* **Anpassen** lässt dich Modell, Punkte oder verfügbare Tiefenbilder als Basis wählen. Stelle Glättung, Anteil der Dreiecke und Fototextur getrennt ein. Offene Ränder und scharfe Kanten können die erreichbare Reduktion begrenzen.
+
+Mit **Berechnen** siehst du die Vorschau. Vergleiche vorher und nachher oder schalte Raster und Drahtmodell zu. **Übernehmen** speichert das Ergebnis am Projekt. Die Messpunkte bleiben erhalten. Die vollständige Projektsicherung enthält die Bearbeitungsschritte. Beim Neuaufbau aus Tiefenbildern können zuvor entfernte Punkte wieder erscheinen.
+
+## Filmstudio
+
+Im Editor **Teilen → MP4 · Filmstudio** öffnen. Das Modell bleibt in der Vorschau im gewählten Bildformat. Über **MP4 exportieren** öffnet sich nach der Berechnung das iOS-Teilen-Menü. Mit **Teilen → 360° · Sofortvideo** erhältst du direkt eine kurze Drehung.
+
+| Bewegung | Funktion |
+| --- | --- |
+| 360° | Die Kamera umrundet das Modell. Ziehen ändert die Startansicht, zwei Finger regeln den Zoom. |
+| Bogen | Zeigt einen frei gewählten Winkel, auf Wunsch hin und zurück. |
+| Panorama | Dreht den Blick vom Standort im Modell aus. Für Raumscans eignet sich der Scanstart als Standort. |
+| Pfad | Folgt dem Scanweg oder einer selbst aufgenommenen Fahrt. Anfang und Ende, Richtung, Rückfahrt und Glättung lassen sich einstellen. |
+
+* Der **Scanweg** verwendet die gespeicherten Kamerapositionen. Übergänge zwischen kombinierten Projekten und große Sprünge werden geschnitten. Die [Testfahrt um Orbit](https://p1337.github.io/3D-Scanner/demo/Fahrt.mp4) nutzt 28 simulierte Ansichten. Fehlende Flächen bleiben im Modell sichtbar.
+* Über **Pfad → Aufnehmen** kannst du dich selbst im Modell bewegen, eine eigene Kamerafahrt speichern und wieder auswählen. Das geht auch ohne gespeicherten Scanweg. Eigene Fahrten liegen im vollständigen Projekt, getrennt von den Einzelbildern.
+* Wähle 16:9, 9:16, 1:1 oder 3:4, Normal, HD oder 4K sowie 2 bis 60 Sekunden. Vor dem Export siehst du die Pixelgröße und den geschätzten Platzbedarf. Die App erzeugt ein stummes MP4 mit H.264 und 30 Bildern pro Sekunde. Das Originalprojekt behält seine Fotos und Tiefenwerte.
+* Hintergrund, Bildwinkel, Startansicht, Wiederholungen und Zoom-Puls lassen sich anpassen. „Normalen einblenden“ färbt Flächen nach ihrer Richtung ein. Das Wasserzeichen ist freiwillig. Lass RaumScan beim Export im Vordergrund. Bei knappem Speicher oder hoher Gerätetemperatur hilft ein kürzerer Film in HD.
+
+## Räumlicher Zuschnitt
+
+**Werkzeuge → Zuschneiden** zeigt die Punktwolke mit einem Bodenraster. Die gelbe Vorschau markiert den Teil, der beim Anwenden entfällt. Wechsle zwischen Perspektive und geraden Ansichten für präzise Schnitte.
+
+* **Box** hat sechs einzeln verschiebbare Seiten. Wähle eine Seite und ziehe am weißen Griff oder am Millimeterlineal.
+* **Ebene** trennt an einer Achse oder an einer angetippten Fläche. **Kugel** übernimmt den angetippten Punkt als Mittelpunkt. Wähle jeweils, welche Seite erhalten bleibt.
+* **Pinsel** wirkt zunächst auf sichtbare Punkte. „Durch alle Schichten“ bezieht auch verdeckte Punkte ein. Über Rückgängig und Wiederholen kannst du mehrere Schritte vergleichen.
+
+**Als Kopie sichern** lässt das Original stehen. Die Kopie enthält weiterhin die Einzelbilder und Tiefendaten. Für die Weitergabe ohne ursprüngliche Bilder und verworfene Messpunkte **Teilen → RaumScan-Projekt teilen → Nur sichtbare Punkte und Farben** wählen.
 
 ## Projekte, iCloud Drive und Datenschutz
 
