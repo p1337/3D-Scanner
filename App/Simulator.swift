@@ -310,6 +310,7 @@ struct SimulatorHarness: View {
                     } else { ProgressView("Textur erstellen …") }
                 case "print","colorPrint": PrintStudio(points:points,voxel:test.voxelSize ?? 0.004)
                 case "projects": Library()
+                case "driveProjects": NavigationStack {DriveProjects(storage:storage)}
                 case "splats": SplatStudio(points:points,project:test)
                 case "metric":
                     if !photoItems.isEmpty {
@@ -341,6 +342,10 @@ struct SimulatorHarness: View {
                     let result=try await Task.detached(priority:.userInitiated) {try Fixture.driveDemo()}.value
                     test=result.0
                     Fixture.report(result.1)
+                    return
+                }
+                if Fixture.mode=="driveProjects" {
+                    test=try Fixture.project()
                     return
                 }
                 if Fixture.mode=="refit" {

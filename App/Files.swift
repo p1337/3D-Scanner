@@ -390,7 +390,8 @@ struct BackupSettings: View {
                 Section {
                     NavigationLink {DriveSettings(storage:storage)} label:{
                         Label("Google Drive",systemImage:"externaldrive")
-                    }
+                        if storage.driveAuto {Text("Auto").font(.caption).foregroundStyle(.secondary)}
+                    }.accessibilityIdentifier("backups.drive")
                 }
                 Section {
                     Button { choosing = true } label: {
@@ -404,7 +405,7 @@ struct BackupSettings: View {
                         ))
                     }
                 } header: { Text("iCloud Drive oder Dateien") } footer: {
-                    Text("Wähle einen privaten Ordner in iCloud Drive. Die Sicherung enthält alle Einzelbilder, Tiefendaten und gespeicherte Standortangaben. Bei automatischer Auslagerung wird die lokale Kopie erst nach bestätigtem Upload und erneutem Datenabgleich entfernt.")
+                    Text("Enthält Bilder, Tiefendaten und ggf. Standort. Automatisches Auslagern erfordert einen bestätigten iCloud-Upload mit Datenabgleich.")
                 }
                 Section {
                     if !storage.destination.isEmpty {
@@ -414,11 +415,11 @@ struct BackupSettings: View {
                     }
                     Button("Projekt aus Datei laden") { importing = true }
                 } footer: {
-                    Text("Wähle eine .raumscan-Datei. Sie wird als neues Projekt geladen. Einzelne Projekte kannst du über das Kontextmenü in der Übersicht sichern oder auslagern.")
+                    Text("Öffnet eine .raumscan-Datei als neues Projekt.")
                 }
                 if !storage.status.isEmpty { Text(storage.status) }
             }.navigationTitle("Sicherungen")
-            .toolbar { Button("Fertig") { dismiss() } }
+            .toolbar { Button("Fertig") { dismiss() }.accessibilityIdentifier("backups.done") }
             .disabled(storage.working)
             .confirmationDialog("Lokale Projekte nach Upload entfernen?",isPresented:$confirm) {
                 Button("Auslagern aktivieren",role:.destructive) { storage.autoOffload = true }

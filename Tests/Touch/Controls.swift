@@ -63,4 +63,35 @@ final class CaptureTouchTests:XCTestCase {
         XCTAssertFalse(slider.exists)
         app.terminate()
     }
+
+    @MainActor
+    func testDriveHandoffWithoutFolder() throws {
+        continueAfterFailure=false
+        let app=XCUIApplication()
+        app.launchArguments=["--rs-test-projects","-AppleLanguages","(de)","-AppleLocale","de_DE"]
+        app.launch()
+        func find(_ name:String,_ timeout:TimeInterval=24) -> XCUIElement {
+            let item=app.descendants(matching:.any).matching(identifier:name).firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout:timeout),"Missing "+name)
+            return item
+        }
+        let drive=find("projects.drive",90)
+        XCTAssertTrue(drive.isHittable)
+        drive.tap()
+        let row=find("drive.scan")
+        XCTAssertTrue(row.isHittable)
+        row.tap()
+        XCTAssertTrue(find("drive.share").isHittable)
+        XCTAssertTrue(find("drive.projectName").exists)
+        find("drive.done").tap()
+        find("projects.closeDrive").tap()
+        find("projects.backups").tap()
+        find("backups.drive").tap()
+        XCTAssertTrue(find("drive.import").isHittable)
+        XCTAssertTrue(find("drive.chooseFolder").isHittable)
+        find("drive.pickProject").tap()
+        find("drive.scan").tap()
+        XCTAssertTrue(find("drive.share").isHittable)
+        // No share extension is launched, no account or folder is required.
+    }
 }

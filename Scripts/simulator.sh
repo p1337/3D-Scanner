@@ -49,7 +49,7 @@ rm -f "$root/error.txt" "$root/$mode.ready" "$root/fine.rendered"
 xcrun simctl launch --terminate-running-process "$device" "$bundle" "--rs-test-$mode"
     attempts=75
     if [[ "$mode" == placement || "$mode" == advanced || "$mode" == rangePanel || "$mode" == sensorOptions || "$mode" == movie || "$mode" == photoModel ]]; then attempts=180; fi
-    if [[ "$mode" == drivePack || "$mode" == backupSettings || "$mode" == driveSettings || "$mode" == timeline || "$mode" == restoreStep || "$mode" == refit || "$mode" == firstModel || "$mode" == focus || "$mode" == toolDrawer || "$mode" == modelFallback || "$mode" == fullModel || "$mode" == darkScan || "$mode" == vision || "$mode" == privacy || "$mode" == colorPrint || "$mode" == pivot || "$mode" == liveColor || "$mode" == cutout || "$mode" == metric || "$mode" == finish || "$mode" == axes || "$mode" == quickResult || "$mode" == processing ]]; then attempts=305; fi
+    if [[ "$mode" == drivePack || "$mode" == driveProjects || "$mode" == projects || "$mode" == backupSettings || "$mode" == driveSettings || "$mode" == timeline || "$mode" == restoreStep || "$mode" == refit || "$mode" == firstModel || "$mode" == focus || "$mode" == toolDrawer || "$mode" == modelFallback || "$mode" == fullModel || "$mode" == darkScan || "$mode" == vision || "$mode" == privacy || "$mode" == colorPrint || "$mode" == pivot || "$mode" == liveColor || "$mode" == cutout || "$mode" == metric || "$mode" == finish || "$mode" == axes || "$mode" == quickResult || "$mode" == processing ]]; then attempts=305; fi
     if [[ "$mode" == movieFull || "$mode" == flight ]]; then attempts=1140; fi
     if [[ "$mode" == studio ]]; then attempts=1500; fi
     for ((poll=0;poll<attempts;poll++)); do
@@ -73,7 +73,7 @@ xcrun simctl launch --terminate-running-process "$device" "$bundle" "--rs-test-$
     # On a cold simulator the first SwiftUI frame can arrive well after
     # the fixture has finished. Do not accept the white launch screen.
     tries=4
-    if [[ "$mode" == drivePack || "$mode" == backupSettings || "$mode" == driveSettings ]]; then tries=7; fi
+    if [[ "$mode" == drivePack || "$mode" == driveProjects || "$mode" == projects || "$mode" == backupSettings || "$mode" == driveSettings ]]; then tries=7; fi
     for ((attempt=1; attempt<=tries; attempt++)); do
         sleep "$((attempt*3))"
         xcrun simctl io "$device" screenshot "QA/$mode.png"

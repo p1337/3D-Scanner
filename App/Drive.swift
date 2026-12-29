@@ -35,8 +35,67 @@ enum DriveWriter {
     }
 }
 
+/// Single-scan handoff works without permission to a persistent folder.
+/// Read project metadata only. Large photos and depth maps stay on disk
+/// until the user picks both a scan and the content to send.
+struct DriveProjects:View {
+    @ObservedObject var storage:Storage
+    @State private var items:[Project]?
+    @State private var chosen:Project?
+    @State private var query=""
+    @State private var problem:String?
+    var body:some View {
+        List {
+            if let items {
+                let matches=items.filter {query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) ||
+                    ($0.labels ?? []).contains(where:{$0.localizedCaseInsensitiveContains(query)})}
+                if items.isEmpty {
+                    ContentUnavailableView("Keine lokalen Scans",systemImage:"viewfinder")
+                } else if matches.isEmpty {
+                    ContentUnavailableView.search(text:query)
+                } else {
+                    Section("Scan auswählen") {
+                        ForEach(matches) {doc in
+                            Button {chosen=doc} label:{
+                                HStack {
+                                    ProjectRow(project:doc)
+                                    Spacer(minLength:4)
+                                    Image(systemName:"chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                                }.contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                             .accessibilityIdentifier("drive.scan")
+                        }
+                    }
+                }
+            } else if let problem {Text(problem)}
+            else {ProgressView()}
+        }
+        .searchable(text:$query,prompt:"Name oder Suchbegriff")
+        .navigationTitle("Google Drive")
+        .navigationBarTitleDisplayMode(.inline)
+        .disabled(storage.working)
+        .task(id:storage.generation) {
+            do {
+                let local=try await Task.detached(priority:.userInitiated) {try Project.list()}.value
+                try Task.checkCancellation()
+                items=local
+                problem=nil
+                #if targetEnvironment(simulator) && DEBUG
+                if Fixture.mode=="driveProjects",!local.isEmpty {
+                    Fixture.report("Drive project picker · \(local.count) local projects")
+                }
+                #endif
+            } catch is CancellationError {} catch {items=nil;problem=error.localizedDescription}
+        }
+        .sheet(item:$chosen) {doc in
+            DriveSheet(storage:storage,project:doc)
+        }
+    }
+}
+
 struct DriveSettings:View {
     @ObservedObject var storage:Storage
+    var chooseScan=true
     @State private var choosing=false
     @State private var showNotice=false
     @State private var importing=false
@@ -44,10 +103,20 @@ struct DriveSettings:View {
     var body:some View {
         Form {
             Section {
+                if chooseScan {
+                    NavigationLink {DriveProjects(storage:storage)} label:{
+                        Label("Scan sichern",systemImage:"square.and.arrow.up")
+                    }.accessibilityIdentifier("drive.pickProject")
+                }
+                Button {importing=true} label:{
+                    Label("Projekt aus Drive laden",systemImage:"square.and.arrow.down")
+                }.accessibilityIdentifier("drive.import")
+            }
+            Section {
                 Button {choosing=true} label:{
                     Label(storage.driveName.isEmpty ? "Ordner in Drive auswählen":storage.driveName,
                           systemImage:"folder.badge.gearshape")
-                }
+                }.accessibilityIdentifier("drive.chooseFolder")
                 if !storage.driveName.isEmpty {
                     Toggle("Automatisch sichern",isOn:Binding(
                         get:{storage.driveAuto},
@@ -70,13 +139,12 @@ struct DriveSettings:View {
                 }
             } footer:{
                 if storage.driveName.isEmpty {
-                    Text("In „Dateien“ unter „Durchsuchen“ Google Drive aktivieren und einen privaten Ordner wählen. Unterstützt Drive keine Ordnerwahl, nutze im Projekt „Teilen“ → „Google Drive“.")
+                    Text("Für automatische Sicherungen Drive in „Dateien“ aktivieren. Wenn die Ordnerwahl gesperrt ist, kannst du einzelne Scans über die Drive-App sichern.")
                 } else {
                     Text("Die App behält lokale Projekte. Prüfe den Upload in Drive. Die Diagnose ergänzt Protokoll und Modellansicht, bei großen Scans auch die sichtbare Punktwolke.")
                 }
             }
             Section {
-                Button {importing=true} label:{Label("Projekt aus Drive laden",systemImage:"square.and.arrow.down")}
                 Toggle("Lokale Messstatistik",isOn:$capture)
             } footer:{
                 Text("Erfasst bei neuen Scans Tracking, Punktkorrektur und Messausfälle. Ohne GPS, Namen oder Fotos.")
@@ -179,6 +247,8 @@ struct DriveSheet:View {
         NavigationStack {
             Form {
                 Section {
+                    Text(project.name).font(.headline).lineLimit(2)
+                        .accessibilityIdentifier("drive.projectName")
                     Picker("Inhalt",selection:$contents) {
                         ForEach(DriveContents.allCases,id:\.self) { item in Text(item.title).tag(item) }
                     }
@@ -198,14 +268,14 @@ struct DriveSheet:View {
                 Section {
                     Button {prepare(viaApp:true)} label:{
                         Label("An Drive-App übergeben",systemImage:"square.and.arrow.up")
-                    }
+                    }.accessibilityIdentifier("drive.share")
                     Button {prepare(viaApp:false)} label:{
                         Label("In Dateien sichern",systemImage:"folder")
                     }
                 } footer:{Text("Im nächsten Schritt Google Drive und einen privaten Zielordner wählen.")}
                 if preparing {ProgressView("Kopie prüfen …")}
                 else if !result.isEmpty {Text(result).font(.footnote)}
-                NavigationLink {DriveSettings(storage:storage)} label:{
+                NavigationLink {DriveSettings(storage:storage,chooseScan:false)} label:{
                     Label("Automatische Sicherung",systemImage:"arrow.triangle.2.circlepath")
                 }
             }
@@ -214,6 +284,7 @@ struct DriveSheet:View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {ToolbarItem(placement:.cancellationAction) {
                 Button(preparing ? "Abbrechen":"Fertig") {progress?.cancel();dismiss()}
+                    .accessibilityIdentifier("drive.done")
             }}
         }
         .onDisappear {progress?.cancel()}

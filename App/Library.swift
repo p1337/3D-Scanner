@@ -34,6 +34,7 @@ struct Library: View {
     @EnvironmentObject var storage: Storage
     @Environment(\.dismiss) var dismiss
     @State private var settings = false
+    @State private var showDrive=false
     @State private var pending: Project?
     @State private var removal: Project?
     @State private var driveProject:Project?
@@ -162,9 +163,13 @@ struct Library: View {
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button { settings = true } label: {
-                    Label(storage.automatic || storage.driveAuto ? "Auto" : "Dateien",systemImage:"icloud")
-                }.buttonStyle(.bordered)
+                Button {showDrive=true} label:{
+                    Text("Google Drive").font(.subheadline.weight(.semibold))
+                        .lineLimit(1).minimumScaleFactor(0.85)
+                        .padding(.horizontal,10).frame(minHeight:44)
+                        .background(Color.accentColor.opacity(0.12),in:Capsule())
+                }.buttonStyle(.borderless)
+                 .accessibilityIdentifier("projects.drive")
             }
             if storage.working { ProgressView(storage.status).font(.footnote) }
             else if storage.driveBusy {ProgressView("Drive · \(storage.drivePending)").font(.footnote)}
@@ -202,7 +207,8 @@ struct Library: View {
             .navigationTitle("Projekte")
             .searchable(text:$search,prompt:"Name oder Suchbegriff")
             .toolbar {
-                Button("Sicherungen",systemImage:"icloud") { settings = true }.disabled(storage.working)
+                Button("Sicherungen",systemImage:"folder.badge.gearshape") { settings = true }
+                    .disabled(storage.working).accessibilityIdentifier("projects.backups")
                 Menu {
                     Button("Übungsprojekt öffnen",systemImage:"cube.fill",action:openPractice)
                         .disabled(storage.working || preparing)
@@ -219,6 +225,21 @@ struct Library: View {
                 } label: {
                     Image(systemName:favorites ? "star.fill" : "line.3.horizontal.decrease.circle")
                 }.accessibilityLabel("Sortieren und filtern")
+            }
+            .sheet(isPresented:$showDrive) {
+                NavigationStack {
+                    DriveProjects(storage:storage)
+                        .toolbar {
+                            ToolbarItem(placement:.cancellationAction) {
+                                Button("Fertig") {showDrive=false}.accessibilityIdentifier("projects.closeDrive")
+                            }
+                            ToolbarItem(placement:.topBarTrailing) {
+                                NavigationLink {DriveSettings(storage:storage,chooseScan:false)} label:{
+                                    Label("Drive-Einstellungen",systemImage:"gearshape")
+                                }.accessibilityIdentifier("projects.driveOptions")
+                            }
+                        }
+                }
             }
             .sheet(item:$driveProject) {item in DriveSheet(storage:storage,project:item)}
             .sheet(isPresented:$settings) { BackupSettings(storage:storage) }
