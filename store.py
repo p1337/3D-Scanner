@@ -21,6 +21,8 @@ build = str(app["CFBundleVersion"])
 version = app["CFBundleShortVersionString"]
 assert bundle == "de.p1337.raumscan" and build.isdigit()
 root = args.out
+(root / "demo").mkdir(parents=True,exist_ok=True)
+shutil.copyfile(Path("App/Assets.xcassets/Practice.dataset/Orbit.raumscan"), root / "demo/Orbit.raumscan")
 base = "https://p1337.github.io/3D-Scanner/"
 filename = f"RaumScan-{build}.ipa"
 if args.asset:

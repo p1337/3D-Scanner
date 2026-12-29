@@ -41,6 +41,39 @@ struct Library: View {
     @State private var error: String?
     @State private var favorites = false
     @State private var order = 0
+    @State private var practice: Project?
+    @State private var showingPractice = false
+    @State private var preparing = false
+
+    private func openPractice() {
+        guard !preparing, !storage.working else { return }
+        preparing = true
+        Task { @MainActor in
+            defer { preparing = false }
+            do {
+                let demo = try await Practice.open(reusing:projects)
+                practice = demo
+                refresh()
+                showingPractice = true
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private var practiceLink: some View {
+        Button(action:openPractice) {
+            HStack(spacing:12) {
+                Image(systemName:"cube.fill").font(.title2).foregroundStyle(.mint)
+                VStack(alignment:.leading,spacing:4) {
+                    Text("Ohne Kamera ausprobieren").font(.subheadline.bold())
+                    Text("Orbit · 28 simulierte Ansichten")
+                        .foregroundStyle(.secondary).font(.caption)
+                }
+                Spacer()
+                if preparing { ProgressView() }
+                else { Image(systemName:"chevron.right").font(.caption) }
+            }.padding(.vertical,4)
+        }.buttonStyle(.plain)
+    }
 
     private var filtered: [Project] {
         let list = projects.filter { p in
@@ -123,6 +156,7 @@ struct Library: View {
                 summary
                 if let error { Text(error).foregroundStyle(.orange) }
                 if projects.isEmpty {
+                    practiceLink
                     ContentUnavailableView("Erster Scan",systemImage:"viewfinder.circle",
                         description:Text("Objekt anvisieren und langsam umrunden. Die erste stabile Kameraposition wird zum Ursprung."))
                 } else if filtered.isEmpty {
@@ -133,12 +167,17 @@ struct Library: View {
                     }
                 }
             }
-            .disabled(storage.working)
+            .disabled(storage.working || preparing)
+            .navigationDestination(isPresented:$showingPractice) {
+                if let practice { Editor(project:practice).environmentObject(storage) }
+            }
             .navigationTitle("Projekte")
             .searchable(text:$search,prompt:"Name oder Suchbegriff")
             .toolbar {
                 Button("Sicherungen",systemImage:"icloud") { settings = true }.disabled(storage.working)
                 Menu {
+                    Button("Übungsprojekt öffnen",systemImage:"cube.fill",action:openPractice)
+                        .disabled(storage.working || preparing)
                     Toggle("Nur Favoriten",isOn:$favorites)
                     Picker("Sortieren",selection:$order) {
                         Text("Neueste zuerst").tag(0)

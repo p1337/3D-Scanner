@@ -134,11 +134,19 @@ struct SimulatorHarness: View {
         .task {
             guard Fixture.mode != "depth" else { return }
             do {
-                let project = try Fixture.mode=="photos" ? Fixture.photos() : Fixture.project()
+                let project: Project
+                if Fixture.mode=="photos" { project = try Fixture.photos() }
+                else if Fixture.mode=="practice" { project = try await Practice.open(reusing:[]) }
+                else { project = try Fixture.project() }
                 let p = try project.load()
                 points = p
                 test = project
-                if Fixture.mode == "editor" {
+                if Fixture.mode == "practice" {
+                    guard project.frameCount==28 && project.count==23_734 else { throw RecordIssue.corrupt }
+                    let model = try ScanModel(fusing:p,project:project) { _ in }
+                    guard model.triangles>40_000, model.fusedViews==28 else { throw RecordIssue.corrupt }
+                    Fixture.report("Practice project loaded · 28 synthetic views · \(model.triangles) triangles")
+                } else if Fixture.mode == "editor" {
                     let model = try ScanModel(p,voxel:project.voxelSize ?? 0.01)
                     let directory = Project.root.appendingPathComponent("export")
                     try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
