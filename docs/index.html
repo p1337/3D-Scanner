@@ -100,6 +100,12 @@ details{scroll-margin:14px}
 <p><strong>Erster Start</strong> · Scans sichern und die installierte App behalten. Öffne „RaumScan.xcodeproj“, wähle dein iPhone und prüfe das Apple-Team. Mit <strong>⌘R</strong> signiert Xcode die App und installiert sie.</p>
 <p><strong>Updates</strong> · „In Xcode klonen“ lädt das Projekt auf deinen Mac. Für Updates „Pull“ wählen und wieder ⌘R drücken. Beim ZIP die neue Version entpacken.</p>
 <p><strong>3D-Druck</strong> · Zahnrad neben „Berechnen“ → „Runder Sockel“ → „Größe &amp; Dicke“. Dreh das Modell und passe den Sockel direkt in der Vorschau an. Tippe später auf die Maße für den Querschnitt.</p>
+<figure class="screens">
+<div><a href="demo/standGear.png"><img src="demo/standGear.png" loading="lazy" alt="Druckoptionen mit eingeschaltetem Sockel und der Taste Größe &amp; Dicke"></a><figcaption>Zahnrad</figcaption></div>
+<div><a href="demo/standCompact.png"><img src="demo/standCompact.png" loading="lazy" alt="Orbit mit einem engeren Sockel in der drehbaren Vorschau"></a><figcaption>Kleiner Sockel</figcaption></div>
+<div><a href="demo/standLarge.png"><img src="demo/standLarge.png" loading="lazy" alt="Orbit auf einem breiteren Sockel mit geänderter Dicke"></a><figcaption>Großer Sockel</figcaption></div>
+<div><a href="demo/driveSettings.png"><img src="demo/driveSettings.png" loading="lazy" alt="Einstellungen für Sicherungsordner in Google Drive"></a><figcaption>Google Drive</figcaption></div>
+</figure>
 </details>
 <details id="vollbild"><summary>Modell berechnen und Stände wechseln</summary>
 <figure class="screens">
@@ -256,12 +262,12 @@ details{scroll-margin:14px}
 </details>
 <details id="farbdruck"><summary>Vom Scan zum Druckmodell</summary>
 <figure class="screens">
-<div><a href="demo/printOptions.png"><img src="demo/printOptions.png" loading="lazy" alt="Druckoptionen mit Löcher schließen, rundem Sockel und Motivhöhe"></a><figcaption>Zahnrad</figcaption></div>
+<div><a href="demo/standGear.png"><img src="demo/standGear.png" loading="lazy" alt="Druckoptionen mit Löcher schließen, rundem Sockel und Motivhöhe"></a><figcaption>Zahnrad</figcaption></div>
 <div><a href="demo/printRound.png"><img src="demo/printRound.png" loading="lazy" alt="Geschlossenes Modell auf einer runden Scheibe mit getrennten Stiefeln"></a><figcaption>Mit Sockel</figcaption></div>
 <div><a href="demo/printBare.png"><img src="demo/printBare.png" loading="lazy" alt="Geschlossene Figur ohne Sockel, 110 mm hoch"></a><figcaption>Ohne Sockel</figcaption></div>
 <div><a href="demo/printSection.png"><img src="demo/printSection.png" loading="lazy" alt="Schnitt bei 5,1 mm mit zwei getrennten Kontaktflächen"></a><figcaption>Querschnitt</figcaption></div>
 </figure>
-<p>Öffne „Orbit“ und tippe auf das Zahnrad bei „Berechnen“. Schalte „Löcher schließen“ ein. Wenn du „Runder Sockel“ einschaltest, wird die Form automatisch geschlossen. Die Motivhöhe bleibt beim Umschalten gleich.</p>
+<p>Öffne „Orbit“ und tippe auf das Zahnrad bei „Berechnen“. Schalte „Löcher schließen“ ein. „Runder Sockel“ schließt die Form automatisch. Unter „Größe &amp; Dicke“ passt du die Scheibe an. Die Motivhöhe bleibt gleich.</p>
 <p>Tippe auf die Maßzeile für den Querschnitt. Die Farbkreise ändern die 3MF-Materialien. Über das Uhrsymbol kommst du zurück zu deinen Druckmodellen.</p>
 <a href="#druckmodell">Geprüfte 3MF- und STL-Dateien für Orbit laden</a>
 </details>
@@ -275,8 +281,8 @@ details{scroll-margin:14px}
 </details>
 <details id="werkstatt"><summary>Werkstatt · Text im Foto suchen</summary>
 <figure class="screens">
-<div><a href="demo/vision.png"><img src="demo/vision.png" loading="lazy" alt="Schriftzug Raum 217 mit ausgewähltem Messpunkt"></a><figcaption>Text und 3D-Punkt</figcaption></div>
-<div><a href="demo/privacy.png"><img src="demo/privacy.png" loading="lazy" alt="Schwarze Abdeckung über der Raumnummer auf der Bildkopie"></a><figcaption>Kopie zum Teilen</figcaption></div>
+<div><a href="demo/vision.png?v=36"><img src="demo/vision.png?v=36" loading="lazy" alt="Schriftzug Raum 217 mit ausgewähltem Messpunkt"></a><figcaption>Text und 3D-Punkt</figcaption></div>
+<div><a href="demo/privacy.png?v=36"><img src="demo/privacy.png?v=36" loading="lazy" alt="Schwarze Abdeckung über der Raumnummer auf der Bildkopie"></a><figcaption>Kopie zum Teilen</figcaption></div>
 </figure>
 <p>Öffne das Testprojekt über „Projekte“ → „Sicherungen“ → „Projekt aus Datei laden“. Suche unter „Einzelbilder“ nach „Raum 217“. Der Treffer zeigt die Position des Schilds in 1,65 m Entfernung.</p>
 <p>Wenn du die Nummer für dich behalten willst, wähle „Export“ → „Fotos schwärzen“. Prüfe die Abdeckung und teile die Kopie einzeln oder im ZIP. Im Projekt und auf der 3D-Textur bleibt die Schrift sichtbar.</p>
