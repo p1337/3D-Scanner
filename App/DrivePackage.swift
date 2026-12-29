@@ -256,12 +256,16 @@ struct DrivePackage:Identifiable {
     /// closed allowlist, independent of the files in the surrounding folder.
     func compactArchive() throws -> Self {
         guard files.map(\.pathExtension)==["json","jpg","ply"],
-              let base=files.first?.deletingPathExtension(),base.deletingLastPathComponent().standardizedFileURL==directory.standardizedFileURL,
+              let base=files.first?.deletingPathExtension(),
+              base.deletingLastPathComponent().standardizedFileURL.path==directory.standardizedFileURL.path,
               base.lastPathComponent.hasPrefix("RaumScan-"),UUID(uuidString:String(base.lastPathComponent.dropFirst(9))) != nil
         else {throw RecordIssue.corrupt}
         for item in files {
-            let info=try item.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey])
-            guard item.deletingPathExtension()==base,info.isRegularFile==true,info.isSymbolicLink != true
+            // NSURL can cache resource values. A preview might have been
+            // replaced since the first read, so also check the name on disk.
+            guard item.deletingPathExtension().path==base.path,
+                  (try? FileManager.default.destinationOfSymbolicLink(atPath:item.path))==nil,
+                  try FileManager.default.attributesOfItem(atPath:item.path)[.type] as? FileAttributeType == .typeRegular
             else {throw RecordIssue.corrupt}
         }
         let target=directory.appendingPathComponent("RaumScan-"+UUID().uuidString+".zip")

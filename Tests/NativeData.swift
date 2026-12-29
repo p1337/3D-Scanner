@@ -3,6 +3,7 @@ import Foundation
 @main
 struct DataCheck {
     static func main() throws {
+        setbuf(stdout,nil)
         let directory = URL(fileURLWithPath:CommandLine.arguments[1],isDirectory:true)
         try FileManager.default.createDirectory(at:Project.root,withIntermediateDirectories:true)
         testFeed()

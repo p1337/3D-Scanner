@@ -1,5 +1,9 @@
 #include "Archive.h"
 #include "StreamZip.hpp"
+#include <cerrno>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 void *rsBeginZip(const char *path) {
     if(!path) return nullptr;
@@ -10,14 +14,27 @@ int32_t rsAddFile(void *writer,const char *name,const char *path,int32_t compres
     if(!writer || !name || !path) return 0;
     auto& zip=*static_cast<rs::StreamZip*>(writer);
     try {
-        std::ifstream src(path,std::ios::binary);
-        if(!src) return 0;
+        // Open and validate the same object. Do not follow a link swapped in
+        // after the initial Foundation checks on the staging directory.
+        struct Input {
+            int fd;
+            ~Input() {if(fd>=0) ::close(fd);}
+        } input{::open(path,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC)};
+        struct stat info{};
+        if(input.fd<0 || ::fstat(input.fd,&info)!=0 || !S_ISREG(info.st_mode)) return 0;
         zip.begin(name,compress!=0);
         std::array<char,65536> block;
-        while(src.read(block.data(),block.size()) || src.gcount()) {
-            zip.write(block.data(),src.gcount());
+        off_t total=0;
+        for(;;) {
+            const auto received=::read(input.fd,block.data(),block.size());
+            if(received<0 && errno==EINTR) continue;
+            if(received<0) return 0;
+            if(received==0) break;
+            total+=received;
+            if(total>info.st_size) return 0;
+            zip.write(block.data(),size_t(received));
         }
-        if(!src.eof()) return 0;
+        if(total!=info.st_size) return 0;
         zip.end();
         return 1;
     } catch(...) {return 0;}

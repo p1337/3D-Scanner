@@ -99,14 +99,21 @@ func testDrive(_ directory:URL) throws {
     let preview=compact.files[0].deletingPathExtension().appendingPathExtension("jpg")
     try Data("TEST PREVIEW".utf8).write(to:preview)
     let components=DrivePackage(directory:compact.directory,files:[compact.files[0],preview,compact.files[1]])
+    print("Drive · building compact archive")
     let packed=try components.compactArchive()
     precondition(packed.files.count==1 && packed.files[0].pathExtension=="zip")
     try fm.copyItem(at:packed.files[0],to:directory.appendingPathComponent("Drive.zip"))
     precondition((try? DrivePackage.prepare(doc,contents:.full,singlePacket:true))==nil)
     precondition((try? full.compactArchive())==nil)
+    print("Drive · preserved crop and rejected full project input")
     try fm.removeItem(at:preview)
     try fm.createSymbolicLink(at:preview,withDestinationURL:full.files[0])
     precondition((try? components.compactArchive())==nil)
+    let protected=directory.appendingPathComponent("check-link.zip")
+    guard let writer=rsBeginZip(protected.path) else {throw RecordIssue.corrupt}
+    defer {rsFreeZip(writer)}
+    precondition(rsAddFile(writer,"Ansichten.jpg",preview.path,0)==0)
+    print("Drive · rejected replaced preview in both Swift and C++")
     let work=directory.appendingPathComponent("Drive-"+UUID().uuidString)
     let unknown=directory.appendingPathComponent("Drive-Private")
     for folder in [work,unknown] {try fm.createDirectory(at:folder,withIntermediateDirectories:true)}
