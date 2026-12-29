@@ -569,6 +569,10 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					DCDB9706069E6B3456589805 = {
+						DevelopmentTeam = 89B3TGN3YC;
+						ProvisioningStyle = Automatic;
+					};
 				};
 			};
 			buildConfigurationList = 07068D4248372190FE99D90D /* Build configuration list for PBXProject "RaumScan" */;
