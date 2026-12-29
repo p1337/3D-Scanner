@@ -8,7 +8,7 @@ extern "C" {
 // Output dimensions and exported file coordinates are in millimetres, Z up.
 typedef struct RSPrintPlan {
     float objectHeightMM, baseHeightMM, baseWidthMM;
-    int32_t baseShape;     // 0 none, 1 round, 2 rectangle
+    int32_t baseShape;     // 0 none, 1/2 legacy, 3 round 5mm, 1.5 × shadow diameter
     int32_t detail;        // 0 draft, 1 standard, 2 fine
     int32_t bridge;        // 0 small, 1 normal, 2 wide gaps
 } RSPrintPlan;

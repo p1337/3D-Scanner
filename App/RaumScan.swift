@@ -495,7 +495,13 @@ struct Editor: View {
     @State private var calculating=false
     @State private var committingModel=false
     @State private var calculationID=UUID()
-    @State private var printSheet = false
+    @State private var calculationOptions=false
+    @State private var startAfterOptions=false
+    @State private var solidPlan:PrintSettings?
+    @State private var initialPrint:PrintSettings?
+    @State private var printJob:PrintJob?
+    @State private var replayPrint:PrintRecord?
+    @State private var optionsHeight=0.0
     @State private var filmSheet=false
     @State private var isolating=false
     @State private var shareProject=false
@@ -614,6 +620,11 @@ struct Editor: View {
                         #endif
                         viewingMesh = true
                         #if targetEnvironment(simulator) && DEBUG
+                        if Fixture.mode=="printOptions" {
+                            solidPlan=PrintSettings(height:110,stand:true,detail:2)
+                            configureModel()
+                            return
+                        }
                         if Fixture.mode=="firstModel" || Fixture.mode=="toolDrawer" || Fixture.mode=="refit" {
                             guard surface != nil,retained,project.meshRecipe==nil else {throw RecordIssue.corrupt}
                             if Fixture.mode=="toolDrawer" {showTools=true;return}
@@ -679,7 +690,7 @@ struct Editor: View {
             catch {
                 note = error.localizedDescription
                 #if targetEnvironment(simulator) && DEBUG
-                if ["finish","quickResult","firstModel","toolDrawer","fullModel","focus","timeline","restoreStep","refit"].contains(Fixture.mode ?? "") {Fixture.report(note,error:true)}
+                if ["finish","quickResult","firstModel","printOptions","toolDrawer","fullModel","focus","timeline","restoreStep","refit"].contains(Fixture.mode ?? "") {Fixture.report(note,error:true)}
                 #endif
             }
         }
@@ -692,6 +703,10 @@ struct Editor: View {
         if busy {
             guard makingPreview else {return}
             queuedModel=true
+            return
+        }
+        if let plan=solidPlan {
+            openPrint(plan,crop:project.crop)
             return
         }
         let doc=project,data=visible,paint=autoPhotoTexture,wanted=quality
@@ -813,6 +828,7 @@ struct Editor: View {
 
     @MainActor private func restoreVersion(_ id:UUID) {
         guard !busy,!loading else {return}
+        solidPlan=nil
         if project.selectedVersion==id {
             showQuality=false
             showTools=false
@@ -936,13 +952,43 @@ struct Editor: View {
         return .standard
     }
 
+    private func configureModel(forPrint:Bool=false) {
+        guard !visible.isEmpty else {return}
+        optionsHeight=PrintJob.height(visible)
+        initialPrint=solidPlan
+        if forPrint && solidPlan==nil {
+            var plan=project.prints?.last(where:{$0.crop==project.crop})?.settings ?? .suggested(for:optionsHeight)
+            if project.prints?.last(where:{$0.crop==project.crop})==nil {
+                plan.detail=max(1,quality.rawValue)
+            }
+            initialPrint=plan
+        }
+        calculationOptions=true
+    }
+    private func openPrint(_ plan:PrintSettings,crop:Bounds,palette:[UInt8]?=nil) {
+        let input=crop==project.crop ? visible : points.filter {crop.contains($0.p)}
+        guard !input.isEmpty else {note=PrintFailure.empty.localizedDescription;return}
+        showTools=false
+        let colors=palette ?? project.prints?.last(where:{$0.crop==crop && $0.settings==plan})?.palette
+        printJob=PrintJob(points:input,crop:crop,settings:plan,palette:colors)
+    }
+    @MainActor private func savePrint(_ item:PrintRecord) throws {
+        if project.crop==item.crop {solidPlan=item.settings}
+        var record=project
+        if try record.rememberPrint(item) {
+            try record.save()
+            project=record
+            storage.backupIfEnabled(record)
+        }
+    }
     private var modelButton:some View {
         let ready=project.meshRecipe != nil
-        let title=ready ? "Neu berechnen":"3D-Modell berechnen"
+        let title=solidPlan != nil ? "Druckmodell berechnen":(ready ? "Neu berechnen":"3D-Modell berechnen")
+        let level=solidPlan.flatMap {ModelQuality(rawValue:$0.detail)} ?? quality
         return HStack(spacing:0) {
             Button {calculateModel()} label:{
                 HStack(spacing:8) {
-                    Image(systemName:ready ? "arrow.triangle.2.circlepath":"cube.fill")
+                    Image(systemName:solidPlan != nil ? "printer.fill":(ready ? "arrow.triangle.2.circlepath":"cube.fill"))
                     Text(title).font(.headline.weight(.semibold))
                 }
                 .lineLimit(1).minimumScaleFactor(0.7)
@@ -952,19 +998,13 @@ struct Editor: View {
                 .accessibilityIdentifier(ready ? "model.recalculate":"model.calculate")
                 .accessibilityHint("Berechnet einen neuen Stand aus den Messdaten.")
             Rectangle().fill(.white.opacity(0.27)).frame(width:1,height:26)
-            Menu {
-                Picker("Qualität",selection:$quality) {
-                    ForEach(ModelQuality.allCases,id:\.self) { tier in Text(tier.name).tag(tier) }
-                }
-                if project.usedFrameCount>0 {
-                    Toggle("Fototextur",isOn:$autoPhotoTexture)
-                }
-            } label:{
-                HStack(spacing:5) {
-                    Text(quality.name).font(.subheadline.bold())
-                    Image(systemName:"chevron.down").font(.caption2.weight(.bold))
-                }.frame(minWidth:76,minHeight:54).contentShape(Rectangle())
-            }.accessibilityLabel("Qualität").accessibilityValue(quality.name)
+            Button {configureModel()} label:{
+                HStack(spacing:7) {
+                    Text(level.name).font(.subheadline.bold())
+                    Image(systemName:"gearshape").font(.body.weight(.medium))
+                }.frame(minWidth:83,minHeight:54).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+                .accessibilityLabel("Berechnung und 3D-Druck").accessibilityValue(level.name)
                 .accessibilityIdentifier("model.quality")
         }.foregroundStyle(.white)
             .background(palette.fill,in:RoundedRectangle(cornerRadius:17))
@@ -1036,7 +1076,7 @@ struct Editor: View {
                 Button("Google Drive",systemImage:"externaldrive") {drive=true}
                 Button("MP4 · Filmstudio",systemImage:"film") {filmSheet=true}
                 Button("360° · Sofortvideo",systemImage:"video") {export(.video)}
-                Button("3D-Druck · 3MF und STL",systemImage:"printer.fill") {printSheet=true}
+                Button("3D-Druck · 3MF und STL",systemImage:"printer.fill") {configureModel(forPrint:true)}
                 Button("Grundriss · PDF, DXF und IFC",systemImage:"square.split.2x2") {plan=true}
             }
             Menu("Weitere 3D-Formate",systemImage:"cube") {
@@ -1090,7 +1130,7 @@ struct Editor: View {
             tool("Zuschneiden","crop","Box, Ebene, Kugel, Pinsel") {clipping=true}
             tool("Transformieren","move.3d","Position, Drehung, Größe") {placing=true}
             tool("Punkte bearbeiten","eraser","Freistellen und filtern") { cleanup = true }
-            tool("3D-Druck","printer","3MF, STL und Sockel") { printSheet = true }
+            tool("3D-Druck","printer","3MF, STL und Sockel") { configureModel(forPrint:true) }
             if project.usedFrameCount>0 {
                 tool("Motiv freistellen","person.crop.rectangle","Im Bild antippen") { isolating=true }
             }
@@ -1362,6 +1402,7 @@ struct Editor: View {
             let input = project
             let replay=replayQuality
             replayQuality=nil
+            solidPlan=nil
             let isNew=buildMesh
             buildMesh=false
             showTools=false
@@ -1406,11 +1447,16 @@ struct Editor: View {
         }
         .quickLookPreview($arURL)
         .sheet(isPresented:$drive) { DriveSheet(storage:storage,project:project) }
-        .sheet(isPresented:$history) {
+        .sheet(isPresented:$history,onDismiss:{
+            if let record=replayPrint {
+                replayPrint=nil
+                openPrint(record.settings,crop:record.crop,palette:record.palette)
+            }
+        }) {
             VersionShelf(project:project,quality:quality,select:restoreVersion,open:{ item in
                 showTools=false
                 project=item
-            },rebuild:replayOriginals)
+            },rebuild:replayOriginals,selectPrint:{replayPrint=$0})
         }
         .fullScreenCover(isPresented:$checkingSurface) {
             DeviationStudio(project:project,points:visible)
@@ -1463,8 +1509,19 @@ struct Editor: View {
         .fullScreenCover(isPresented:$filmSheet) {
             FilmStudio(project:$project,points:visible,surface:surface).environmentObject(storage)
         }
-        .sheet(isPresented:$printSheet) {
-            PrintStudio(points:visible,voxel:project.voxelSize ?? 0.01)
+        .sheet(isPresented:$calculationOptions,onDismiss:{
+            if startAfterOptions {startAfterOptions=false;calculateModel()}
+        }) {
+            CalculationOptions(quality:quality,photos:autoPhotoTexture,hasPhotos:project.usedFrameCount>0,
+                               originalHeight:optionsHeight,current:initialPrint) { level,paint,plan,run in
+                quality=level
+                autoPhotoTexture=paint
+                solidPlan=plan
+                startAfterOptions=run
+            }
+        }
+        .fullScreenCover(item:$printJob) { job in
+            PrintStudio(job:job,voxel:project.voxelSize ?? 0.01,onBuilt:savePrint)
         }
         .confirmationDialog("Als .raumscan teilen",isPresented:$shareProject,titleVisibility:.visible) {
             Button("Nur sichtbare Punkte und Farben") {export(.pointsOnly)}

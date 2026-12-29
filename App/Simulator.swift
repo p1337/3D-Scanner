@@ -281,7 +281,7 @@ struct SimulatorHarness: View {
                     PlacementStudio(project:.constant(test),points:points,model:baked,didSave:{})
                 case "processing":
                     ModelStudio(project:.constant(test),points:points,source:baked,onApply:{_,_ in},fixture:edited)
-                case "quickResult","fullModel","firstModel","toolDrawer","focus","timeline","restoreStep","refit","steps": NavigationStack {Editor(project:test,buildMesh:true)}
+                case "quickResult","fullModel","firstModel","printOptions","toolDrawer","focus","timeline","restoreStep","refit","steps": NavigationStack {Editor(project:test,buildMesh:true)}
                 case "axes": OrientationStudio(project:.constant(test),points:points,didSave:{})
                 case "faces": FaceExample(points:points,bounds:test.extent)
                 case "cutout": CutoutStudio(project:.constant(test),points:points)
@@ -308,7 +308,9 @@ struct SimulatorHarness: View {
                                 .font(.subheadline.monospacedDigit()).foregroundStyle(Color.accentColor)
                         }
                     } else { ProgressView("Textur erstellen …") }
-                case "print","colorPrint": PrintStudio(points:points,voxel:test.voxelSize ?? 0.004)
+                case "print","colorPrint":
+                    let plan=PrintSettings(height:110,stand:Fixture.mode=="colorPrint",detail:2)
+                    PrintStudio(job:PrintJob(points:points,crop:test.crop,settings:plan),voxel:test.voxelSize ?? 0.004)
                 case "projects": Library()
                 case "driveProjects": NavigationStack {DriveProjects(storage:storage)}
                 case "splats": SplatStudio(points:points,project:test)
@@ -352,7 +354,7 @@ struct SimulatorHarness: View {
                     test=try PracticeRoom.create()
                     return
                 }
-                if ["quickResult","fullModel","firstModel","toolDrawer","focus","timeline","restoreStep","steps"].contains(Fixture.mode ?? "") {
+                if ["quickResult","fullModel","firstModel","printOptions","toolDrawer","focus","timeline","restoreStep","steps"].contains(Fixture.mode ?? "") {
                     test=try await Practice.open(reusing:[])
                     return
                 }
@@ -451,7 +453,7 @@ struct SimulatorHarness: View {
                     try room.save()
                     project = room
                 }
-                else if ["practice","box","plane","ball","brush","cleanup","movie","photoModel","movieFull","photoMeasure","colorPrint","flight","studio","cutout"].contains(Fixture.mode ?? "") { project = try await Practice.open(reusing:[]) }
+                else if ["practice","box","plane","ball","brush","cleanup","movie","photoModel","movieFull","photoMeasure","colorPrint","print","flight","studio","cutout"].contains(Fixture.mode ?? "") { project = try await Practice.open(reusing:[]) }
                 else { project = try Fixture.project() }
                 let p = try project.load()
                 points = p

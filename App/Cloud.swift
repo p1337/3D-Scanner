@@ -273,6 +273,45 @@ struct ModelVersion:Identifiable,Codable,Equatable {
     }
 }
 
+/// A print is derived from the source points and a particular crop. It never
+/// replaces the metric room surface or changes the scale of measurements.
+struct PrintSettings: Codable, Equatable {
+    var height: Double
+    var stand = false
+    var detail = 1
+    var bridge = 1
+    var colors = 4
+    var valid: Bool {
+        (5...5000).contains(height) && (0...2).contains(detail) && (0...2).contains(bridge)
+            && [0,2,3,4,5,6,8].contains(colors)
+    }
+    var totalHeight: Double {height+(stand ? 5:0)}
+    static func suggested(for height: Double) -> Self {
+        Self(height:min(180,max(5,height.rounded())))
+    }
+}
+
+struct PrintRecord: Identifiable, Codable, Equatable {
+    var id=UUID()
+    var date=Date()
+    var crop: Bounds
+    var settings: PrintSettings
+    var diameter: Float
+    var triangles: Int
+    var palette: [UInt8]?
+    func valid(_ extent: Bounds) -> Bool {
+        guard settings.valid,abs(date.timeIntervalSinceReferenceDate)<10_000_000_000,
+              (1...3_000_000).contains(triangles),diameter.isFinite,
+              settings.stand ? diameter>0 : diameter==0,
+              extent.contains(crop.low),extent.contains(crop.high),
+              (0..<3).allSatisfy({crop.low[$0]<=crop.high[$0]}) else {return false}
+        if let palette {
+            return !palette.isEmpty && palette.count%3==0 && palette.count<=settings.colors*3
+        }
+        return true
+    }
+}
+
 struct Project: Identifiable, Codable {
     var id = UUID()
     var name: String
@@ -310,6 +349,7 @@ struct Project: Identifiable, Codable {
     var flights: [SavedFlight]?
     var meshRecipe: MeshRecipe?
     var versions:[ModelVersion]?
+    var prints:[PrintRecord]?
     var selectedVersion:UUID?
     var rootProjectID:UUID?
     var parentProjectID:UUID?
@@ -363,7 +403,7 @@ struct Project: Identifiable, Codable {
         }
         let metadata=try JSONEncoder().encode(self)
         guard metadata.count<=1_048_576 else {throw VersionError.full}
-        if versions != nil && !validVersions {throw VersionError.invalid}
+        if (versions != nil || prints != nil) && !validVersions {throw VersionError.invalid}
         try metadata.write(to: folder.appendingPathComponent("project.json"), options: .atomic)
     }
     func load(includingView:Bool = true) throws -> [Point] {
@@ -580,6 +620,10 @@ extension Project {
     }
     var validVersions:Bool {
         guard rootProjectID != id,parentProjectID != id else {return false}
+        if let prints {
+            guard prints.count<=256,Set(prints.map(\.id)).count==prints.count,
+                  prints.allSatisfy({$0.valid(extent)}) else {return false}
+        }
         guard let versions else {return selectedVersion==nil}
         guard !versions.isEmpty,versions.count<=2048,versions.first?.stage == .points,
               let currentVersion,currentVersion.crop==crop,currentVersion.recipe==meshRecipe else {return false}
@@ -589,8 +633,22 @@ extension Project {
         }
         return true
     }
+    /// Reopening a saved print does not create duplicates in the timeline.
+    @discardableResult mutating func rememberPrint(_ item:PrintRecord) throws -> Bool {
+        guard item.valid(extent) else {throw VersionError.invalid}
+        var history=prints ?? []
+        guard !history.contains(where: {
+            $0.crop==item.crop && $0.settings==item.settings && $0.palette==item.palette
+                && $0.diameter==item.diameter && $0.triangles==item.triangles
+        }) else {return false}
+        guard history.count<256 else {throw VersionError.full}
+        history.append(item)
+        prints=history
+        return true
+    }
     mutating func forkHistory(from original:Project) {
         versions=nil
+        prints=nil
         selectedVersion=nil
         rootProjectID=original.familyID
         parentProjectID=original.id

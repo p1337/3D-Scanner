@@ -6,6 +6,7 @@ struct VersionShelf:View {
     let select:(UUID)->Void
     let open:(Project)->Void
     let rebuild:()->Void
+    let selectPrint:(PrintRecord)->Void
     @Environment(\.dismiss) private var dismiss
     @State private var family=[Project]()
     @State private var confirm=false
@@ -47,6 +48,28 @@ struct VersionShelf:View {
                 Section {
                     ForEach(Array(entries.indices.reversed()),id:\.self) { i in
                         version(entries[i],number:i+1)
+                    }
+                }
+                if let prints=project.prints,!prints.isEmpty {
+                    Section("Druckmodelle") {
+                        ForEach(Array(prints.reversed())) { item in
+                            Button {
+                                selectPrint(item)
+                                dismiss()
+                            } label:{
+                                HStack(spacing:12) {
+                                    Image(systemName:"printer.fill").frame(width:26)
+                                    VStack(alignment:.leading,spacing:4) {
+                                        Text(item.settings.stand ? "Runder Sockel":"Ohne Sockel")
+                                        let height=item.settings.totalHeight.formatted(.number.precision(.fractionLength(0...2)))
+                                        Text("\(height) mm · \(item.triangles.formatted()) Dreiecke")
+                                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Text(item.date,style:.time).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                }.contentShape(Rectangle())
+                            }.buttonStyle(.plain).accessibilityIdentifier("history.print")
+                        }
                     }
                 }
                 if !family.isEmpty {

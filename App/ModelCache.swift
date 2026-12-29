@@ -49,6 +49,7 @@ final class ModelCache: @unchecked Sendable {
         p.flights = nil
         p.captureLog = nil
         p.versions = nil
+        p.prints = nil
         p.selectedVersion = nil
         p.rootProjectID = nil
         p.parentProjectID = nil

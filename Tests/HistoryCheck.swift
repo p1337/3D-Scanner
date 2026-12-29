@@ -35,6 +35,33 @@ func testHistory(_ directory:URL) throws {
     precondition(branch.validVersions && branch.versions?.count==6)
     precondition(branch.currentVersion?.parent==smooth && branch.selectedVersion != output)
     let latest=branch.selectedVersion!
+    let closed=PrintRecord(crop:branch.crop,settings:PrintSettings(height:110),diameter:0,triangles:656084)
+    var stand=PrintRecord(crop:extent,settings:PrintSettings(height:110,stand:true,detail:2),
+                          diameter:101.735,triangles:726268,palette:[12,10,20,255,255,255])
+    let added=try branch.rememberPrint(closed)
+    let addedStand=try branch.rememberPrint(stand)
+    let same=try branch.rememberPrint(stand)
+    precondition(added && addedStand && !same && branch.prints?.count==2 && branch.validVersions)
+    precondition(closed.settings.totalHeight==110 && stand.settings.totalHeight==115)
+    var invalidPrint=branch
+    invalidPrint.prints=[stand,stand]
+    precondition(!invalidPrint.validVersions)
+    for i in 0...6 {
+        var item=stand
+        switch i {
+        case 0:item.settings.height = .infinity
+        case 1:item.settings.colors=1
+        case 2:item.settings.bridge=3
+        case 3:item.diameter=0
+        case 4:item.crop.low.x = -4
+        case 5:item.palette=[1,2]
+        default:item.settings.detail=9
+        }
+        invalidPrint.prints=[item]
+        precondition(!invalidPrint.validVersions && (try? branch.rememberPrint(item))==nil)
+    }
+    stand.settings.stand=false
+    precondition(!stand.valid(extent))
     try branch.save([a,b,c])
     let found=try Project.list().first {$0.id==branch.id}!
     let previous=try found.selecting(output)
@@ -43,7 +70,7 @@ func testHistory(_ directory:URL) throws {
     let points=try previous.load()
     let copy=try previous.derived(points:points,bounds:extent,suffix:"copy") {_ in}
     defer {try? fm.removeItem(at:copy.folder)}
-    precondition(copy.familyID==doc.id && copy.parentProjectID==doc.id && copy.versions==nil && copy.meshRecipe==nil)
+    precondition(copy.familyID==doc.id && copy.parentProjectID==doc.id && copy.versions==nil && copy.prints==nil && copy.meshRecipe==nil)
     var exported=previous
     exported.rootProjectID=UUID()
     exported.parentProjectID=UUID()
@@ -53,6 +80,7 @@ func testHistory(_ directory:URL) throws {
     let imported=try ProjectBackup.readArchive(url)
     defer {try? fm.removeItem(at:imported.folder)}
     precondition(imported.versions==exported.versions && imported.selectedVersion==output && imported.familyID==imported.id)
+    precondition(imported.prints==branch.prints && imported.prints?.count==2)
     let revisited=try imported.selecting(latest)
     precondition(revisited.meshRecipe?.quality == .maximum)
     for i in 0...6 {
@@ -71,5 +99,5 @@ func testHistory(_ directory:URL) throws {
         let path=directory.appendingPathComponent("bad-\(i).raumscan")
         precondition((try? ProjectBackup.write(bad,to:path))==nil && !fm.fileExists(atPath:path.path))
     }
-    print("Reversible raw, preview, depth, refined, textured and alternate edits · close, reopen, backup and lineage OK")
+    print("Reversible raw, preview, depth, refined, textured, printed and alternate edits · close, reopen, backup and lineage OK")
 }

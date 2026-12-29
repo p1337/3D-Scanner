@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#if !defined(__EMSCRIPTEN__)
 #include <future>
-#include <stdexcept>
 #include <thread>
+#endif
+#include <stdexcept>
 #include <vector>
 
 // Geometric processing deliberately stays independent of color. A material
@@ -153,7 +155,12 @@ struct Samples {
         // Color each surface vertex once. A small majority vote suppresses
         // isolated per-triangle sensor noise without changing topology.
         std::vector<uint8_t> labels(verts.size());
+#if defined(__EMSCRIPTEN__)
+        // Run inside a dedicated web worker. No threads / shared buffer needed.
+        constexpr int workers=1;
+#else
         const int workers=std::clamp(int(std::thread::hardware_concurrency()),1,6);
+#endif
         auto colors=[&](int worker) {
             for(size_t i=verts.size()*worker/workers;i<verts.size()*(worker+1)/workers;i++) {
                 const auto& v=verts[i];
@@ -164,10 +171,14 @@ struct Samples {
                 labels[i]=uint8_t(label);
             }
         };
+#if defined(__EMSCRIPTEN__)
+        colors(0);
+#else
         std::vector<std::future<void>> tasks;
         for(int i=1;i<workers;i++) tasks.push_back(std::async(std::launch::async,colors,i));
         colors(0);
         for(auto& t:tasks) t.get();
+#endif
         out.face.resize(indices.size()/3);
         // Two passes over shared vertices remove isolated flakes. All triangles
         // on the base use a single existing material, requiring no extra spool.

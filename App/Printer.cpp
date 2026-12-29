@@ -1,5 +1,6 @@
 #include "Printer.h"
 #include "PrintColor.hpp"
+#include "Footprint.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -98,6 +99,107 @@ struct PrintMesh {
         for(size_t i=0;i<pairs.size();i+=2)
             if((pairs[i]&1u) || pairs[i+1]!=pairs[i]+1) throw NoSolid{};
     }
+// The top plane shares the contact contour with the object. Keep its
+    // triangulation under the feet, trim the empty corners and continue the
+    // one open perimeter to a circular rim. There is no interior cap, second
+    // object or merely touching pair of shells for the slicer to interpret.
+    float addStand(float level,float pitch,float height) {
+        using footprint::XY;
+        std::vector<XY> shadow;
+        float high=level;
+        for(const auto& v:vertices)if(v.y>level) {
+            shadow.push_back({v.x,v.z});
+            high=std::max(high,v.y);
+        }
+        const auto disk=footprint::enclosing(std::move(shadow));
+        if(!(disk.square>0 && high>level+2*pitch))throw NoSolid{};
+        const auto center=disk.center;
+        const double r=std::sqrt(disk.square),radius=r*1.5;
+        const float scale=height/(high-level);
+        const float bottom=level-5.f/scale;
+        // A digital disk centred on a grid corner has a single, angularly
+        // monotone boundary. It can also be clipped by the grid rectangle.
+        const XY anchor{std::round(center.x/pitch),std::round(center.z/pitch)};
+        const double cut=r*1.205/pitch;
+        std::vector<uint64_t> edges;
+        size_t used=0;
+        for(size_t i=0;i<indices.size();i+=3) {
+            const auto a=point(indices[i]),b=point(indices[i+1]),c=point(indices[i+2]);
+            if(a.y==level && b.y==level && c.y==level) {
+                const XY mid{std::floor((a.x+b.x+c.x)/(3*pitch))+.5,std::floor((a.z+b.z+c.z)/(3*pitch))+.5};
+                if((mid-anchor).square()>cut*cut)continue;
+            }
+            for(int j=0;j<3;j++) {
+                const uint32_t u=indices[i+j],v=indices[i+(j+1)%3];
+                if(vertices[u].y==level && vertices[v].y==level)
+                    edges.push_back((uint64_t(std::min(u,v))<<32)|std::max(u,v));
+            }
+            for(int j=0;j<3;j++)indices[used++]=indices[i+j];
+        }
+        indices.resize(used);
+        std::sort(edges.begin(),edges.end());
+        struct Mark {uint32_t index;double angle;};
+        std::vector<Mark> rim;
+        std::vector<bool> marked(vertices.size());
+        for(size_t i=0;i<edges.size();i++) {
+            if(i+1<edges.size() && edges[i+1]==edges[i]){i++;continue;}
+            for(uint32_t j:{uint32_t(edges[i]>>32),uint32_t(edges[i])})if(!marked[j]) {
+                marked[j]=true;
+                const auto p=point(j);
+                const XY off=XY{p.x,p.z}-center;
+                if(!(off.square()<radius*radius && off.square()>0))throw NoSolid{};
+                rim.push_back({j,std::atan2(off.z,off.x)});
+            }
+        }
+        if(rim.size()<4)throw NoSolid{};
+        std::sort(rim.begin(),rim.end(),[](Mark a,Mark b){return a.angle<b.angle;});
+        const double tau=6.2831853071795864769,unit=tau/512;
+        const Pt up{0,1,0},down{0,-1,0};
+        auto vertex=[&](double x,float y,double z) {
+            vertices.push_back({float(x),y,float(z),0,0,0,0,0,0,1});
+            return uint32_t(vertices.size()-1);
+        };
+        auto pole=vertex(center.x,bottom,center.z);
+        struct Pair {uint32_t high,low;};
+        auto ring=[&](double angle) {
+            const double x=center.x+radius*std::cos(angle),z=center.z+radius*std::sin(angle);
+            return Pair{vertex(x,level,z),vertex(x,bottom,z)};
+        };
+        Pair start=ring(rim.front().angle),left=start;
+        for(size_t i=0;i<rim.size();i++) {
+            const auto from=rim[i],to=rim[(i+1)%rim.size()];
+            const bool last=i+1==rim.size();
+            const double end=to.angle+(last?tau:0);
+            if(!(end>from.angle && end-from.angle<1.6))throw NoSolid{};
+            // Include the four extrema and subdivide long arcs. Avoid
+            // duplicate vertices where a radial edge already hits a sample.
+            auto connect=[&](Pair right) {
+                const Pt out=point(left.low)+point(right.low)-point(pole)*2;
+                tri(from.index,left.high,right.high,up);
+                tri(left.high,left.low,right.low,out);
+                tri(left.high,right.low,right.high,out);
+                tri(pole,left.low,right.low,down);
+                left=right;
+            };
+            for(int q=int(std::floor(from.angle/unit))+1;q*unit<end-1e-5;q++)
+                if(q*unit>from.angle+1e-5)connect(ring(q*unit));
+            connect(last?start:ring(end));
+            tri(from.index,left.high,to.index,up);
+        }
+        // Compact unused corners of the old planar patch. Do not count
+        // them as rejected islands from the original scan.
+        std::vector<uint32_t> remap(vertices.size(),UINT32_MAX);
+        for(auto index:indices)remap[index]=0;
+        uint32_t compact=0;
+        for(size_t i=0;i<vertices.size();i++)if(remap[i]==0) {
+            vertices[compact]=vertices[i];
+            remap[i]=compact++;
+        }
+        for(auto& index:indices)index=remap[index];
+        vertices.resize(compact);
+        return float(2*radius*scale);
+    }
+
     double finalize(float objectHeight,float baseHeight,float pitch) {
         Bounds b;
         for(size_t i=0;i<vertices.size();i++) b.add(point(int(i)));
@@ -126,9 +228,9 @@ struct PrintMesh {
             if(n.sq()>1e-20f) n=n*(1/std::sqrt(n.sq()));
             v.nx=n.x;v.ny=n.y;v.nz=n.z;
             const bool plinth=baseHeight>0 && v.y<baseHeight+pitch*0.25f;
-            v.red=plinth?0.12f:0.74f;
-            v.green=plinth?0.65f:0.84f;
-            v.blue=plinth?0.55f:0.87f;
+            v.red=plinth?0.26f:0.77f;
+            v.green=plinth?0.32f:0.81f;
+            v.blue=plinth?0.44f:0.88f;
             v.alpha=1;
             v.x*=0.001f;v.y*=0.001f;v.z*=0.001f;
         }
@@ -186,6 +288,32 @@ struct Grid {
         for(auto& v:vox) v=(v==2)?0:1;
     }
 
+    // Seal gaps in the scan band before flooding the exterior. Erode by
+    // exactly the dilation radius afterwards so the whole figure does
+    // not grow by the size of the aperture. Keep narrow, connected parts.
+    void closeOpenings(int amount) {
+        if(!amount) {fillInterior();return;}
+        std::vector<uint8_t> tmp(vox.size(),0);
+        auto filter=[&](int count,int stride,bool grow) {
+            for(int start=0;start<int(vox.size());start+=count*stride) {
+                for(int offset=0;offset<stride;offset++) {
+                    const int first=start+offset;
+                    int sum=0;
+                    for(int i=0;i<amount;i++)sum+=vox[first+i*stride];
+                    for(int i=0;i<count;i++) {
+                        if(i+amount<count)sum+=vox[first+(i+amount)*stride];
+                        if(i-amount-1>=0)sum-=vox[first+(i-amount-1)*stride];
+                        tmp[first+i*stride]=uint8_t(grow ? sum>0:sum==amount*2+1);
+                    }
+                }
+            }
+            vox.swap(tmp);
+        };
+        filter(w,1,true);filter(h,w,true);filter(d,plane,true);
+        fillInterior();
+        filter(d,plane,false);filter(h,w,false);filter(w,1,false);
+    }
+
     // Separable 1-2-1 kernel. The scalar field stays in 0...64.
     void smooth() {
         std::vector<uint8_t> tmp(vox.size(),0);
@@ -198,7 +326,7 @@ struct Grid {
     // A consistent tetrahedralization of every lattice cube avoids the
     // ambiguous checkerboard faces of conventional surface nets. A sub-integer
     // isovalue keeps the surface away from exact lattice corners.
-    void contour(PrintMesh& mesh) const {
+    void contour(PrintMesh& mesh,int firstRow=0) const {
         constexpr float iso=31.5f;
         constexpr int tets[6][4]={{0,1,3,7},{0,3,2,7},{0,2,6,7},{0,6,4,7},{0,4,5,7},{0,5,1,7}};
         const int delta[8]={0,1,w,w+1,plane,plane+1,plane+w,plane+w+1};
@@ -207,7 +335,7 @@ struct Grid {
         for(int z=0;z<d-1;z++) {
             auto next=cache.begin()+size_t((z+1)%2)*plane*7;
             std::fill(next,next+size_t(plane)*7,UINT32_MAX);
-            for(int y=0;y<h-1;y++) for(int x=0;x<w-1;x++) {
+            for(int y=firstRow;y<h-1;y++) for(int x=0;x<w-1;x++) {
                 int i=index(x,y,z);
                 int bits=0;
                 for(int j=0;j<8;j++) if(vox[i+delta[j]]>iso) bits|=1<<j;
@@ -247,18 +375,21 @@ struct Grid {
 
 RSPrint build(const std::vector<Pt>& points,Pt size,float sourcePitch,RSPrintPlan plan,float step,const uint8_t* rgb,int limit) {
     auto mesh=std::make_unique<PrintMesh>();
-    float thickness=plan.baseShape==0?0:plan.baseHeightMM;
-    float requested=plan.baseShape==0?0:plan.baseWidthMM;
+    const bool automatic=plan.baseShape==3;
+    float thickness=automatic?5.f:plan.baseShape==0?0:plan.baseHeightMM;
+    float requested=(plan.baseShape==0 || automatic)?0:plan.baseWidthMM;
     float radius=std::clamp(sourcePitch/step*0.8f+0.9f+0.53f*(plan.bridge-1),1.35f,4.2f);
     const int r=int(std::ceil(radius));
-    const int base=thickness>0?std::max(2,int(std::round(thickness/step))):0;
-    const int bottom=4;
+    const int base=thickness>0 && !automatic?std::max(2,int(std::round(thickness/step))):0;
+    const int seal=(automatic || plan.baseShape==0)?std::clamp(int(std::round(size.y/step*
+                       (plan.bridge==0?.0075f:plan.bridge==1?.017f:.033f))),1,6):0;
+    const int bottom=4+seal;
     const int floor=bottom+base+r;
     const float maxFoot=std::hypot(size.x,size.z)+2*(r+3)*step;
     const float maxPad=base?std::max(requested,maxFoot):0;
-    const int cx=int(std::ceil(std::max(size.x,maxPad)*0.5f/step))+r+5;
-    const int cz=int(std::ceil(std::max(size.z,maxPad)*0.5f/step))+r+5;
-    const int w=2*cx+1,d=2*cz+1,h=int(std::ceil(size.y/step))+floor+r+6;
+    const int cx=int(std::ceil(std::max(size.x,maxPad)*0.5f/step))+r+5+seal;
+    const int cz=int(std::ceil(std::max(size.z,maxPad)*0.5f/step))+r+5+seal;
+    const int w=2*cx+1,d=2*cz+1,h=int(std::ceil(size.y/step))+floor+r+6+seal;
     if(double(w)*h*d>12.5e6 || std::max({w,d,h})>650) throw TooLarge{};
     Grid grid(w,h,d,step);
     std::vector<int> ball;
@@ -321,14 +452,55 @@ RSPrint build(const std::vector<Pt>& points,Pt size,float sourcePitch,RSPrintPla
             if(inside) for(int y=bottom;y<=top;y++) grid.vox[grid.index(x,y,z)]=1;
         }
     }
-    grid.fillInterior();
+    grid.closeOpenings(seal);
+    int level=0;
+    if(automatic || plan.baseShape==0) {
+        // The underside resting on the table is frequently invisible to
+        // LiDAR. Seal each foot independently, even without a pedestal.
+        // A 2D flood preserves empty space between separate contact patches.
+        int minY=h,maxY=0;
+        for(int i=0;i<int(grid.vox.size());i++)if(grid.vox[i]) {
+            int y=(i/w)%h;
+            minY=std::min(minY,y);maxY=std::max(maxY,y);
+        }
+        if(maxY-minY<r+2 || minY<2)throw NoSolid{};
+        if(automatic)level=minY-1;
+        const int contact=minY+std::max(1,int((maxY-minY)*0.016f));
+        std::vector<uint8_t> support(w*d,0);
+        for(int z=2;z<d-2;z++)for(int x=2;x<w-2;x++)
+            for(int y=minY;y<=contact;y++)if(grid.vox[grid.index(x,y,z)]) {
+                support[x+z*w]=1;break;
+            }
+        std::vector<int> outside{0};support[0]=2;
+        for(size_t i=0;i<outside.size();i++) {
+            const int pos=outside[i];
+            for(int v:{pos-1,pos+1,pos-w,pos+w})if(v>=0 && v<w*d && !support[v]) {
+                support[v]=2;
+                outside.push_back(v);
+            }
+        }
+        for(int z=2;z<d-2;z++)for(int x=2;x<w-2;x++)if(support[x+z*w]!=2) {
+            for(int y=automatic?level:minY;y<=contact;y++) {
+                const int idx=grid.index(x,y,z);
+                if(grid.vox[idx])break;
+                grid.vox[idx]=1;
+            }
+        }
+        grid.fillInterior();
+    }
     grid.smooth();
-    grid.contour(*mesh);
+    if(automatic) {
+        for(int z=0;z<d;z++)for(int x=0;x<w;x++)
+            grid.vox[grid.index(x,level,z)]=63; // isosurface at exactly half a cell
+    }
+    grid.contour(*mesh,level);
     std::vector<uint8_t>().swap(grid.vox);
     islands+=mesh->largest();
+    const float topLevel=(level+.5f)*step;
+    if(automatic)baseWidth=mesh->addStand(topLevel,step,size.y);
     mesh->checkEdges();
     if(colors) {
-        const float baseTop=base?(bottom+base-0.20f)*step:0;
+        const float baseTop=automatic?topLevel+step*.001f:base?(bottom+base-0.20f)*step:0;
         mesh->materials=colors->paint(mesh->vertices,mesh->indices,limit,
                                       {cx*step,floor*step,cz*step},step,baseTop);
         colors.reset();
@@ -339,6 +511,7 @@ RSPrint build(const std::vector<Pt>& points,Pt size,float sourcePitch,RSPrintPla
     for(size_t i=0;i<mesh->vertices.size();i++) actual.add(mesh->point(int(i)));
     auto mm=actual.size()*1000;
     if(std::abs(mm.y-total)>0.05f || !(mm.x>0 && mm.z>0)) throw NoSolid{};
+    if(automatic && (std::abs(mm.x-baseWidth)>.02f || std::abs(mm.z-baseWidth)>.02f))throw NoSolid{};
     RSSurface surface{mesh->vertices.data(),mesh->indices.data(),int32_t(mesh->vertices.size()),
                       int32_t(mesh->indices.size()),step*0.001f,mesh.release()};
     return {surface,mm.x,mm.z,mm.y,float(volume),baseWidth,fraction,islands,1};
@@ -348,8 +521,8 @@ RSPrint build(const std::vector<Pt>& points,Pt size,float sourcePitch,RSPrintPla
 static RSPrint printable(const float *xyz,const uint8_t *rgb,int32_t count,float sourcePitch,RSPrintPlan plan,int limit) {
     if(!xyz || count<24 || count>750000 || !(sourcePitch>=0.0001f && sourcePitch<=0.2f) ||
        !(plan.objectHeightMM>=5 && plan.objectHeightMM<=5000) ||
-       plan.baseShape<0 || plan.baseShape>2 || plan.detail<0 || plan.detail>2 ||
-       plan.bridge<0 || plan.bridge>2 || (plan.baseShape && !(plan.baseHeightMM>=1 &&
+       plan.baseShape<0 || plan.baseShape>3 || plan.detail<0 || plan.detail>2 ||
+       plan.bridge<0 || plan.bridge>2 || ((plan.baseShape==1 || plan.baseShape==2) && !(plan.baseHeightMM>=1 &&
        plan.baseHeightMM<=80 && plan.baseWidthMM>=2 && plan.baseWidthMM<=5000))) return {};
     try {
         std::vector<Pt> points;
@@ -369,7 +542,7 @@ static RSPrint printable(const float *xyz,const uint8_t *rgb,int32_t count,float
         for(Pt& p:points) p=(p-center)*scale;
         const float inputPitch=std::clamp(sourcePitch*scale,0.01f,std::max({size.x,size.y,size.z})/12);
         const float cells=plan.detail==0?94.f:plan.detail==1?146.f:208.f;
-        const float pad=plan.baseShape?plan.baseWidthMM:0;
+        const float pad=(plan.baseShape==1 || plan.baseShape==2)?plan.baseWidthMM:0;
         float step=std::max({0.055f,std::max({size.x,size.y,size.z,pad})/cells,
                              inputPitch*(plan.detail==0?0.86f:plan.detail==1?0.61f:0.47f)});
         for(int attempt=0;attempt<5;attempt++) {

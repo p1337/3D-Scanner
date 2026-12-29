@@ -11,20 +11,24 @@ enum PrintFailure: LocalizedError {
     }
 }
 
-struct PrintSettings: Equatable {
-    var height: Double
-    var base = 0
-    var thickness = 5.0
-    var width: Double
-    var detail = 1
-    var bridge = 1
-    var colors = 0
-    var plan: RSPrintPlan {
-        RSPrintPlan(objectHeightMM:Float(height),baseHeightMM:Float(thickness),
-                    baseWidthMM:Float(width),baseShape:Int32(base),detail:Int32(detail),bridge:Int32(bridge))
+extension PrintSettings {
+    var plan:RSPrintPlan {
+        RSPrintPlan(objectHeightMM:Float(height),baseHeightMM:5,
+                    baseWidthMM:0,baseShape:stand ? 3:0,detail:Int32(detail),bridge:Int32(bridge))
     }
-    var valid: Bool {
-        (5...5000).contains(height) && (base==0 || ((1...80).contains(thickness) && (2...5000).contains(width)))
+}
+
+struct PrintJob: Identifiable {
+    let id=UUID()
+    let points:[Point]
+    let crop:Bounds
+    let settings:PrintSettings
+    var palette:[UInt8]?
+    static func height(_ points:[Point])->Double {
+        guard let first=points.first else {return 0}
+        var low=first.p.y,high=low
+        for p in points {low=min(low,p.p.y);high=max(high,p.p.y)}
+        return 1000*Double(high-low)
     }
 }
 
@@ -35,6 +39,7 @@ final class PrintObject: Identifiable {
     let settings: PrintSettings
 
     init(points: [Point], spacing: Float, settings: PrintSettings) throws {
+        guard settings.valid,!points.isEmpty else {throw PrintFailure.empty}
         self.settings = settings
         var xyz = [Float]()
         xyz.reserveCapacity(points.count*3)
@@ -52,7 +57,12 @@ final class PrintObject: Identifiable {
         } else {
             result = rsPrintable(xyz,Int32(points.count),spacing,settings.plan)
         }
-        guard result.closed==1, result.surface.owner != nil else { throw PrintFailure.empty }
+        guard result.closed==1,result.surface.owner != nil,result.volumeCM3>0,
+              abs(result.heightMM-Float(settings.totalHeight))<0.051,
+              settings.stand ? result.baseWidthMM>0:result.baseWidthMM==0 else {
+            if result.surface.owner != nil {rsFreePrint(result)}
+            throw PrintFailure.empty
+        }
         let mapped = PrintMaterials(result)
         guard settings.colors==0 || mapped != nil else {
             rsFreePrint(result)
@@ -78,12 +88,49 @@ final class PrintObject: Identifiable {
     }
 }
 
+/// Reframe once for the real viewport. Compute the supporting frustum
+/// directly on the finished body, including every point of the round rim.
+private final class PrintScene: SCNView {
+    var model:PrintObject?
+    var previous=CGSize.zero
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.width>5,bounds.height>5,previous != bounds.size,
+              let mesh=model?.data.surface,let vertices=mesh.vertices,
+              let node=pointOfView,let camera=node.camera else {return}
+        previous=bounds.size
+        camera.projectionDirection = .vertical
+        camera.fieldOfView=43
+        let back=simd_normalize(V(0.20,0.28,1))
+        let right=simd_normalize(simd_cross(V(0,1,0),back))
+        let up=simd_cross(back,right)
+        let ty=tan(Float.pi*43/360)*0.90
+        let tx=ty*Float(bounds.width/bounds.height)
+        var support=SIMD4<Float>(repeating:-.infinity)
+        var nearest = -Float.infinity
+        for i in 0..<Int(mesh.vertexCount) {
+            let v=vertices[i],p=V(v.x,v.y,v.z)
+            let x=simd_dot(right,p)/tx,y=simd_dot(up,p)/ty,z=simd_dot(back,p)
+            support=simd_max(support,SIMD4<Float>(z+x,z-x,z+y,z-y))
+            nearest=max(nearest,z)
+        }
+        let d=max((support.x+support.y)*0.5,(support.z+support.w)*0.5,nearest+0.001)
+        let x=(support.x-support.y)*0.5*tx,y=(support.z-support.w)*0.5*ty
+        let eye=right*x+up*y+back*d
+        let center=V(0,(model?.data.heightMM ?? 0)*0.0005,0)
+        node.simdTransform=simd_float4x4(columns:(SIMD4<Float>(right,0),SIMD4<Float>(up,0),
+                                                 SIMD4<Float>(back,0),SIMD4<Float>(eye,1)))
+        defaultCameraController.target=SCNVector3(center.x,center.y,center.z)
+    }
+}
+
 struct PrintPreview: UIViewRepresentable {
     let object: PrintObject
     let colors: [Color]
     func makeUIView(context: Context) -> SCNView {
-        let view = SCNView()
-        view.backgroundColor = UIColor(red:0.045,green:0.073,blue:0.099,alpha:1)
+        let view = PrintScene()
+        view.model=object
+        view.backgroundColor = .black
         let scene = SCNScene()
         view.scene = scene
         let result = object.data
@@ -93,20 +140,15 @@ struct PrintPreview: UIViewRepresentable {
         scene.rootNode.addChildNode(body)
         view.antialiasingMode = .multisampling4X
         illuminate(scene)
-        let center = V(0,result.heightMM*0.0005,0)
-        let extent = V(result.widthMM,result.heightMM,result.depthMM)*0.001
-        let radius = max(0.008,simd_length(extent)*1.12)
         let camera = SCNNode()
         camera.camera = SCNCamera()
         camera.camera?.zNear = 0.0001
         camera.camera?.zFar = 150
-        camera.camera?.fieldOfView = 52
-        camera.simdPosition = center + V(0.36,0.28,1)*radius
-        camera.simdLook(at:center)
         scene.rootNode.addChildNode(camera)
         view.pointOfView = camera
         view.allowsCameraControl = true
-        view.defaultCameraController.target = SCNVector3(0,center.y,0)
+        view.defaultCameraController.interactionMode = .orbitTurntable
+        view.setNeedsLayout()
         return view
     }
     func updateUIView(_ uiView: SCNView,context: Context) {
@@ -118,211 +160,224 @@ struct PrintPreview: UIViewRepresentable {
 }
 
 struct PrintStudio: View {
-    let points: [Point]
-    let voxel: Float
-    private let realHeight: Double
-    @State private var settings: PrintSettings
-    @State private var object: PrintObject?
-    @State private var colors = [Color]()
-    @State private var busy = false
-    @State private var note: String?
-    @State private var share: SharedFile?
+    let job:PrintJob
+    let voxel:Float
+    var onBuilt: ((PrintRecord) throws -> Void)?
+    @State private var settings:PrintSettings
+    @State private var object:PrintObject?
+    @State private var colors=[Color]()
+    @State private var busy=false
+    @State private var note:String?
+    @State private var share:SharedFile?
+    @State private var showingOptions=false
+    @State private var showingColors=false
+    @State private var pending:PrintSettings?
+    @State private var started=false
+    @State private var work:Task<Void,Never>?
+    @State private var reframe=0
     @Environment(\.dismiss) private var dismiss
-    @FocusState private var numberActive: Bool
+    @Environment(\.scanPalette) private var palette
 
-    init(points: [Point],voxel: Float) {
-        self.points = points
-        self.voxel = voxel
-        var bounds = Bounds()
-        for p in points { bounds.add(p.p) }
-        let size = points.isEmpty ? V.zero : bounds.high-bounds.low
-        realHeight = Double(size.y)*1000
-        let height = min(180.0,max(5.0,Double(size.y)*1000))
-        let width = min(1000,max(10,Double(max(size.x,size.z))/max(Double(size.y),0.001)*height*1.03))
-        _settings = State(initialValue:PrintSettings(height:height.rounded(),width:width.rounded()))
+    init(job:PrintJob,voxel:Float,onBuilt:((PrintRecord) throws -> Void)?=nil) {
+        self.job=job
+        self.voxel=voxel
+        self.onBuilt=onBuilt
+        _settings=State(initialValue:job.settings)
     }
 
-    private func calculate() {
-        guard settings.valid, !busy else { return }
-        numberActive = false
-        busy = true
-        note = nil
-        let plan = settings, input = points, spacing = voxel
-        object = nil
-        Task { @MainActor in
-            defer { busy = false }
+    private func remember(_ result:PrintObject) {
+        guard let onBuilt else {return}
+        let bytes=PrintMaterials.rgb(colors)
+        let record=PrintRecord(crop:job.crop,settings:result.settings,diameter:result.data.baseWidthMM,
+                               triangles:Int(result.data.surface.indexCount)/3,palette:bytes.isEmpty ? nil:bytes)
+        do {try onBuilt(record)}
+        catch {note="Verlauf konnte nicht gespeichert werden. "+error.localizedDescription}
+    }
+
+    private func calculate(_ plan:PrintSettings) {
+        guard plan.valid,!busy else {return}
+        busy=true
+        note=nil
+        let input=job.points,spacing=voxel,previous=object
+        let stored=previous?.settings.colors==plan.colors ? PrintMaterials.rgb(colors):
+            (job.settings.colors==plan.colors ? job.palette:nil)
+        work=Task { @MainActor in
+            defer {busy=false;work=nil}
             do {
-                let printBody = try await Task.detached(priority:.userInitiated) {
+                let body=try await Task.detached(priority:.userInitiated) {
                     try PrintObject(points:input,spacing:spacing,settings:plan)
                 }.value
-                colors = printBody.materials?.original ?? []
-                object = printBody
+                guard !Task.isCancelled else {return}
+                var paints=body.materials?.original ?? []
+                if let stored,stored.count==paints.count*3 {
+                    paints=paints.indices.map { index in
+                        let i=3*index
+                        return Color(.sRGB,red:Double(stored[i])/255,green:Double(stored[i+1])/255,blue:Double(stored[i+2])/255)
+                    }
+                }
+                settings=plan
+                colors=paints
+                object=body
+                remember(body)
                 #if targetEnvironment(simulator) && DEBUG
-                if Fixture.mode == "colorPrint" {
-                    let bytes = PrintMaterials.rgb(colors)
-                    guard bytes.count==12 else {throw PrintFailure.export}
-                    let dir = Project.root.appendingPathComponent("export")
-                    try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
-                    let url = try await Task.detached {try printBody.write(threeMF:true,colors:bytes)}.value
-                    try FileManager.default.copyItem(at:url,to:dir.appendingPathComponent("Orbit-Farbe.3mf"))
-                    Fixture.report("4 materials · \(printBody.data.surface.indexCount/3) facets · \(printBody.data.heightMM) mm · \(bytes)")
-                } else if Fixture.mode == "print", let object {
-                    Fixture.report("Closed print body with \(object.data.surface.indexCount/3) triangles")
+                if Fixture.mode=="colorPrint" || Fixture.mode=="print" {
+                    try await checkFiles(body)
                 }
                 #endif
             } catch {
-                note = error.localizedDescription
+                guard !Task.isCancelled else {return}
+                note=error.localizedDescription
                 #if targetEnvironment(simulator) && DEBUG
-                if Fixture.mode == "print" || Fixture.mode == "colorPrint" { Fixture.report(String(describing:error),error:true) }
+                if Fixture.mode=="colorPrint" || Fixture.mode=="print" {Fixture.report(String(describing:error),error:true)}
                 #endif
             }
         }
     }
-    private func export(_ result: PrintObject, threeMF: Bool) {
-        guard !busy && result.settings == settings else { return }
-        busy = true
-        Task { @MainActor in
-            defer { busy = false }
+
+    #if targetEnvironment(simulator) && DEBUG
+    @MainActor private func checkFiles(_ body:PrintObject) async throws {
+        let bytes=PrintMaterials.rgb(colors)
+        let base=body.settings.stand
+        guard bytes.count==12,abs(body.data.heightMM-(base ? 115:110))<0.01,
+              base ? (100...104).contains(body.data.baseWidthMM):body.data.baseWidthMM==0 else {throw PrintFailure.export}
+        let dir=Project.root.appendingPathComponent("export")
+        let name=base ? "Orbit-Rund":"Orbit-Ohne"
+        try await Task.detached {
+            try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+            for threeMF in [true,false] {
+                let url=try body.write(threeMF:threeMF,colors:bytes)
+                let file=dir.appendingPathComponent(name).appendingPathExtension(url.pathExtension)
+                if FileManager.default.fileExists(atPath:file.path) {try FileManager.default.removeItem(at:file)}
+                try FileManager.default.moveItem(at:url,to:file)
+            }
+        }.value
+        Fixture.report("One solid · \(body.data.surface.indexCount/3) facets · Ø \(body.data.baseWidthMM) mm · \(body.data.heightMM) mm · 3MF and STL · \(bytes)")
+    }
+    #endif
+
+    private func export(_ result:PrintObject,threeMF:Bool) {
+        guard !busy else {return}
+        busy=true
+        note=nil
+        remember(result)
+        let bytes=PrintMaterials.rgb(colors)
+        work=Task { @MainActor in
+            defer {busy=false;work=nil}
             do {
-                let bytes = PrintMaterials.rgb(colors)
-                let url = try await Task.detached(priority:.userInitiated) { try result.write(threeMF:threeMF,colors:bytes) }.value
-                share = SharedFile(url:url)
-            } catch { note = error.localizedDescription }
+                let url=try await Task.detached(priority:.userInitiated) {
+                    try result.write(threeMF:threeMF,colors:bytes)
+                }.value
+                guard !Task.isCancelled else {return}
+                share=SharedFile(url:url)
+            } catch {if !Task.isCancelled {note=error.localizedDescription}}
         }
     }
 
-    private func dimension(_ title: String, _ value: Binding<Double>) -> some View {
+    private func size(_ value:Float)->String {
+        Double(value).formatted(.number.precision(.fractionLength(0...1)))
+    }
+    @ViewBuilder private func output(_ result:PrintObject)->some View {
+        let data=result.data
+        VStack(spacing:10) {
+            HStack(spacing:6) {
+                Image(systemName:"checkmark.seal.fill").foregroundStyle(palette.ink)
+                Text("Geschlossen")
+                Text("· \(size(data.heightMM)) mm")
+                if result.settings.stand {Text("· Ø \(size(data.baseWidthMM)) × 5 mm")}
+            }.font(.subheadline.monospacedDigit().weight(.medium)).lineLimit(1).minimumScaleFactor(0.75)
+                .accessibilityElement(children:.combine).accessibilityIdentifier("print.solid")
+            if data.retainedFraction<0.99 {
+                Text("\(Int((100*data.retainedFraction).rounded())) % der Messpunkte im Hauptmotiv. Auf fehlende Teile prüfen.")
+                    .foregroundStyle(.orange).font(.footnote).multilineTextAlignment(.center)
+            }
+            HStack(spacing:10) {
+                Button {export(result,threeMF:true)} label:{
+                    Label("3MF",systemImage:"square.and.arrow.up").frame(maxWidth:.infinity,minHeight:31)
+                }.primaryControl().accessibilityIdentifier("print.3mf")
+                Button {export(result,threeMF:false)} label:{
+                    Label("STL",systemImage:"square.and.arrow.up").frame(maxWidth:.infinity,minHeight:31)
+                }.buttonStyle(.bordered).foregroundStyle(.white).accessibilityIdentifier("print.stl")
+                if !colors.isEmpty {
+                    Button {showingColors=true} label:{
+                        HStack(spacing:-6) {
+                            ForEach(colors.indices.prefix(4),id:\.self) { i in
+                                Circle().fill(colors[i]).overlay(Circle().stroke(.black,lineWidth:1)).frame(width:17,height:17)
+                            }
+                        }.frame(minWidth:55,minHeight:48).padding(.horizontal,7)
+                            .background(.white.opacity(0.11),in:RoundedRectangle(cornerRadius:15))
+                    }.buttonStyle(.plain).accessibilityLabel("3MF-Farben").accessibilityIdentifier("print.colors")
+                }
+            }.controlSize(.large).font(.headline)
+        }.padding(.horizontal,16).padding(.bottom,10).disabled(busy)
+    }
+
+    private var header:some View {
         HStack {
-            Text(title)
+            Button("Fertig") {
+                work?.cancel()
+                if let object {remember(object)}
+                dismiss()
+            }.buttonStyle(.bordered).buttonBorderShape(.capsule).frame(minHeight:44)
+                .accessibilityIdentifier("print.done")
             Spacer()
-            TextField("mm",value:value,format:.number.precision(.fractionLength(0...2)))
-                .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
-                .monospacedDigit().frame(minWidth:68,maxWidth:112)
-                .focused($numberActive)
-            Text("mm").foregroundStyle(.secondary)
-        }
+            if object != nil {
+                Button {reframe+=1} label:{Image(systemName:"viewfinder").frame(width:44,height:44)}
+                    .accessibilityLabel("Einpassen")
+            }
+            Button {showingOptions=true} label:{
+                Image(systemName:"gearshape").frame(width:44,height:44).background(.white.opacity(0.10),in:Circle())
+            }.accessibilityLabel("Druckoptionen").accessibilityIdentifier("print.options").disabled(busy)
+        }.overlay {Text("Druckmodell").font(.headline).allowsHitTesting(false)}.padding(.horizontal,16)
     }
-
-    private var controls: some View {
-        Group {
-            Section {
-                dimension("Motivhöhe",$settings.height)
-                if realHeight >= 5 && realHeight <= 5000 {
-                    Button(String(format:"Originalhöhe übernehmen · %.1f mm",realHeight)) {
-                        settings.width = min(5000,max(2,settings.width*realHeight/max(1,settings.height)))
-                        settings.height = realHeight
-                    }
+    var body:some View {
+        VStack(spacing:0) {
+            header
+            ZStack {
+                if let object {
+                    PrintPreview(object:object,colors:colors).id("\(object.id)-\(reframe)")
+                        .accessibilityLabel("Geschlossene 3D-Druckvorschau")
                 }
-                Picker("Sockel",selection:$settings.base) {
-                    Text("Ohne").tag(0)
-                    Text("Rund").tag(1)
-                    Text("Quadrat").tag(2)
-                }.pickerStyle(.segmented)
-                if settings.base != 0 {
-                    dimension("Sockelhöhe",$settings.thickness)
-                    dimension(settings.base==1 ? "Durchmesser ab" : "Breite ab",$settings.width)
-                    Text("Der Sockel wird bei Bedarf bis unter die Standfläche verbreitert und mit dem Modell verbunden.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                if busy {
+                    ProgressView().tint(.white).padding(20).background(.regularMaterial,in:Circle())
+                        .accessibilityLabel("Druckmodell wird verarbeitet")
                 }
-                if !settings.valid {
-                    Text("Motivhöhe 5–5.000 mm, Sockelhöhe 1–80 mm, Breite 2–5.000 mm.")
-                        .font(.footnote).foregroundStyle(.orange)
+                if object==nil && !busy {
+                    Button("Optionen anpassen"){showingOptions=true}.buttonStyle(.bordered)
                 }
-            } header: { Text("Maße und Standfläche") }
-            Section {
-                Picker("Farben für 3MF",selection:$settings.colors) {
-                    Text("Ohne").tag(0)
-                    ForEach([2,3,4,5,6,8],id:\.self) { Text("Bis zu \($0)").tag($0) }
-                }
-                if settings.colors>0 {
-                    Text("RaumScan fasst ähnliche Punktfarben zusammen. Die dunkelste Farbe wird auch für den Sockel verwendet. Du kannst die Farben in der Vorschau anpassen.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-                Picker("Detailgrad",selection:$settings.detail) {
-                    Text("Entwurf").tag(0)
-                    Text("Standard").tag(1)
-                    Text("Fein").tag(2)
-                }
-                Picker("Lücken schließen",selection:$settings.bridge) {
-                    Text("Klein").tag(0)
-                    Text("Normal").tag(1)
-                    Text("Stark").tag(2)
-                }
-            } footer: {
-                Text("Nur der größte zusammenhängende Körper bleibt. Der Lückenschluss kann feine Details und Öffnungen verändern. Schneide zuerst Boden und Umgebung ab.")
+            }.frame(maxWidth:.infinity,maxHeight:.infinity)
+            if let note {
+                Text(note).font(.callout).multilineTextAlignment(.center)
+                    .padding().background(.regularMaterial,in:RoundedRectangle(cornerRadius:18)).padding()
+            }
+            if let object {output(object)}
+        }
+        .background(Color.black.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+        .onAppear {if !started {started=true;calculate(settings)}}
+        .sheet(isPresented:$showingOptions,onDismiss:{
+            if let plan=pending {pending=nil;calculate(plan)}
+        }) {
+            CalculationOptions(quality:.standard,photos:false,hasPhotos:false,
+                               originalHeight:PrintJob.height(job.points),current:settings,printingOnly:true) { _,_,plan,_ in
+                pending=plan
             }
         }
-    }
-
-    @ViewBuilder private func review(_ result: PrintObject) -> some View {
-        Section {
-            PrintPreview(object:result,colors:colors).id(result.id).frame(height:264).id("review")
-                .listRowInsets(EdgeInsets())
-            Label("Geschlossen · ein Körper",systemImage:"checkmark.seal.fill").foregroundStyle(Color.accentColor)
-            if let map = result.materials { SpoolPicker(map:map,colors:$colors) }
-            let data = result.data
-            Text(String(format:"%.1f × %.1f × %.1f mm",data.widthMM,data.depthMM,data.heightMM))
-                .font(.headline.monospacedDigit())
-            Text("Breite × Tiefe × Gesamthöhe").font(.caption).foregroundStyle(.secondary)
-            Text(String(format:"%.1f cm³ · %d Dreiecke",data.volumeCM3,data.surface.indexCount/3)).font(.footnote)
-            if data.retainedFraction < 0.99 {
-                Text(String(format:"%.0f %% der Messpunkte gehören zum Hauptmotiv. Prüfe, ob Teile fehlen.",100*data.retainedFraction))
-                    .foregroundStyle(.orange).font(.footnote)
-            }
-        } header: { Text("Druckvorschau") } footer: {
-            Text("Volumen des geschlossenen Modells. Materialverbrauch, Überhänge und Stützen im Slicer prüfen.")
-        }
-    }
-    var body: some View {
-        NavigationStack {
-            ScrollViewReader { reader in
-                Form {
-                    if let object, object.settings == settings { review(object) }
-                    if let note { Text(note).foregroundStyle(.orange).id("warning") }
-                    controls
-                }
-                .onChange(of:object?.id) { if object != nil { withAnimation { reader.scrollTo("review",anchor:.top) } } }
-                .onChange(of:note) { if note != nil { withAnimation { reader.scrollTo("warning",anchor:.top) } } }
-            }
-            #if targetEnvironment(simulator) && DEBUG
-            .onAppear {
-                if Fixture.mode == "print" || Fixture.mode == "colorPrint" {
-                    if Fixture.mode == "colorPrint" {
-                        settings.colors = 4
-                        settings.width = 72
+        .sheet(isPresented:$showingColors,onDismiss:{if let object {remember(object)}}) {
+            if let object,let map=object.materials {
+                NavigationStack {
+                    Form {
+                        Section {SpoolPicker(map:map,colors:$colors)}
+                        Section {
+                            let data=object.data
+                            Text("\(size(data.widthMM)) × \(size(data.depthMM)) × \(size(data.heightMM)) mm")
+                            Text("\(size(data.volumeCM3)) cm³ · \(Int(data.surface.indexCount)/3) Dreiecke")
+                        }
                     }
-                    settings.base = 1
-                    settings.height = 110
-                    calculate()
-                }
+                    .navigationTitle("3MF-Farben").navigationBarTitleDisplayMode(.inline)
+                    .toolbar {ToolbarItem(placement:.confirmationAction){Button("Fertig"){showingColors=false}}}
+                }.presentationDetents([.medium,.large])
             }
-            #endif
-            .disabled(busy)
-            .scrollDismissesKeyboard(.interactively)
-            .navigationTitle("3D-Druck").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement:.topBarLeading) { Button("Fertig") { dismiss() } }
-                ToolbarItemGroup(placement:.keyboard) { Spacer(); Button("Fertig") { numberActive = false } }
-            }
-            .safeAreaInset(edge:.bottom) {
-                HStack(spacing:12) {
-                    if busy {
-                        ProgressView("Druckmodell wird verarbeitet …").frame(maxWidth:.infinity)
-                    } else if let object, object.settings == settings {
-                        Button { export(object,threeMF:true) } label: {
-                            Label("3MF",systemImage:"square.and.arrow.up").frame(maxWidth:.infinity)
-                        }.primaryControl()
-                        Button { export(object,threeMF:false) } label: {
-                            Label("STL",systemImage:"square.and.arrow.up").frame(maxWidth:.infinity)
-                        }.buttonStyle(.bordered)
-                    } else {
-                        Button { calculate() } label: {
-                            Label("Druckmodell berechnen",systemImage:"cube.fill").frame(maxWidth:.infinity)
-                        }.primaryControl().disabled(!settings.valid)
-                    }
-                }.controlSize(.large).padding().background(.bar)
-            }
-            .sheet(item:$share) { Share(url:$0.url) }
         }
+        .sheet(item:$share) {Share(url:$0.url)}
     }
 }

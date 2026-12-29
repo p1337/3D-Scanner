@@ -94,4 +94,42 @@ final class CaptureTouchTests:XCTestCase {
         XCTAssertTrue(find("drive.share").isHittable)
         // No share extension is launched, no account or folder is required.
     }
+
+    @MainActor
+    func testPreparePrintInsideEditor() throws {
+        continueAfterFailure=false
+        let app=XCUIApplication()
+        app.launchArguments=["--rs-test-firstModel","-AppleLanguages","(de)","-AppleLocale","de_DE"]
+        app.launch()
+        func find(_ name:String,_ timeout:TimeInterval=24) -> XCUIElement {
+            let item=app.descendants(matching:.any).matching(identifier:name).firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout:timeout),"Missing "+name)
+            return item
+        }
+        let gear=find("model.quality",120)
+        XCTAssertTrue(gear.isHittable)
+        gear.tap()
+        let closed=app.switches["print.closed"].firstMatch
+        let base=app.switches["print.stand"].firstMatch
+        XCTAssertTrue(base.waitForExistence(timeout:24))
+        XCTAssertEqual(closed.value as? String,"0")
+        base.tap()
+        XCTAssertEqual(closed.value as? String,"1")
+        XCTAssertEqual(base.value as? String,"1")
+        base.tap()
+        XCTAssertEqual(closed.value as? String,"1")
+        XCTAssertEqual(base.value as? String,"0")
+        base.tap()
+        find("calculation.run").tap()
+        XCTAssertTrue(find("print.3mf",150).isHittable)
+        XCTAssertTrue(find("print.stl").isHittable)
+        XCTAssertTrue(find("print.options").isHittable)
+        find("print.done").tap()
+        XCTAssertTrue(find("model.quality").isHittable)
+        app.buttons["Verlauf"].firstMatch.tap()
+        find("history.print").tap()
+        XCTAssertTrue(find("print.3mf",150).isHittable)
+        XCTAssertTrue(find("print.stl").isHittable)
+        app.terminate()
+    }
 }

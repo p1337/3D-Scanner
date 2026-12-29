@@ -178,8 +178,13 @@ jobs:
         run: bash Scripts/simulator.sh privacy
         timeout-minutes: 8
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'printing') }}
-        run: bash Scripts/simulator.sh colorPrint
-        timeout-minutes: 8
+        run: |
+          status=0
+          for mode in printOptions colorPrint print fullModel; do
+            bash Scripts/simulator.sh "$mode" || status=1
+          done
+          exit "$status"
+        timeout-minutes: 24
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'live' || inputs.suite == 'overview' || inputs.suite == 'refinement') }}
         run: bash Scripts/simulator.sh pivot
         timeout-minutes: 10
