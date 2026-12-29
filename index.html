@@ -22,6 +22,14 @@
 .showcase .practice b{font-size:16px}
 .showcase .practice a{text-align:left;padding:6px 0}
 .showcase .practice p{margin:4px 0}
+.showcase .web{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.showcase .web a{border:1px solid #26514d;border-radius:14px;background:#0b2424;color:#6bf4cf;padding:12px 4px;line-height:1.3}
+.first-scan{margin:-4px 0 24px;padding:14px 16px 10px;border:1px solid #293746;background:#0c141d;border-radius:20px}
+.first-scan strong{font-size:17px}
+.first-scan p{margin:6px 0 0;color:#d4d8de;line-height:1.45}
+.first-scan a{display:inline-block;text-align:left;padding-top:10px}
+.first-scan i{display:inline-block;vertical-align:0;width:11px;height:11px;border-radius:100%;margin-right:7px;background:#ff453a}
+details{scroll-margin:14px}
 </style>
 <header><strong>RaumScan Store</strong><span>Unabhängige Beta</span></header>
 <section>
@@ -37,7 +45,15 @@
 <div><span>Anbieter</span><b>p1337</b>Entwicklung</div>
 </nav>
 <div class="showcase" id="demo">
+<div class="first-scan">
+<strong><i aria-hidden="true"></i>Erster Scan im Dunkeln</strong>
+<p>Wähle oben links „LiDAR S/W“ und unten „Raum“. Halte das iPhone ruhig auf eine Zimmerecke in 1 bis 3 m Abstand. Sobald du graue Flächen siehst, tippe auf „Start Scan“.</p>
+<a href="#signal">Bild bleibt schwarz? So findest du den Sensorcheck</a>
+</div>
 <h2>Ohne Kamera testen</h2>
+<div class="web"><a href="ansicht/?scan=dunkel">S/W-Scan drehen</a><a href="ansicht/?scan=figur">Farbscan drehen</a></div>
+<p>Öffne eine simulierte Punktwolke direkt im Browser. Ziehe zum Drehen, zoome mit zwei Fingern und miss mit dem Lineal. Über „Öffnen“ kannst du deine eigene .raumscan-Datei auf dem Gerät ansehen. Die Datei wird nicht hochgeladen.</p>
+
 <div class="practice">
 <a class="ar" href="demo/Orbit.usdz" rel="ar" aria-label="Orbit als USDZ in Apple Quick Look öffnen"><img src="demo/Orbit.jpg" alt="Astronaut im orangefarbenen Anzug"></a>
 <div><b>Orbit · Übungsprojekt</b>
@@ -48,6 +64,15 @@
 <a href="demo/Orbit-115mm.3mf" download>3MF mit Sockel · 9,8 MB</a></div>
 </div>
 <p>Tippe in „Projekte“ auf das Filtermenü und dann auf „Übungsprojekt öffnen“. Bei leerer Liste genügt „Ohne Kamera ausprobieren“. Die Datei oben lässt sich auch über „Dateien“ → „Projekt aus Datei laden“ importieren. Die Testfigur ist 364 mm hoch. Das Druckbeispiel misst mit Sockel 115 mm. Mit einem Tipp auf das Bild kannst du das texturierte Modell direkt in Safari ansehen.</p>
+<details id="kugeln"><summary>Mit drei Referenzkugeln den Maßstab prüfen</summary>
+<a href="ansicht/?scan=kugeln">Drei Kugeln in 3D ansehen</a>
+<p>Lade das Übungsprojekt und öffne in RaumScan „Projekte“ → „Dateien“ → „Projekt aus Datei laden“. Wähle im Editor „Maßstab prüfen“, „3 Referenzen“ und „Kugelmitten“. Trage 100 mm ein und tippe nacheinander Orange, Mint und Rosa vorne mittig an. Gib für A–B 800 mm, für A–C 600 mm und für B–C 1000 mm ein. Im simulierten Beispiel beträgt der Faktor 1,000.</p>
+<a href="demo/Kugeln.raumscan" download>Übungsprojekt laden · 20.964 Punkte</a>
+<a href="demo/Referenz.pdf">Anleitung und Zeichnung in Originalgröße · PDF</a>
+<a href="demo/Referenz.3mf" download>Eine Referenzkugel mit Sockel und Stift · 3MF</a>
+<a href="demo/Referenz-STL.zip" download>Alle drei Teile einzeln · STL im ZIP</a>
+<p>Die Druckdatei erzeugt eine Kugel in drei Teilen. Drucke sie für den Aufbau dreimal. Prüfe Passung, Durchmesser und echte Mittenabstände vor dem Scannen. Das Modell ist digital geprüft. Ein Testdruck steht aus.</p>
+</details>
 <details id="signal"><summary>Wenn das iPhone nur Schwarz zeigt</summary>
 <figure class="screens">
 <div><a href="demo/depth.png"><img src="demo/depth.png" loading="lazy" alt="Schwarz-Weiß-Bild mit LiDAR-Tiefen"></a><figcaption>Gültige Tiefe</figcaption></div>
@@ -234,6 +259,15 @@
 <p id="status">Öffne diese Seite auf dem freigegebenen iPhone in Safari. Tippe auf „Installieren / Aktualisieren“ und bestätige die iOS-Abfrage. Du findest RaumScan dann auf dem Home-Bildschirm oder in der App-Mediathek.</p></div>
 <footer><a href="https://github.com/p1337/3D-Scanner">Quellcode</a><a href="https://github.com/p1337/3D-Scanner/actions">Builds auf GitHub</a></footer>
 <script>
+function openSection(){
+ const target=document.getElementById(location.hash.slice(1));
+ if(target?.tagName==="DETAILS"){
+  target.open=true;
+  target.scrollIntoView({block:"start"});
+ }
+}
+openSection();
+addEventListener("hashchange",openSection);
 async function release(){
  const response=await fetch("release.json",{cache:"no-store"});
  if(!response.ok)return;
