@@ -35,13 +35,13 @@ details{scroll-margin:14px}
 <section>
 <img src="icon.png" alt="">
 <div><h1>RaumScan</h1><aside>3D-Scanner für Räume &amp; Objekte</aside>
-<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-26.plist">Installieren / Aktualisieren</a>
+<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-27.plist">Installieren / Aktualisieren</a>
 <small>Kostenlos · Freigegebene iPhones</small></div>
 </section>
 <nav aria-label="App-Informationen">
 <div><span>Kategorie</span><b>3D</b>Werkzeuge</div>
 <div><span>Gerät</span><b>iPhone</b>LiDAR</div>
-<div><span>Version</span><b id="version">0.14.1</b>Beta</div>
+<div><span>Version</span><b id="version">0.17.0</b>Beta</div>
 <div><span>Anbieter</span><b>p1337</b>Entwicklung</div>
 </nav>
 <div class="showcase" id="demo">
@@ -50,6 +50,34 @@ details{scroll-margin:14px}
 <p>Wähle oben links „LiDAR S/W“ und unter „Maske“ die Option „Raum“. Halte das iPhone ruhig auf eine Zimmerecke in 1 bis 3 m Abstand. Sobald du graue Flächen siehst, tippe auf „Start Scan“.</p>
 <a href="#signal">Bild bleibt schwarz? So findest du den Sensorcheck</a>
 </div>
+<details id="studio"><summary>Einen Film aus dem Scan erstellen</summary>
+<figure class="screens">
+<div><a href="demo/studio.png"><img src="demo/studio.png" loading="lazy" alt="Filmstudio im Simulator mit Vorschau der Drehung"></a><figcaption>Filmstudio</figcaption></div>
+</figure>
+<p>Öffne „Teilen“ und dann „MP4 · Filmstudio“. Wähle 360°, Bogen, Panorama oder Pfad. Du kannst den Weg beim Scannen nachfahren oder mit „Aufnehmen“ einen eigenen Kamerapfad speichern. Tippe auf „MP4 exportieren“, um den Film zu sichern oder zu teilen.</p>
+<video playsinline controls muted preload="none" style="aspect-ratio:16/9" src="demo/Drehung-4K.mp4" aria-label="Rundflug um das Übungsmodell in 4K"></video>
+<a href="demo/Drehung-4K.mp4">360° in 4K ansehen</a>
+<a href="demo/Bogen-HD.mp4">86°-Bogen in HD ansehen</a>
+<a href="demo/Panorama.mp4">Panorama im Übungsraum</a>
+<a href="demo/Eigene-Fahrt.mp4">Eigene Kamerafahrt</a>
+<a href="demo/Scanweg-HD.mp4">Scanweg in HD</a>
+<p>Die Clips zeigen das Übungsprojekt Orbit im iOS-Simulator.</p>
+</details>
+<details id="zuschneiden"><summary>Box, Ebene, Kugel oder Pinsel nutzen</summary>
+<figure class="screens">
+<div><a href="demo/box.png"><img src="demo/box.png" loading="lazy" alt="Schnittbox mit verschiebbaren Seiten am Übungsmodell Orbit"></a><figcaption>Box</figcaption></div>
+<div><a href="demo/ball.png"><img src="demo/ball.png" loading="lazy" alt="Kugelschnitt mit wählbarem Mittelpunkt und Radius"></a><figcaption>Kugel</figcaption></div>
+<div><a href="demo/brush.png"><img src="demo/brush.png" loading="lazy" alt="Mit dem Pinsel Punkte auswählen"></a><figcaption>Pinsel</figcaption></div>
+</figure>
+<p>Unter „Werkzeuge“ öffnest du „Zuschneiden“. Ziehe am Griff oder stelle den Schnitt am Lineal ein. Die gelbe Vorschau markiert, was wegfällt. Mit „Als Kopie sichern“ bleibt das Original erhalten.</p>
+</details>
+<details id="modell"><summary>Modell glätten und weniger Dreiecke verwenden</summary>
+<figure class="screens">
+<div><a href="demo/processing.png"><img src="demo/processing.png" loading="lazy" alt="Modellbearbeitung im Simulator mit Vorschau und Reglern"></a><figcaption>45 % der Dreiecke</figcaption></div>
+</figure>
+<p>Öffne „Werkzeuge“ und „Modell bearbeiten“. Wähle „Schnell“ oder „HD“. Mit „Anpassen“ kannst du die Oberfläche glätten, Dreiecke reduzieren und die Textur neu aus Fotos berechnen. Vergleiche die Vorschau mit dem Ausgangsmodell. Erst „Übernehmen“ speichert die Bearbeitung.</p>
+<p>Beim Übungsmodell sind aus 71.778 Dreiecken 32.302 geworden. Die Punktwolke bleibt erhalten.</p>
+</details>
 <details id="farben"><summary>Tiefblau und vier weitere Akzentfarben</summary>
 <figure class="screens">
 <div><a href="demo/blue.png"><img src="demo/blue.png" loading="lazy" alt="Start mit Reichweite 5 Meter in Tiefblau"></a><figcaption>Sucher</figcaption></div>
@@ -247,7 +275,10 @@ details{scroll-margin:14px}
 </details>
 </div>
 <h2>Neuigkeiten</h2>
-<p class="meta" id="build">Version 0.14.1 · Build 26</p>
+<p class="meta" id="build">Version 0.17.0 · Build 27</p>
+<p><b>Filmstudio.</b> Erstelle eine Drehung, einen Bogen, ein Panorama oder eine Kamerafahrt. Unter „Teilen“ findest du die MP4-Vorschau und den Export bis 4K.</p>
+<p><b>Zuschneiden.</b> Grenzen am Modell verschieben, Punkte mit dem Pinsel markieren und als Kopie sichern.</p>
+<p><b>Modell bearbeiten.</b> Glättung, Zahl der Dreiecke und Fototextur mit Vorher-Nachher-Vergleich einstellen.</p>
 <p><b>Tiefblau.</b> Neue Standardfarbe für die Bedienelemente. Unter „Optionen“ kannst du auch Kornblume, Salbei, Pflaume oder Graphit wählen. Der rote Startknopf und die Farben für die Scanqualität bleiben gleich.</p>
 <p><b>Gerade Wände, Boden bei null.</b> Im Raummodus richtet RaumScan die Achsen nach Stopp automatisch aus, wenn genügend Fläche erkannt wurde. Unter „Werkzeuge“ kannst du die Ausrichtung prüfen und eine Wand, den Boden oder die Standfläche eines Objekts antippen.</p>
 <p><b>Farbe im Hauptbild.</b> Über die Palette wählst du Qualität, Tiefe oder Flächen. Nach Stopp füllt das Modell den Editor. Bei geeigneten Farbbildern berechnet die App auch die Fototextur.</p>
