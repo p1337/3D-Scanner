@@ -6,6 +6,7 @@ import struct
 import sys
 import tempfile
 import zlib
+import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Scripts"))
 import scan_report as report
@@ -39,6 +40,17 @@ with tempfile.TemporaryDirectory() as output:
         assert expected in lines, lines
     old = dict(log, schema=1, capture=dict(cap, windows=[dict(row, alignment=None)]))
     assert "Korrekturen" not in "\n".join(report.summary(old))
+    for method, name, ok in [(zipfile.ZIP_STORED, "Protokoll.json", True),
+                              (zipfile.ZIP_STORED, "../Protokoll.json", False),
+                              (zipfile.ZIP_DEFLATED, "Protokoll.json", False)]:
+        with zipfile.ZipFile(path, "w", compression=method) as packet:
+            packet.writestr(name,json.dumps(log))
+            packet.writestr("Punktwolke.ply", b"private points")
+            packet.writestr("Ansichten.jpg", b"private overview")
+        if ok:
+            assert report.load(path) == log
+        else:
+            rejected(lambda: report.load(path))
     metadata = json.dumps(project).encode()
     full = report.MAGIC + struct.pack("<II", len(metadata), zlib.crc32(metadata)) + metadata
     path.write_bytes(full + b"unread block")

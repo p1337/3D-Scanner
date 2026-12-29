@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read only local diagnostic JSON or a RAUMSCAN-2 header. Print numeric observations.
+"""Read local JSON, a compact diagnostic ZIP or a RAUMSCAN-2 metadata block.
 
 The output includes no project titles, paths, coordinates, images, dates, IDs
 or free-form strings from the input. All values refer to one saved scan.
@@ -10,6 +10,7 @@ import math
 from pathlib import Path
 import struct
 import zlib
+import zipfile
 
 MAGIC = b"RAUMSCAN-2\n"
 LIMIT = 1_048_576
@@ -30,8 +31,24 @@ def dictionary(value):
 
 def load(path):
     with path.open("rb") as f:
-        archive = f.read(len(MAGIC)) == MAGIC
-        if archive:
+        signature = f.read(len(MAGIC))
+        archive = signature == MAGIC
+        if signature.startswith(b"PK\x03\x04"):
+            # Read the one small stored log. Never unpack paths, images or the
+            # point cloud. Camera ZIPs and unrelated archives are rejected.
+            checked(f.seek(0, 2), 1, 16*1024*1024)
+            f.seek(0)
+            with zipfile.ZipFile(f) as packet:
+                if sorted(packet.namelist()) != ["Ansichten.jpg", "Protokoll.json", "Punktwolke.ply"]:
+                    raise ValueError("unexpected archive")
+                info = packet.getinfo("Protokoll.json")
+                if info.compress_type != zipfile.ZIP_STORED or info.flag_bits & 1:
+                    raise ValueError("unexpected log format")
+                checked(info.file_size, 1, LIMIT)
+                if info.compress_size != info.file_size:
+                    raise ValueError("invalid log length")
+                data = packet.read(info)
+        elif archive:
             size, crc = struct.unpack("<II", f.read(8))
             checked(size, 1, LIMIT)
             data = f.read(size)
@@ -143,9 +160,9 @@ def summary(meta):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Lokale RaumScan-Diagnose ohne Fotos und Standortangaben")
-    parser.add_argument("datei", type=Path, help="Protokoll (.json) oder Projekt (.raumscan)")
+    parser.add_argument("datei", type=Path, help="Protokoll (.json), Safari-Diagnose (.zip) oder Projekt (.raumscan)")
     try:
         print("\n".join(summary(load(parser.parse_args().datei))))
     except (OSError, KeyError, TypeError, ValueError, UnicodeError, struct.error,
-            OverflowError, RecursionError):
+            OverflowError, RecursionError, RuntimeError, zipfile.BadZipFile, EOFError):
         parser.exit(1, "Das Protokoll oder der Projektkopf ist unvollständig oder ungültig.\n")

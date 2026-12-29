@@ -228,6 +228,8 @@ Im Projekt unter **Teilen → RaumScan-Projekt teilen** die vollständige Sicher
 
 [Diagnose in Safari](https://p1337.github.io/3D-Scanner/ansicht/?drive=1) liest nur den Kopf und die Punktwolke eines Projekts ab Dateiformat 2. Die Auswertung läuft lokal ohne Upload. Der Browser erzeugt wahlweise ein ZIP mit RGB-Punktwolke, zwei berechneten Ansichten und einem JSON-Protokoll oder nur das JSON. Tippe auf **Teilen** und wähle Drive. Bietet der Browser **Datei laden** an, öffne den Download in „Dateien“ und teile ihn von dort. Ein Diagnosepaket ist keine Projektsicherung. Ältere Scans enthalten nur die damals gespeicherten Werte.
 
+Zur lokalen Prüfung mit Python 3 liest `python3 Scripts/scan_report.py DATEI` die Zahlen aus dem JSON, dem Diagnose-ZIP oder dem Kopf der vollständigen .raumscan-Datei. Der Bericht gibt keine Projektnamen, Fotos oder Koordinaten aus. Er zeigt, sofern verfügbar, Zeitabschnitte mit Trackingverlust sowie die Abweichung vor und nach der Ausrichtung. Diese Abweichung ist kein Maß für die absolute Genauigkeit.
+
 ### Direkte Drive-Auswahl in der App ab Version 0.21.1
 
 * **Einmalig** öffnet **Teilen → Google Drive** das Menü für das aktuelle Projekt. Unter **An Drive-App übergeben** im iOS-Teilen-Menü Google Drive auswählen. Alternativ über **In Dateien sichern** einen Ordner wählen. Ein langer Druck auf einen Scan in **Projekte** führt ebenfalls zur Drive-Auswahl.
