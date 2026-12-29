@@ -79,6 +79,9 @@ jobs:
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'vision') }}
         run: bash Scripts/simulator.sh vision
         timeout-minutes: 8
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'vision') }}
+        run: bash Scripts/simulator.sh privacy
+        timeout-minutes: 8
       - if: always()
         id: first_upload
         continue-on-error: true

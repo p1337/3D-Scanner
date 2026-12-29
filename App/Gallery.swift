@@ -11,6 +11,7 @@ struct Gallery: View {
     @State private var operation: Task<Void,Never>?
     @State private var progress = 0.0
     @State private var activity = ""
+    @State private var redacting = false
     @State private var mode = 0
     @State private var previous: Set<Int>?
     @State private var selectionNote = ""
@@ -207,6 +208,10 @@ struct Gallery: View {
                 Text("Das vollständige Paket enthält RGB-D-Raster, Kalibrierung, Kamerapositionen und bei Farbbildern eine transforms.json für Nerfstudio.")
             }.disabled(selected==0)
             Section {
+                Button("Fotos schwärzen",systemImage:"eye.slash") { redacting = true }.disabled(selected==0)
+                Text("Gesichter und Schrift erkennen, manuell abdecken und nur geprüfte Kopien teilen.")
+            } header:{ Text("Für die Weitergabe") }
+            Section {
                 Label("Bilder sind unbeschnitten",systemImage:"eye")
                 Text("Die Fotos können Personen und Hintergründe außerhalb des 3D-Zuschnitts zeigen. Der Bildexport enthält keine GPS-Daten.")
             }.font(.footnote)
@@ -240,6 +245,9 @@ struct Gallery: View {
             .alert("Einzelbilder",isPresented:Binding(get:{ note != nil },set:{ if !$0 { note = nil } })) {
                 Button("OK") { note = nil }
             } message: { Text(note ?? "") }
+            .fullScreenCover(isPresented:$redacting) {
+                PrivacyStudio(files:files.filter { !settings.skip.contains($0.id) })
+            }
             .sheet(item:$share) { Share(url:$0.url) }
             .task {
                 guard files.isEmpty else { return }

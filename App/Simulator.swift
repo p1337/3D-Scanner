@@ -161,6 +161,31 @@ enum Fixture {
         return project
     }
 
+    static func review(_ photo: inout PrivacyPhoto) throws {
+        let n = photo.automatic.count
+        photo.automatic = []
+        let dir = Project.root.appendingPathComponent("export")
+        try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+        let url = dir.appendingPathComponent("Reviewed.zip")
+        let bytes = try Data(contentsOf:photo.source.photo)
+        let size = CGSize(width:480,height:640)
+        guard let block = PrivacyPhoto.area(from:CGPoint(x:414,y:309),to:CGPoint(x:66,y:214),size:size),
+              PrivacyPhoto.area(from:.zero,to:CGPoint(x:2,y:200),size:size)==nil else {throw RecordIssue.corrupt}
+        photo.manual = [block]
+        photo.reviewed = true
+        photo.removeCover(at:CGPoint(x:0.5,y:0.405))
+        guard photo.manual.isEmpty,!photo.reviewed else {throw RecordIssue.corrupt}
+        do {
+            try PrivacyPhoto.write([photo],to:url) {_ in }
+            throw RecordIssue.corrupt
+        } catch RecordIssue.missing {}
+        photo.manual = [block]
+        photo.reviewed = true
+        try PrivacyPhoto.write([photo],to:url) {_ in }
+        guard try Data(contentsOf:photo.source.photo)==bytes else {throw RecordIssue.corrupt}
+        report("Privacy ZIP · original unchanged · unreviewed rejected · manual mask applied · \(n) automatic candidates · partial \(photo.incomplete)")
+    }
+
     static func project() throws -> Project {
         if let old = try Project.list().first(where:{ $0.name=="Vase · Simulation" }) { return old }
         let cloud = Cloud(voxel:0.004)
@@ -222,6 +247,8 @@ struct SimulatorHarness: View {
                     if !photoItems.isEmpty {
                         NavigationStack { PhotoMeasure(project:.constant(test),files:photoItems,start:0,initial:photoSurvey) }
                     }
+                case "privacy":
+                    if !photoItems.isEmpty { PrivacyStudio(files:photoItems) }
                 case "vision":
                     if let findings {
                         NavigationStack { FindingsView(project:.constant(test),match:findings) }
@@ -236,7 +263,7 @@ struct SimulatorHarness: View {
             do {
                 let project: Project
                 if Fixture.mode=="photos" { project = try Fixture.photos() }
-                else if Fixture.mode=="vision" { project = try Fixture.signPhoto() }
+                else if Fixture.mode=="vision" || Fixture.mode=="privacy" { project = try Fixture.signPhoto() }
                 else if Fixture.mode=="roomModel" {
                     var example = try PracticeRoom.create()
                     let path = PlanTrace(marks:[XY(-2.4,-0.9),XY(2.8,-0.9),XY(2.8,2.7),XY(-2.4,2.7)],closed:true)
@@ -261,7 +288,9 @@ struct SimulatorHarness: View {
                 let p = try project.load()
                 points = p
                 test = project
-                if Fixture.mode == "vision" {
+                if Fixture.mode == "privacy" {
+                    photoItems = try project.frames()
+                } else if Fixture.mode == "vision" {
                     let result = try await Task.detached {
                         try OnDeviceSearch.run(project.frames(),project:project,limit:8,reading:true,objects:true) { _,_ in }
                     }.value
