@@ -116,6 +116,7 @@ struct FrameItem: Identifiable {
 
 struct RebuildSettings {
     var spacing: Float = 0.01
+    var adaptive = false
     var highestConfidence = false
     var objectMask = true
     var useCrop = false
@@ -221,7 +222,7 @@ extension Project {
     func rebuild(_ settings: RebuildSettings, progress: (Double) -> Void) throws -> Project {
         let images = try frames().filter { !settings.skip.contains($0.id) }
         guard !images.isEmpty else { throw RecordIssue.missing }
-        let cloud = Cloud(voxel:settings.spacing)
+        var cloud = Cloud(voxel:settings.spacing)
         let scale = scaleFromSensor ?? 1
         guard (0.01...100).contains(scale) else { throw RecordIssue.corrupt }
         cloud.target = target
@@ -259,12 +260,23 @@ extension Project {
                     batch.append(ProjectedPoint(x:p.x,y:p.y,z:p.z,rgb:rgb))
                 }
             }
+            while settings.adaptive && cloud.needsSpace(for:batch.count) {
+                try Task.checkCancellation()
+                cloud = cloud.coarsened()
+            }
             batch.withUnsafeBufferPointer(cloud.merge)
+            while settings.adaptive && cloud.points.count >= Cloud.limit && cloud.voxel<0.0799 {
+                try Task.checkCancellation()
+                cloud = cloud.coarsened()
+                batch.withUnsafeBufferPointer(cloud.merge)
+            }
             if cloud.points.count >= Cloud.limit { throw RecordIssue.tooManyPoints }
             progress(Double(index+1)/Double(images.count))
         }
         return try derived(points:cloud.points,bounds:cloud.extent,suffix:"Neu berechnet") { result in
             result.voxelSize = cloud.voxel
+            result.requestedVoxel = cloud.voxel == settings.spacing ? nil : settings.spacing
+            result.cleanedGeometry = nil
             result.target = cloud.target
             result.excludedFrames = settings.skip.sorted()
             result.useFrameMasks = settings.objectMask

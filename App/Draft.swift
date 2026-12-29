@@ -6,6 +6,7 @@ final class Draft {
     private(set) var project: Project
     private var file: FileHandle?
     private var length: UInt64 = 0
+    private var mustRewrite = false
 
     init(radius: Float?, location: Fix?, voxel: Float = 0.01, date: Date = Date()) throws {
         let start = Bounds(low: .zero, high: .zero)
@@ -35,8 +36,27 @@ final class Draft {
         length += UInt64(bytes.count)
     }
 
+    /// Replace the journal atomically after changing the voxel grid. A failure
+    /// leaves a recoverable cloud on disk and forces a complete save on finish.
+    func replace(with cloud: Cloud) throws {
+        if project.requestedVoxel == nil { project.requestedVoxel = project.voxelSize }
+        project.voxelSize = cloud.voxel
+        mustRewrite = true
+        let folder = project.folder
+        let path = folder.appendingPathComponent("cloud.bin")
+        let bytes = Project.encode(cloud.points)
+        try file?.close()
+        file = nil
+        try bytes.write(to:path,options:.atomic)
+        try JSONEncoder().encode(project).write(to:folder.appendingPathComponent("draft.json"),options:.atomic)
+        let next = try FileHandle(forWritingTo:path)
+        length = UInt64(bytes.count)
+        file = next
+        mustRewrite = false
+    }
+
     func finish(points: [Point], bounds: Bounds, location: Fix?, heading: Double?,
-                accuracy: Double?, height: Double?, pressure: Double?, frameCount: Int = 0, target: V? = nil) throws -> Project {
+                accuracy: Double?, height: Double?, pressure: Double?, frameCount: Int = 0, target: V? = nil, actualVoxel: Float? = nil) throws -> Project {
         guard !points.isEmpty else { throw ScanError.empty }
         try file?.synchronize()
         try file?.close()
@@ -46,12 +66,17 @@ final class Draft {
         project.headingAccuracyDegrees = accuracy
         project.relativeHeightChangeMeters = height
         project.pressureKPa = pressure
+        if let actualVoxel, actualVoxel != project.voxelSize {
+            if project.requestedVoxel == nil { project.requestedVoxel = project.voxelSize }
+            project.voxelSize = actualVoxel
+            mustRewrite = true
+        }
         project.count = points.count
         project.frameCount = frameCount
         project.target = target
         project.extent = bounds
         project.crop = bounds
-        try project.save(length == UInt64(points.count * 15) ? nil : points)
+        try project.save(!mustRewrite && length == UInt64(points.count * 15) ? nil : points)
         try? FileManager.default.removeItem(at: project.folder.appendingPathComponent("draft.json"))
         return project
     }

@@ -104,6 +104,7 @@ struct Gallery: View {
                     Text("10 mm").tag(Float(0.01))
                     Text("20 mm").tag(Float(0.02))
                 }.pickerStyle(.segmented)
+                Toggle("Raster bei Platzbedarf vergrößern",isOn:$settings.adaptive)
                 Toggle("Nur hohe Konfidenz",isOn:$settings.highestConfidence)
                 Toggle("Tiefensprünge filtern",isOn:$settings.cleanEdges)
                 if project.radius != nil { Toggle("Gespeicherte Objektmaske",isOn:$settings.objectMask) }
@@ -169,6 +170,7 @@ struct Gallery: View {
                 let snapshot = project
                 do {
                     let all = try await Task.detached(priority:.userInitiated) { try snapshot.frames() }.value
+                    settings.adaptive = snapshot.radius == nil
                     settings.skip = Set(snapshot.excludedFrames ?? []).intersection(all.map(\.id))
                     settings.objectMask = snapshot.useFrameMasks ?? true
                     settings.highestConfidence = snapshot.highConfidenceOnly ?? false

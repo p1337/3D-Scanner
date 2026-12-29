@@ -131,6 +131,7 @@ extension Project {
             result.target = target.map { $0*factor }
             result.radius = radius.map { $0*factor }
             result.voxelSize = (voxelSize ?? 0.01)*factor
+            result.requestedVoxel = requestedVoxel.map { $0*factor }
             result.crop = Bounds(low:crop.low*factor,high:crop.high*factor)
         }
     }

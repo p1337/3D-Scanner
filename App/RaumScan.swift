@@ -81,6 +81,7 @@ struct Capture: View {
     @AppStorage("darkFallback") private var fallback = true
     @AppStorage("showMap") private var map = true
     @AppStorage("forceGray") private var forceGray = false
+    @AppStorage("adaptiveRoom") private var adaptiveRoom = true
     @AppStorage("scanSpacing") private var spacing = 0.01
     @AppStorage("subjectVision") private var useVision = true
     @AppStorage("frequency") private var frequency = 2
@@ -174,6 +175,12 @@ struct Capture: View {
                             Text("10 mm").tag(0.01)
                             Text("20 mm").tag(0.02)
                         }.pickerStyle(.segmented)
+                        if room {
+                            Toggle("Raster für große Räume anpassen",isOn:$adaptiveRoom)
+                            if adaptiveRoom {
+                                Text("Bei langen Scans vergrößert sich der Punktabstand schrittweise bis 80 mm. Gespeicherte Einzelbilder behalten die ursprüngliche Tiefenauflösung.").font(.footnote)
+                            }
+                        }
                         Text("Im Dunkeln zeigt Auto die Tiefe in Graustufen. „LiDAR S/W“ nutzt den Tiefensensor direkt. Langsam an Kanten entlang bewegen. Eine einzelne glatte Fläche gibt zu wenig Halt.").font(.footnote)
                     }
                     Section {
@@ -233,7 +240,7 @@ struct Capture: View {
 
     private func shutter() {
         if !scanner.active {
-            scanner.start(radius:room ? nil : Float(radius),spacing:Float(spacing),vision:useVision,frequency:frequency)
+            scanner.start(radius:room ? nil : Float(radius),spacing:Float(spacing),vision:useVision,frequency:frequency,adaptive:adaptiveRoom)
         } else if scanner.count == 0 {
             discard = true
         } else { scanner.save(done: completed) }
@@ -574,6 +581,10 @@ struct Editor: View {
                 }
                 Text("\(visible.count.formatted()) von \(project.count.formatted()) Punkten")
                     .font(.subheadline.monospacedDigit())
+                if let original = project.requestedVoxel, let actual = project.voxelSize {
+                    Text("Raumraster von \(Int((original*1000).rounded())) auf \(Int((actual*1000).rounded())) mm angepasst")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 exportMenu
                 if let count = project.frameCount, count > 0 {
                     Button { pictures = true } label: {

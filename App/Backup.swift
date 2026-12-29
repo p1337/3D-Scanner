@@ -41,6 +41,7 @@ enum ProjectBackup {
               (0...FrameItem.maxCount).contains(p.frameCount ?? 0),
               (0.01...100).contains(p.scaleFromSensor ?? 1),
               (0.00001...10).contains(p.voxelSize ?? 0.01),
+              (0.00001...10).contains(p.requestedVoxel ?? 0.01),
               abs(p.date.timeIntervalSinceReferenceDate)<10_000_000_000,
               (p.labels?.count ?? 0) <= 1000 else { throw RecordIssue.corrupt }
         if let excluded = p.excludedFrames, !excluded.isEmpty {

@@ -97,6 +97,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     private var draft: Draft?
     private var recorder: Recorder?
     private var journalOK = true
+    private var adaptive = false
     private var stopped = false
     private var sampleTime = 0.0
     private var sampleCount = 0
@@ -271,7 +272,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             self.recording = resume
         }
     }
-    func start(radius: Float?, spacing: Float, vision: Bool, frequency: Int) {
+    func start(radius: Float?, spacing: Float, vision: Bool, frequency: Int, adaptive: Bool) {
         guard !active, ready, !busy else { return }
         let newDraft: Draft
         do { newDraft = try Draft(radius:radius,location:fix,voxel:spacing) }
@@ -296,6 +297,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             }
             self.cloud = Cloud(voxel:spacing)
             self.cloud.radius = radius
+            self.adaptive = adaptive && radius == nil
             self.useVision = vision && radius != nil && !self.direct
             self.recording = true
             self.last = -Double.infinity
@@ -327,7 +329,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                 let project = try draft.finish(points: self.cloud.points, bounds: self.cloud.extent,
                     location: location, heading: heading?.magneticHeading, accuracy: heading?.headingAccuracy,
                     height: reading?.relativeAltitude.doubleValue, pressure: reading?.pressure.doubleValue,
-                    frameCount:self.recorder?.finish() ?? 0,target:self.cloud.target)
+                    frameCount:self.recorder?.finish() ?? 0,target:self.cloud.target,actualVoxel:self.cloud.voxel)
                 DispatchQueue.main.async { done(project) }
             } catch {
                 DispatchQueue.main.async {
@@ -505,7 +507,10 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             message("Bereit")
             return
         }
-        guard cloud.points.count < Cloud.limit else { message("Punktlimit erreicht · sichern"); return }
+        if cloud.points.count>=Cloud.limit && (!adaptive || cloud.voxel>=0.0799) && recorder==nil {
+            message("Punktlimit erreicht · sichern")
+            return
+        }
         if firstScanTime == nil { firstScanTime = time }
         if cloud.radius != nil && cloud.target == nil && depth.center == nil {
             message("Objekt im Fadenkreuz erfassen")
@@ -521,6 +526,22 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             cloud.target = V(hit.x,hit.y,hit.z)
         }
         guard recording else { return }
+        // Only change the live grid in room mode. Store full-resolution raw
+        // frames independently so that a small crop can be rebuilt in detail.
+        var replaced = false
+        if adaptive && cloud.needsSpace(for:Int(depth.value.count)) {
+            repeat { cloud = cloud.coarsened() }
+            while cloud.needsSpace(for:Int(depth.value.count))
+            chunkStart = 0
+            replaced = true
+            if journalOK {
+                do { try draft?.replace(with:cloud) }
+                catch {
+                    journalOK = false
+                    DispatchQueue.main.async { self.error = "Zwischenspeichern fehlgeschlagen. Bitte Scan stoppen und Speicher überprüfen." }
+                }
+            }
+        }
         let before = cloud.points.count
         var method = "LiDAR S/W"
         var mask: ObjectMask?
@@ -551,7 +572,8 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         let window = time-sampleTime
         if window >= 1 {
             let hz = Int((Double(sampleCount)/window).rounded())
-            let text = method+" · \(hz) Hz"
+            let adaptiveInfo = adaptive && draft?.project.requestedVoxel != nil ? " · \(Int((cloud.voxel*1000).rounded())) mm" : ""
+            let text = method+" · \(hz) Hz"+adaptiveInfo
             DispatchQueue.main.async { self.performance = text }
             sampleCount = 0
             sampleTime = time
@@ -562,6 +584,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                               target:cloud.target,mask:mask,hot:hot)
         }
         if n == 0 { message("Kein Messpunkt im Ausschnitt") }
+        else if n >= Cloud.limit { message("Punktlimit erreicht · Einzelbilder prüfen") }
         else if hot { message("iPhone warm · Leistung angepasst") }
         else if let alignment = pose.alignment {
             let value = Int((alignment.overlap*100).rounded())
@@ -575,7 +598,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                 DispatchQueue.main.async { self.error = "Zwischenspeichern fehlgeschlagen. Bitte Scan stoppen und Speicher überprüfen." }
             }
         }
-        guard n > 0, before == 0 || time-lastRender >= 0.075 else { return }
+        guard n > 0, replaced || before == 0 || time-lastRender >= 0.075 else { return }
         lastRender = time
         if time-lastMap>=0.25 && !hot {
             guide.update(cloud,transform:transform,seconds:time-(firstScanTime ?? time))
@@ -589,7 +612,12 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         if seal { chunkStart = n }
         let visual: simd_float4x4 = ar.map { simd_mul($0,transform.inverse) } ?? matrix_identity_float4x4
         let fx = depth.k.x
+        let resetDisplay = replaced
         DispatchQueue.main.async {
+            if resetDisplay {
+                self.cloudRoot.childNodes.forEach { $0.removeFromParentNode() }
+                self.currentChunk = nil
+            }
             if self.direct {
                 let upright = simd_float4x4(columns:(SIMD4(0,1,0,0),SIMD4(-1,0,0,0),SIMD4(0,0,1,0),SIMD4(0,0,0,1)))
                 self.depthView.pointOfView?.simdTransform = simd_mul(transform,upright)

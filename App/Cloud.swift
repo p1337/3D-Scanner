@@ -39,6 +39,7 @@ struct Project: Identifiable, Codable {
     var count: Int
     var radius: Float?
     var voxelSize: Float?
+    var requestedVoxel: Float?
     var frameCount: Int?
     var target: V?
     var scaleFromSensor: Float?
@@ -187,6 +188,22 @@ final class Cloud {
               worker(key).seen.insert(key).inserted else { return }
         points.append(Point(p:p,rgb:color()))
         extent.add(p)
+    }
+
+    /// Leave space for the next depth map. Rounding down onto an aligned
+    /// coarser grid keeps one original measurement in each cell. It must not
+    /// move points toward the middle of a wall or change the scan's origin.
+    func needsSpace(for candidates: Int) -> Bool {
+        voxel < 0.0799 && points.count >= Self.limit - min(200_000,max(75_000,candidates))
+    }
+
+    func coarsened() -> Cloud {
+        let compact = Cloud(voxel:min(voxel*2,0.08))
+        compact.target = target
+        compact.radius = radius
+        compact.points.reserveCapacity(points.count/2)
+        for p in points { compact.insert(p.p,color:p.rgb) }
+        return compact
     }
 
     func merge(_ samples: UnsafeBufferPointer<ProjectedPoint>) {
