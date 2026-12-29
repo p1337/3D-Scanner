@@ -35,8 +35,8 @@ struct LiveOrbit: UIViewRepresentable {
         private let dots = SCNNode()
         private let location = SCNNode()
         private let start = SCNNode()
-        private var center = V.zero
-        private var size = V(repeating:1)
+        private var focusPoint = V.zero
+        private var volumeSize = V(repeating:1)
         private var yaw:Float = 0.53
         private var tilt:Float = 0.36
         private var zoom:Float = 1
@@ -93,9 +93,9 @@ struct LiveOrbit: UIViewRepresentable {
         func update(_ input:LiveCloud) {
             guard dots.geometry !== input.mesh else {return}
             dots.geometry=input.mesh
-            center=input.extent.center
-            size=input.extent.high-input.extent.low
-            let radius=max(0.0007,simd_length(size)*0.012)
+            focusPoint=input.extent.center
+            volumeSize=input.extent.high-input.extent.low
+            let radius=max(0.0007,simd_length(volumeSize)*0.012)
             start.simdScale=V(repeating:radius*0.68)
             location.simdTransform=input.device
             location.simdScale=V(repeating:radius)
@@ -113,10 +113,10 @@ struct LiveOrbit: UIViewRepresentable {
             let up=simd_cross(eye,side)
             let lateral=V(abs(side.x),abs(side.y),abs(side.z))
             let vertical=V(abs(up.x),abs(up.y),abs(up.z))
-            let span=max(simd_dot(lateral,size)/ratio,simd_dot(vertical,size))
-            let diameter=max(0.055,simd_length(size))
-            orbit.simdPosition=center+eye*(diameter+1)
-            orbit.simdLook(at:center)
+            let span=max(simd_dot(lateral,volumeSize)/ratio,simd_dot(vertical,volumeSize))
+            let diameter=max(0.055,simd_length(volumeSize))
+            orbit.simdPosition=focusPoint+eye*(diameter+1)
+            orbit.simdLook(at:focusPoint)
             orbit.camera?.orthographicScale=Double(max(0.025,span*0.55)/zoom)
             setNeedsDisplay()
         }
