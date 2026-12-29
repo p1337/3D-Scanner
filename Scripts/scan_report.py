@@ -71,9 +71,30 @@ def summary(meta):
     count = checked(meta["pointCount"], 1, 750_000)
     frames = checked(meta["frameCount"])
     result = [f"{count} Punkte · {frames} Tiefenbilder"]
+    if meta.get("visiblePoints") is not None:
+        visible = checked(meta["visiblePoints"], 0, count)
+        if visible < count:
+            result.append(f"{visible} Punkte im sichtbaren Ausschnitt")
+    if meta.get("frameSummary") is not None:
+        f = dictionary(meta["frameSummary"])
+        sampled = checked(f["sampled"], 0, min(frames, 512))
+        unreadable = checked(f["unreadable"], 0, min(frames, 512)-sampled)
+        if sampled:
+            photos = checked(f["photos"], 0, sampled)
+            gray = checked(f["grayscale"], 0, sampled)
+            result.append(f"{sampled} Bildköpfe ausgewertet · {photos} Fotos · {gray} in S/W")
+            for key, label in (("depthFraction", "gültige Tiefe"), ("overlap", "Überlappung")):
+                if f.get(key) is not None:
+                    percent = 100*checked(f[key], 0, 1, False)
+                    result.append(f"Bildmittel · {percent:.1f} % {label}")
+        if unreadable:
+            result.append(f"{unreadable} Bildköpfe konnten nicht gelesen werden")
     if meta.get("correctedFrames") is not None and meta.get("retiredPoints") is not None:
-        result.append(f"{checked(meta['correctedFrames'])} Positionen korrigiert · "
-                      f"{checked(meta['retiredPoints'])} alte Punkte entfernt")
+        corrected = checked(meta["correctedFrames"])
+        retired = checked(meta["retiredPoints"])
+        poses = "Position" if corrected == 1 else "Positionen"
+        points = "alter Punkt" if retired == 1 else "alte Punkte"
+        result.append(f"{corrected} {poses} korrigiert · {retired} {points} entfernt")
     if meta.get("selected") is not None:
         selected = dictionary(meta["selected"])
         if selected.get("faces") is not None and selected.get("pitchMM") is not None:
@@ -149,7 +170,8 @@ def summary(meta):
         result.append(f"{matches} Bilder mit Punktzuordnung · "
                       f"{overlap/(10*matches):.1f} % mittlere Überlappung")
     if registered:
-        result.append(f"{registered} Korrekturen · mittlere Abweichung "
+        noun = "Korrektur" if registered == 1 else "Korrekturen"
+        result.append(f"{registered} {noun} · mittlere Abweichung "
                       f"{before/(1000*registered):.2f} → {after/(1000*registered):.2f} mm")
         if peak:
             result.append(f"Größte Verschiebung {peak/1000:.2f} mm im Zeitfenster ab {peak_time} s")
@@ -160,7 +182,7 @@ def summary(meta):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Lokale RaumScan-Diagnose ohne Fotos und Standortangaben")
-    parser.add_argument("datei", type=Path, help="Protokoll (.json), Safari-Diagnose (.zip) oder Projekt (.raumscan)")
+    parser.add_argument("datei", type=Path, help="Protokoll (.json), Kompakte Diagnose (.zip) oder Projekt (.raumscan)")
     try:
         print("\n".join(summary(load(parser.parse_args().datei))))
     except (OSError, KeyError, TypeError, ValueError, UnicodeError, struct.error,

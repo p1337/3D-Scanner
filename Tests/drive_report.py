@@ -40,6 +40,16 @@ with tempfile.TemporaryDirectory() as output:
         assert expected in lines, lines
     old = dict(log, schema=1, capture=dict(cap, windows=[dict(row, alignment=None)]))
     assert "Korrekturen" not in "\n".join(report.summary(old))
+    frames = dict(sampled=7, photos=6, grayscale=1, manual=0, masked=0, unreadable=1,
+                  depthFraction=.32, overlap=.714)
+    hist = dict(log,visiblePoints=143,frameSummary=frames)
+    detail = "\n".join(report.summary(hist))
+    for value in ["143 Punkte im sichtbaren Ausschnitt", "7 Bildköpfe", "32.0 % gültige Tiefe", "71.4 % Überlappung"]:
+        assert value in detail
+    rejected(lambda: report.summary(dict(log,visiblePoints=4000)))
+    rejected(lambda: report.summary(dict(log,frameSummary=dict(frames,unreadable=2))))
+    rejected(lambda: report.summary(dict(log,frameSummary=dict(frames,grayscale=8))))
+    rejected(lambda: report.summary(dict(log,frameSummary=dict(frames,depthFraction=float("nan")))))
     for method, name, ok in [(zipfile.ZIP_STORED, "Protokoll.json", True),
                               (zipfile.ZIP_STORED, "../Protokoll.json", False),
                               (zipfile.ZIP_DEFLATED, "Protokoll.json", False)]:

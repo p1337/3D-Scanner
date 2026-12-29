@@ -58,6 +58,52 @@ def check(log,points):
     assert report['capture']['windows'][0]['tracked']==12
 
 
+def metrics(page,folder,name):
+    """The optional inspection reads header records, never images or depth."""
+    source=Path('docs/demo/LiveColor.raumscan')
+    data=source.read_bytes()
+    offset=11
+    expected=[(0,offset)]
+    def read(raw=True):
+        nonlocal offset
+        length=struct.unpack_from('<I',data,offset)[0]
+        expected.append((offset,offset+8))
+        offset+=8
+        if raw:
+            expected.append((offset,offset+length))
+        offset+=length
+        return data[offset-length:offset] if raw else None
+    meta=json.loads(read())
+    read()
+    headers=[]
+    for _ in range(meta['frameCount']):
+        headers.append(json.loads(read()))
+        read(False)
+        read(False)
+    page.evaluate('fileReads=[]')
+    page.locator('#file').set_input_files(source)
+    expect(page.locator('#count')).to_contain_text(f"{meta['count']:,}".replace(',','.'))
+    expect(page.locator('#send')).to_be_enabled()
+    page.locator('#metrics').tap()
+    expect(page.locator('#analysis')).to_contain_text('im Protokoll',timeout=20000)
+    expect(page.locator('#values')).to_contain_text('Gültige Tiefe')
+    page.screenshot(path=folder/(name+'-values.png'))
+    assert page.evaluate('fileReads')==[list(pair) for pair in expected]
+    page.locator('#metricsDone').tap()
+    page.locator('#onlyLog').tap()
+    expect(page.locator('#send')).to_contain_text('JSON')
+    with page.expect_download(timeout=20000) as downloaded:
+        page.locator('#send').tap()
+    output=Path(downloaded.value.path()).read_bytes()
+    assert not any(word in output for word in (b'cameraToScan',b'intrinsics',b'pose',b'filename',b'seconds',b'location'))
+    f=json.loads(output)['frameSummary']
+    assert f['sampled']==f['photos']==len(headers)==28 and f['grayscale']==0
+    for key,out in [('depthFraction','depthFraction'),('detailScore','detail')]:
+        assert abs(f[out]-np.mean([h[key] for h in headers]))<1e-6
+    print(name,'frame headers · verified',len(headers),'depth / still payloads skipped ·',
+          sum(b-a for a,b in expected[5:]),'extra bytes',flush=True)
+
+
 def exercise(pw,base,folder,resolution,webkit=False,large=False):
     browser=(pw.webkit.launch(executable_path=os.environ.get('WEBKIT')) if webkit else
              pw.chromium.launch(executable_path=os.environ.get('CHROMIUM') or '/usr/bin/chromium',
@@ -95,7 +141,13 @@ def exercise(pw,base,folder,resolution,webkit=False,large=False):
     expect(send).to_be_enabled(timeout=40000)
     expect(send).to_contain_text('ZIP')
     fits()
-    page.screenshot(path=folder/(name+'-ready.png'))
+    ready=page.screenshot(path=folder/(name+'-ready.png'))
+    # The stage must already show the actual geometry when the primary
+    # action becomes active, including on the initial WebKit composite.
+    box=page.locator('#scene').bounding_box()
+    x,y,w,h=[int(box[k]) for k in ('x','y','width','height')]
+    pixels=np.array(Image.open(io.BytesIO(ready)))[y+h//4:y+3*h//4,x+w//4:x+3*w//4]
+    assert (pixels[:,:,0]>110).mean()>0.03,(name,pixels.max())
     reads=page.evaluate('fileReads')
     assert len(reads)==5 and max(b for a,b in reads)==end,reads
     with page.expect_download(timeout=20000) as downloaded:
@@ -122,6 +174,12 @@ def exercise(pw,base,folder,resolution,webkit=False,large=False):
         send.tap()
     assert downloaded.value.suggested_filename.endswith('.json')
     assert Path(downloaded.value.path()).read_bytes()==log
+    page.locator('#metrics').tap()
+    expect(page.locator('#analysis')).to_contain_text('unvollständig')
+    expect(page.locator('#analysis')).to_have_attribute('data-error','true')
+    page.locator('#metricsDone').tap()
+    if width in (390,430,844):
+        metrics(page,folder,name)
     # Emulate only the two outcomes of the OS share extension, not an actual upload.
     page.evaluate("""() => {
       Object.defineProperty(navigator,'canShare',{value:({files})=>files.length===1});

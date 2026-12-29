@@ -1,6 +1,6 @@
 'use strict';
-// This page reads only the two first blocks of a local file. It has no upload,
-// analytics, third-party library or persisted copy of the user's scan.
+// This page reads the first two blocks and, on request, frame headers.
+// No upload, analytics, third-party library or persisted copy of a scan.
 (() => {
   const $ = id => document.getElementById(id);
   const scene = $('scene'), overlay = $('overlay'), ruler = $('ruler');
@@ -82,7 +82,7 @@
     const size=Math.max(.001,Math.hypot(...span));
     const step=meta.voxelSize;
     return {points:samples.subarray(0,6*used),used,focus,span,size,min,max,
-      report:ScanPacket.summary(meta,used),step:Number.isFinite(step) && step>0 && step<10 ? step : size/220};
+      source:blob,frameOffset:cursor,report:ScanPacket.summary(meta,used),step:Number.isFinite(step) && step>0 && step<10 ? step : size/220};
   }
 
   // Orthographic projection, with the closest sample winning the z-test.
@@ -272,7 +272,12 @@
   function resize(){
     width=Math.max(1,scene.clientWidth);height=Math.max(1,scene.clientHeight);
     dpr=Math.min(drawScene?2.5:1.5,devicePixelRatio||1,Math.sqrt(4e6/(width*height)));
-    for(const c of [scene,overlay]) {c.width=Math.round(width*dpr);c.height=Math.round(height*dpr);}
+    // Setting an unchanged canvas size also clears it on WebKit.
+    const w=Math.round(width*dpr),h=Math.round(height*dpr);
+    for(const c of [scene,overlay]) {
+      if(c.width!==w)c.width=w;
+      if(c.height!==h)c.height=h;
+    }
     redraw();
   }
   new ResizeObserver(resize).observe(scene);
@@ -460,9 +465,78 @@
     document.querySelector('.stage').hidden=!cloud;
     $('open').hidden=!cloud;
     $('driveTools').hidden=!cloud;
+    $('metrics').hidden=!cloud;
     document.querySelector('section.tools').hidden=true;
     resize();
   }
+  let inspection;
+  function showStats(report){
+    const target=$('values'),f=report.frameSummary,t=report.selected;
+    target.replaceChildren();
+    function row(name,number,unit='',digits=0) {
+      if(!Number.isFinite(number))return;
+      const dt=document.createElement('dt'),dd=document.createElement('dd');
+      dt.textContent=name;
+      dd.textContent=decimal(number,digits)+unit;
+      target.append(dt,dd);
+    }
+    row('Sichtbare Punkte',report.visiblePoints);
+    if(report.pointCount!==report.visiblePoints)row('Gesamt',report.pointCount);
+    row('Punktabstand',report.pointSpacingMM,' mm',1);
+    row('Tiefenbilder',report.frameCount);
+    if(f) {
+      if(f.sampled!==report.frameCount)row('Ausgewertet',f.sampled);
+      row('Fotos',f.photos);
+      if(f.grayscale)row('In S/W',f.grayscale);
+      if(f.manual)row('Manuell erfasst',f.manual);
+      row('Gültige Tiefe',f.depthFraction*100,' %',1);
+      row('Überlappung',f.overlap*100,' %',1);
+    }
+    row('Korrigierte Positionen',report.correctedFrames);
+    row('Entfernte Punkte',report.retiredPoints);
+    row('Dreiecke',t?.faces);
+    row('Mit Fototextur',t?.texturePercent,' %');
+    if(report.capture) {
+      row('Aufnahmedauer',report.capture.elapsed,' s');
+      row('Unterbrechungen',report.capture.interrupted);
+    }
+  }
+  $('metricsDone').onclick=()=>$('measurements').close();
+  $('measurements').onclose=()=>{inspection?.abort();};
+  $('metrics').onclick=async()=>{
+    if(!cloud)return;
+    const project=cloud,report=project.report,info=$('analysis');
+    spin(false);
+    info.dataset.error='false';
+    info.textContent='';
+    showStats(report);
+    $('measurements').showModal();
+    $('measurements').scrollTop=0;
+    const note=()=>{
+      const f=report.frameSummary;
+      if(!f)info.textContent='Dieses Projekt enthält nur gespeicherte Projektwerte.';
+      else if(f.sampled<report.frameCount)info.textContent='Bildwerte aus einer gleichmäßig verteilten Stichprobe. Die Mittelwerte stehen im Protokoll.';
+      else info.textContent='Bildwerte im Protokoll. Fotos und Positionen bleiben auf diesem Gerät.';
+    };
+    if(!report.frameCount || report.frameSummary){note();return;}
+    inspection?.abort();
+    inspection=new AbortController();
+    const {signal}=inspection;
+    info.textContent='Bildwerte werden gelesen …';
+    try {
+      const stats=await ScanPacket.inspect(project.source,project.frameOffset,report.frameCount,crc,signal,
+        (i,n)=>{info.textContent='Bildwerte · '+decimal(i,0)+' von '+decimal(n,0);});
+      if(signal.aborted || project!==cloud)return;
+      report.frameSummary=stats;
+      showStats(report);
+      note();
+      prepare();
+    } catch {
+      if(signal.aborted || project!==cloud)return;
+      info.dataset.error='true';
+      info.textContent='Bildwerte unvollständig. Die übrigen Messwerte bleiben verfügbar.';
+    }
+  };
   function clearPacket(){
     revision++;
     fileToShare=null;
@@ -491,6 +565,10 @@
     try {
       // Share a prepared file synchronously on the actual tap. iOS may
       // revoke user activation if the JPEG is still being rendered.
+      // Give the newly visible viewport a first paint before rendering
+      // the independent JPEG, especially on slower mobile GPUs.
+      await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+      if(id!==revision)return;
       const file=await ScanPacket.file(cloud,onlyLog,crc);
       if(id!==revision)return;
       fileToShare=file;
@@ -500,8 +578,12 @@
       const native=canSend(file);
       $('save').hidden=!native;
       $('send').textContent=(native?'Teilen':'Datei laden')+' · '+(onlyLog?'JSON':'ZIP')+' · '+size;
-      $('send').disabled=false;
       feedback(native?'Im Teilen-Menü Google Drive auswählen.':'In „Dateien“ öffnen und mit Google Drive teilen.');
+      // The final hint can wrap, changing the viewport's height. Wait for
+      // the resized scene to be composited before enabling the action.
+      resize();
+      await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+      if(id===revision)$('send').disabled=false;
     } catch {
       if(id===revision)feedback('Vorbereitung fehlgeschlagen. Probiere „Nur Protokoll“.',true);
     }
