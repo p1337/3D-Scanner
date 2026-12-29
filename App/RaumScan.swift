@@ -378,13 +378,18 @@ struct Editor: View {
         revision = UUID()
         note = ""
     }
-    func export(_ format: String) {
+    func export(_ format: String, fusion: Bool? = nil) {
         guard !busy && !visible.isEmpty else { return }
         busy = true
         note = ""
-        let snapshot = project, data = visible, cached = surface
+        let snapshot = project, data = visible
+        let fused = fusion ?? ((surface?.fusedViews ?? 0)>0)
+        let cached = surface.flatMap { ($0.fusedViews>0)==fused ? $0 : nil }
         let needsMesh = ["3D","USDZ","MP4"].contains(format)
-        activity = needsMesh && cached == nil ? "Oberfläche wird berechnet" : "Export läuft"
+        if needsMesh && cached == nil && fused {
+            activity = "Tiefenbilder werden fusioniert"
+            movieProgress = 0
+        } else { activity = needsMesh && cached == nil ? "Oberfläche wird berechnet" : "Export läuft" }
         operation = Task { @MainActor in
             defer { busy = false; movieProgress = nil; operation = nil }
             do {
@@ -392,9 +397,13 @@ struct Editor: View {
                     let model: ScanModel
                     if let cached { model = cached }
                     else {
-                        model = try await Task.detached(priority: .userInitiated) {
-                            try ScanModel(data, voxel: snapshot.voxelSize ?? 0.01)
-                        }.value
+                        let worker = Task.detached(priority: .userInitiated) {
+                            if !fused { return try ScanModel(data,voxel:snapshot.voxelSize ?? 0.01) }
+                            return try ScanModel(fusing:data,project:snapshot) { value in
+                                Task { @MainActor in if busy { movieProgress = value } }
+                            }
+                        }
+                        model = try await withTaskCancellationHandler(operation:{ try await worker.value },onCancel:{ worker.cancel() })
                         try Task.checkCancellation()
                         surface = model
                     }
@@ -441,6 +450,28 @@ struct Editor: View {
         }.pickerStyle(.segmented)
     }
 
+    private var fusionButton: some View {
+        Button {
+            export("3D",fusion:true)
+        } label: {
+            let count = min(project.usedFrameCount,DepthFusion.maxViews)
+            Label("Tiefenfusion · bis zu \(count) Bilder",systemImage:"square.3.layers.3d")
+                .font(.subheadline)
+        }.buttonStyle(.bordered)
+    }
+
+    @ViewBuilder private func meshInfo(_ model: ScanModel) -> some View {
+        VStack(spacing:8) {
+            Text("\(model.triangles.formatted()) Dreiecke · Raster \(Int((model.pitch*1000).rounded())) mm")
+                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            if model.fusedViews>0 {
+                Text("Aus \(model.fusedViews) Tiefenbildern · auch für den Modellexport")
+                    .font(.caption).foregroundStyle(.mint)
+                Button("Zur schnellen Oberfläche") { export("3D",fusion:false) }.buttonStyle(.bordered)
+            } else if project.usedFrameCount>=2 { fusionButton }
+        }
+    }
+
     private var exportMenu: some View {
         Menu {
             if (project.frameCount ?? 0) > 0 {
@@ -471,10 +502,8 @@ struct Editor: View {
                     Viewer(points: visible, bounds: project.crop, model: viewingMesh ? surface : nil, measurement: $measurement).id(revision)
                         .frame(height: 340).clipShape(RoundedRectangle(cornerRadius: 20))
                 }
-                if viewingMesh, let surface {
-                    Text("\(surface.triangles.formatted()) Dreiecke · Raster \(Int((surface.pitch*1000).rounded())) mm")
-                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                }
+                if viewingMesh, let surface { meshInfo(surface) }
+                else if project.usedFrameCount>=2 && !visible.isEmpty { fusionButton }
                 Text(measurement).font(.footnote.monospacedDigit()).foregroundStyle(.mint)
                 if !visible.isEmpty {
                     Button { reference = true } label: {

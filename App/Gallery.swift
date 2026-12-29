@@ -164,7 +164,16 @@ struct Gallery: View {
             .sheet(item:$share) { Share(url:$0.url) }
             .task {
                 let snapshot = project
-                do { files = try await Task.detached(priority:.userInitiated) { try snapshot.frames() }.value }
+                do {
+                    let all = try await Task.detached(priority:.userInitiated) { try snapshot.frames() }.value
+                    settings.skip = Set(snapshot.excludedFrames ?? []).intersection(all.map(\.id))
+                    settings.objectMask = snapshot.useFrameMasks ?? true
+                    settings.highestConfidence = snapshot.highConfidenceOnly ?? false
+                    settings.cleanEdges = snapshot.filterDepthEdges ?? false
+                    let pitch = snapshot.voxelSize ?? 0.01
+                    settings.spacing = [Float(0.005),0.01,0.02].min(by:{ abs($0-pitch)<abs($1-pitch) }) ?? 0.01
+                    files = all
+                }
                 catch { note = error.localizedDescription }
             }
         }.interactiveDismissDisabled(busy)

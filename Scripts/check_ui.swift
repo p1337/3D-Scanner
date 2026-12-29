@@ -26,4 +26,4 @@ for y in 0..<h {
 }
 print(url.lastPathComponent,"dark",dark,"text",captions,"color",strong,"scene",terrain)
 guard dark>5000,captions>95,strong>50 else { exit(3) }
-if url.lastPathComponent == "editor.png", terrain<80 { exit(4) }
+if ["editor.png","splats.png"].contains(url.lastPathComponent), terrain<80 { exit(4) }

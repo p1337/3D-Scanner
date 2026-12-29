@@ -143,6 +143,45 @@ extension Project {
         return ids.sorted().map(frame)
     }
 
+    var usedFrameCount: Int { max(0,(frameCount ?? 0)-(excludedFrames?.count ?? 0)) }
+
+    func selectedFrames(limit: Int) throws -> [FrameItem] {
+        let skip = Set(excludedFrames ?? [])
+        let all = try frames().filter { !skip.contains($0.id) }
+        guard limit>0 else { return [] }
+        if all.count <= limit { return all }
+        if limit==1 { return [all[all.count/2]] }
+        return (0..<limit).map { all[$0*(all.count-1)/(limit-1)] }
+    }
+
+    /// Keep persisted RGB-D samples immutable. Reproduce the filter flags of a
+    /// reprocessed point cloud before using its frames in a subsequent fit.
+    func fittingPixels(_ item: FrameItem, _ header: FrameHeader) throws -> Data {
+        var data = try FrameItem.checkedData(item.raw,max:header.payloadSize)
+        guard data.count == header.payloadSize else { throw RecordIssue.corrupt }
+        let mask = useFrameMasks ?? true, highest = highConfidenceOnly ?? false
+        let edges = filterDepthEdges ?? false
+        if mask && !highest && !edges { return data }
+        let w = header.width, h = header.height
+        data.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) in
+            func depth(_ i: Int) -> Float {
+                Float(bitPattern:UInt32(littleEndian:bytes.loadUnaligned(fromByteOffset:i*8,as:UInt32.self)))
+            }
+            for i in 0..<(w*h) {
+                let v = i*8+7
+                if !mask { bytes[v] &= 3 }
+                if highest && bytes[v] & 3 < 2 { bytes[v] = 0 }
+                if edges && bytes[v] != 0 {
+                    guard i>w, i<w*(h-1), i%w != 0, i%w != w-1 else { bytes[v] = 0; continue }
+                    let z = depth(i), gate = max(0.018,z*0.035)
+                    if abs(z-depth(i-1))>gate || abs(z-depth(i+1))>gate ||
+                       abs(z-depth(i+w))>gate || abs(z-depth(i-w))>gate { bytes[v] = 0 }
+                }
+            }
+        }
+        return data
+    }
+
     /// Image data is immutable. New edits get a new ID and a self-contained
     /// frame tree. A hard link only shares file content, never a project folder.
     func derived(points: [Point], bounds: Bounds, suffix: String,
@@ -227,6 +266,10 @@ extension Project {
         return try derived(points:cloud.points,bounds:cloud.extent,suffix:"Neu berechnet") { result in
             result.voxelSize = cloud.voxel
             result.target = cloud.target
+            result.excludedFrames = settings.skip.sorted()
+            result.useFrameMasks = settings.objectMask
+            result.highConfidenceOnly = settings.highestConfidence
+            result.filterDepthEdges = settings.cleanEdges
         }
     }
 }

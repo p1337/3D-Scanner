@@ -47,15 +47,12 @@ final class SplatAsset: Identifiable {
     /// During this phase the background worker exclusively owns the scene.
     /// No rendering or file export may observe a partially updated buffer.
     private func optimize(_ project: Project, detail: Bool,progress: (Double) -> Void) throws {
-        let frames = try project.frames()
-        let n = min(frames.count,detail ? 56 : 24)
-        guard n>0 else { return }
+        let frames = try project.selectedFrames(limit:detail ? 56 : 24)
         var references = [(FrameItem,FrameHeader)]()
-        for i in 0..<n {
+        for frame in frames {
             try Task.checkCancellation()
-            let idx = i*(frames.count-1)/max(1,n-1)
-            let header = try frames[idx].header()
-            if header.hasImage && !header.gray { references.append((frames[idx],header)) }
+            let header = try frame.header()
+            if header.hasImage && !header.gray { references.append((frame,header)) }
         }
         guard !references.isEmpty else { return }
         let epochs = detail ? 3 : 2
@@ -65,8 +62,7 @@ final class SplatAsset: Identifiable {
                 try Task.checkCancellation()
                 let i = pass%2==0 ? j : references.count-1-j
                 let (item,h) = references[i]
-                let raw = try FrameItem.checkedData(item.raw,max:h.payloadSize)
-                guard raw.count==h.payloadSize else { throw RecordIssue.corrupt }
+                let raw = try project.fittingPixels(item,h)
                 let k = [h.intrinsics.x,h.intrinsics.y,h.intrinsics.z,h.intrinsics.w]
                 let rate: Float = pass==0 ? 0.28 : 0.14
                 let result = raw.withUnsafeBytes { bytes in

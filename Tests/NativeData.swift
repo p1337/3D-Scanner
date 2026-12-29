@@ -59,6 +59,16 @@ struct DataCheck {
         let full = try project.rebuild(options) { _ in }
         defer { try? manager.removeItem(at:full.folder) }
         precondition(full.count == 16*6+16*12-1)
+        let keep = try full.selectedFrames(limit:20)
+        let retained = try full.fittingPixels(keep[0],keep[0].header())
+        precondition(keep.map(\.id) == [1,3] && full.usedFrameCount == 2)
+        precondition(retained[8*160+7]==0 && retained[8*161+7]==2)
+        let copies = directory.appendingPathComponent("Selected.raumscan")
+        try ProjectBackup.write(full,to:copies)
+        let imported = try ProjectBackup.readArchive(copies)
+        defer { try? manager.removeItem(at:imported.folder) }
+        let restoredSelection = try imported.selectedFrames(limit:3)
+        precondition(restoredSelection.map(\.id)==[1,3] && imported.useFrameMasks==false && imported.highConfidenceOnly==true)
         let first = try frames[0].header()
         precondition(first.point(at:0,z:5)==nil && first.point(at:70,z:.nan)==nil)
         let path = directory.appendingPathComponent("Images.zip")

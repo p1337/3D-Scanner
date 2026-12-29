@@ -42,6 +42,12 @@ struct Project: Identifiable, Codable {
     var frameCount: Int?
     var target: V?
     var scaleFromSensor: Float?
+    // Applied to a reprocessed copy only. Its complete source images are kept
+    // for recovery, but later mesh and splat fitting respect this selection.
+    var excludedFrames: [Int]?
+    var useFrameMasks: Bool?
+    var highConfidenceOnly: Bool?
+    var filterDepthEdges: Bool?
     var favorite: Bool?
     var labels: [String]?
     var folder: URL { Self.root.appendingPathComponent(id.uuidString) }

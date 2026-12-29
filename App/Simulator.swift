@@ -86,7 +86,9 @@ enum Fixture {
         try ProjectBackup.readArchive(backup,comparing:result)
         let copy = try ProjectBackup.readArchive(backup)
         guard copy.frameCount==3 else { throw RecordIssue.corrupt }
-        report("iOS RGB-D · \(restored.count) reprojected samples · 2 JPG + 1 PNG · ZIP + backup")
+        let model = try ScanModel(fusing:restored.load(),project:restored) { _ in }
+        guard model.fusedViews==3, model.triangles>2000 else { throw RecordIssue.corrupt }
+        report("TSDF \(model.triangles) triangles · iOS RGB-D · \(restored.count) reprojected samples · 2 JPG + 1 PNG · ZIP + backup")
         return result
     }
 

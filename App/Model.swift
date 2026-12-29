@@ -18,6 +18,7 @@ enum ModelError: LocalizedError {
 final class ScanModel {
     private let mesh: RSSurface
     let extent: Bounds
+    let fusedViews: Int
     var triangles: Int { Int(mesh.indexCount)/3 }
     var pitch: Float { mesh.pitch }
 
@@ -36,6 +37,14 @@ final class ScanModel {
         guard result.owner != nil && result.indexCount > 0 else { throw ModelError.noSurface }
         mesh = result
         extent = bounds
+        fusedViews = 0
+    }
+
+    init(fusing points: [Point], project: Project, progress: (Double) -> Void) throws {
+        let surface = try DepthFusion.build(points,project:project,progress:progress)
+        mesh = surface.mesh
+        extent = surface.bounds
+        fusedViews = surface.views
     }
 
     deinit { freeSurface(mesh) }

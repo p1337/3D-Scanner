@@ -5,3 +5,4 @@
 #include "Printer.h"
 #include "Archive.h"
 #include "Splat.h"
+#include "Fusion.h"

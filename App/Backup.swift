@@ -43,6 +43,11 @@ enum ProjectBackup {
               (0.00001...10).contains(p.voxelSize ?? 0.01),
               abs(p.date.timeIntervalSinceReferenceDate)<10_000_000_000,
               (p.labels?.count ?? 0) <= 1000 else { throw RecordIssue.corrupt }
+        if let excluded = p.excludedFrames, !excluded.isEmpty {
+            let count = p.frameCount ?? 0
+            guard excluded.count < count, Set(excluded).count == excluded.count,
+                  excluded.allSatisfy({ $0>0 && $0<=count }) else { throw RecordIssue.corrupt }
+        }
     }
 
     static func write(_ p: Project,to url: URL) throws {
