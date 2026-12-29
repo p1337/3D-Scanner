@@ -20,6 +20,7 @@ typedef struct RSAlignment {
 RSDepth rsDepth(const float *depth, int32_t zRowBytes, const uint8_t *quality, int32_t qRowBytes,
                 int32_t width,int32_t height,float fx,float fy,float cx,float cy);
 void rsFreeDepth(RSDepth image);
+int32_t rsShadedDepth(RSDepth image,uint8_t *output,int32_t size);
 // 8 bytes per sample: Float32 axial depth, RGB, confidence and visibility flags.
 // 0 is invalid, 1/2 = medium/high, 3 = direct LiDAR without confidence channel.
 int32_t rsFramePixels(RSDepth image,const uint8_t *y,int32_t yRow,const uint8_t *uv,

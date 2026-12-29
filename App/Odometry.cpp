@@ -195,6 +195,33 @@ RSDepth rsDepth(const float *depth,int32_t zRow,const uint8_t *quality,int32_t q
 
 void rsFreeDepth(RSDepth d) {delete static_cast<Frame*>(d.owner);}
 
+int32_t rsShadedDepth(RSDepth image,uint8_t *output,int32_t size) {
+    if(!image.owner || !output) return 0;
+    const auto& f=*static_cast<const Frame*>(image.owner);
+    if(size<0 || size_t(size)!=f.points.size()) return 0;
+    std::memcpy(output,f.gray.data(),f.gray.size());
+    const int d=std::max(2,f.width/140);
+    const V lamp{-0.48f,-0.52f,0.7065f}; // from above left in portrait
+    for(int y=d;y<f.height-d;y++) for(int x=d;x<f.width-d;x++) {
+        const int i=y*f.width+x;
+        const V p=f.points[i];
+        if(p.z==0) continue;
+        const V a=f.points[i+d],b=f.points[i-d],c=f.points[i+d*f.width],e=f.points[i-d*f.width];
+        const float gate=0.018f-p.z*0.058f;
+        const float dz=std::max({std::abs(a.z-p.z),std::abs(b.z-p.z),std::abs(c.z-p.z),std::abs(e.z-p.z)});
+        // Do not infer the slope across a silhouette or a missing measurement.
+        if(dz>gate) continue;
+        V normal=(c-e).cross(a-b);
+        const float length=std::sqrt(normal.sq());
+        if(!(length>1e-8f)) continue;
+        normal=normal*((normal.dot(p)<0?1.f:-1.f)/length);
+        const float diffuse=std::clamp(normal.dot(lamp),0.f,1.f);
+        const float brightness=f.gray[i]*(0.54f+0.65f*diffuse)+5;
+        output[i]=uint8_t(std::clamp(brightness,16.f,255.f));
+    }
+    return 1;
+}
+
 int32_t rsFramePixels(RSDepth image,const uint8_t *luma,int32_t yRow,const uint8_t *uv,
                       int32_t uvRow,int32_t width,int32_t height,uint8_t *out,int32_t size) {
     if(!image.owner || !out) return 0;

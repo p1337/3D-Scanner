@@ -38,11 +38,17 @@ func geometry<C: Collection>(_ points: C) -> SCNGeometry where C.Element == Poin
 }
 
 final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationManagerDelegate {
-    #if targetEnvironment(simulator) && DEBUG
-    let direct = Fixture.mode == "depth" || UserDefaults.standard.bool(forKey:"directLiDAR")
-    #else
-    let direct = UserDefaults.standard.bool(forKey:"directLiDAR")
-    #endif
+    let direct: Bool
+
+    init(forceDirect: Bool = false) {
+        let explicit = UserDefaults.standard.bool(forKey:"directLiDAR")
+        #if targetEnvironment(simulator) && DEBUG
+        direct = Fixture.mode == "depth" || explicit || forceDirect
+        #else
+        direct = explicit || forceDirect
+        #endif
+        super.init()
+    }
     let lamp = ScanLight()
     private lazy var arView = ARSCNView()
     private lazy var depthView: SCNView = {
@@ -98,6 +104,13 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     private var wasGray = false
     private var wasDark = false
     private var forceGray = false
+    private var noDepthSince: Double?
+    private var firstScanTime: Double?
+    private var guide = ScanMap()
+    private var lastMap = -Double.infinity
+    @Published var scanMap: ScanMap?
+    @Published var switchSuggested = false
+    @Published var timeout = false
 
     @Published var count = 0
     @Published var savedImages = 0
@@ -168,6 +181,10 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     private func launch() {
         forceGray = UserDefaults.standard.bool(forKey:"forceGray")
         view.scene?.rootNode.addChildNode(cloudRoot)
+        DispatchQueue.main.asyncAfter(deadline:.now()+4) { [weak self] in
+            guard let self, self.visible, !self.active, !self.ready else { return }
+            self.timeout = true
+        }
         if direct {
             grayscale = true
             raw.receive = { [weak self] data,time in self?.receiveDirect(data,time:time) }
@@ -212,6 +229,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         accuracy = l.horizontalAccuracy
     }
     func close() {
+        guard visible else { return }
         visible = false
         UIApplication.shared.isIdleTimerDisabled = false
         lamp.stop()
@@ -314,7 +332,10 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     private func message(_ text: String) {
         guard lastMessage != text else { return }
         lastMessage = text
-        DispatchQueue.main.async { self.status = text }
+        DispatchQueue.main.async {
+            self.status = text
+            if text == "Bereit" { self.timeout = false }
+        }
     }
 
     func session(_ session: ARSession, didFailWithError error: Error) {
@@ -354,12 +375,28 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         lastPreview = time
         wasDark = dark
         wasGray = gray
-        let photo = gray ? image?.preview() : nil
+        let photo = gray ? image?.preview(shaded:true) : nil
         DispatchQueue.main.async {
             if self.dark != dark { self.dark = dark }
             if self.grayscale != gray { self.grayscale = gray }
             self.depthImage = photo
         }
+    }
+
+    private func considerDirect(_ time: Double,_ dim: Bool,_ valid: Bool) {
+        guard draft==nil && dim && !valid else {
+            noDepthSince = nil
+            return
+        }
+        if let began = noDepthSince {
+            if time-began>1.3 {
+                noDepthSince = time
+                DispatchQueue.main.async {
+                    guard self.visible, !self.active else { return }
+                    self.switchSuggested = true
+                }
+            }
+        } else { noDepthSince = time }
     }
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
@@ -377,10 +414,12 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             // visual world map must never disable a valid depth-only scan.
             guard let data = frame.sceneDepth ?? frame.smoothedSceneDepth,
                   let depth = DepthSnapshot(depth:data.depthMap,quality:data.confidenceMap,intrinsics:k) else {
+                self.considerDirect(time,dim,false)
                 self.show(nil,gray:gray,dark:dim,time:time)
                 self.message(dim ? "Keine Tiefe · oben „LiDAR S/W“ wählen" : "Warte auf LiDAR")
                 return
             }
+            self.considerDirect(time,dim,depth.value.count>=80)
             var input: FrameInput?
             if let quality = data.confidenceMap, !gray {
                 input = FrameInput(depth:data.depthMap,confidence:quality,color:image,intrinsics:matrix)
@@ -426,6 +465,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             return
         }
         guard cloud.points.count < Cloud.limit else { message("Punktlimit erreicht · sichern"); return }
+        if firstScanTime == nil { firstScanTime = time }
         if cloud.radius != nil && cloud.target == nil && depth.center == nil {
             message("Objekt im Fadenkreuz erfassen")
             return
@@ -496,6 +536,12 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         }
         guard n > 0, before == 0 || time-lastRender >= 0.075 else { return }
         lastRender = time
+        if time-lastMap>=0.25 && !hot {
+            guide.update(cloud,transform:transform,seconds:time-(firstScanTime ?? time))
+            lastMap = time
+            let sample = guide
+            DispatchQueue.main.async { self.scanMap = sample }
+        }
         let batch = cloud.points[chunkStart..<n]
         let object = batch.isEmpty ? nil : geometry(batch)
         let seal = batch.count >= 24_000

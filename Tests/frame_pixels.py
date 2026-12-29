@@ -28,5 +28,13 @@ with tempfile.TemporaryDirectory() as d:
     assert output[1,7,:4].view('<f4')[0]==z[1,7]
     assert f(frame,None,0,None,0,0,0,output.ctypes.data,output.nbytes)
     assert (output[:,:,4]==output[:,:,6]).all() and output[0,0,4]>0
+    shaded=lib.rsShadedDepth
+    shaded.argtypes=[od.Depth,c.c_void_p,c.c_int32]
+    shaded.restype=c.c_int32
+    gray=np.empty((h,w),np.uint8)
+    assert not shaded(frame,gray.ctypes.data,gray.nbytes-1)
+    assert shaded(frame,gray.ctypes.data,gray.nbytes)
+    assert (gray[q[:,:w]==0]==0).all() and (gray[-1,:]==0).all()
+    assert gray[50,50] > 64
     lib.rsFreeDepth(frame)
     print("RGB-D capture, padded planes, grayscale and confidence OK")

@@ -10,6 +10,8 @@ struct Live: UIViewRepresentable {
 struct ScannerHome: View {
     @StateObject private var storage = Storage()
     @State private var cycle = UUID()
+    @State private var automaticDepth = false
+    @State private var allowFallback = true
     @State private var library = false
     @State private var saved: Project?
     @State private var recovered = false
@@ -19,8 +21,16 @@ struct ScannerHome: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if recovered && !library && saved == nil {
-                Capture(openLibrary: { library = true }, reset: { cycle = UUID() }) { project in
+                Capture(forceDirect:automaticDepth,openLibrary: { library = true }, reset: { cycle = UUID() },
+                        switchSensor: { automatic in
+                    if automatic && !allowFallback { return }
+                    automaticDepth = automatic
+                    allowFallback = false
+                    cycle = UUID()
+                },allowFallback:allowFallback) { project in
                     if storage.automatic { storage.backup(project) }
+                    automaticDepth = false
+                    allowFallback = true
                     saved = project
                 }.id(cycle)
             } else { ProgressView() }
@@ -50,12 +60,26 @@ struct Capture: View {
     let openLibrary: () -> Void
     let reset: () -> Void
     let completed: (Project) -> Void
-    @StateObject private var scanner = Scanner()
+    let switchSensor: (Bool) -> Void
+    let allowFallback: Bool
+    @StateObject private var scanner: Scanner
+
+    init(forceDirect: Bool,openLibrary: @escaping () -> Void,reset: @escaping () -> Void,
+         switchSensor: @escaping (Bool) -> Void,allowFallback: Bool,completed: @escaping (Project) -> Void) {
+        self.openLibrary = openLibrary
+        self.reset = reset
+        self.switchSensor = switchSensor
+        self.allowFallback = allowFallback
+        self.completed = completed
+        _scanner = StateObject(wrappedValue:Scanner(forceDirect:forceDirect))
+    }
     @AppStorage("objectRadius") private var radius = 1.0
     @AppStorage("roomMode") private var room = false
     @State private var options = false
     @State private var discard = false
     @AppStorage("directLiDAR") private var direct = false
+    @AppStorage("darkFallback") private var fallback = true
+    @AppStorage("showMap") private var map = true
     @AppStorage("forceGray") private var forceGray = false
     @AppStorage("scanSpacing") private var spacing = 0.01
     @AppStorage("subjectVision") private var useVision = true
@@ -86,11 +110,31 @@ struct Capture: View {
             }, select: { room = $0 })
             VStack {
                 LightBar(scanner:scanner,lamp:scanner.lamp,level:level) {
+                    scanner.close()
                     direct = !scanner.direct
-                    reset()
+                    switchSensor(false)
+                }
+                if map, scanner.active, let guide = scanner.scanMap, !scanner.pointsOnly {
+                    HStack { ScanGuide(map:guide); Spacer() }
                 }
                 Spacer()
             }.padding(.top,49).padding(.horizontal,18)
+            if scanner.timeout && !scanner.active && !scanner.ready && !scanner.permissionDenied {
+                VStack(spacing:12) {
+                    Image(systemName:"sensor.fill").font(.title2).foregroundStyle(.mint)
+                    Text("Noch kein Tiefenbild").font(.headline)
+                    Text(scanner.direct ? "Halte 20 cm bis 5 m Abstand und richte das iPhone auf eine feste Oberfläche." : "Schalte Licht ein oder starte LiDAR ohne Kameratracking.")
+                        .font(.footnote).multilineTextAlignment(.center)
+                    Button(scanner.direct ? "LiDAR neu starten" : "LiDAR S/W starten") {
+                        scanner.close()
+                        if scanner.direct { reset() }
+                        else {
+                            direct = true
+                            switchSensor(false)
+                        }
+                    }.buttonStyle(.borderedProminent)
+                }.padding(20).frame(maxWidth:290).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
+            }
             if scanner.busy { ProgressView().padding(20).background(.regularMaterial, in: Circle()) }
         }
         .disabled(scanner.busy)
@@ -99,6 +143,11 @@ struct Capture: View {
         .onChange(of:phase) { _, state in
             if state == .background { scanner.lamp.stop() }
             if state == .active && scanner.permissionDenied { reset() }
+        }
+        .onChange(of:scanner.switchSuggested) { _, value in
+            guard value, fallback, allowFallback, !options, !scanner.active, !scanner.direct, !scanner.lamp.on else { return }
+            scanner.close()
+            switchSensor(true)
         }
         .onChange(of:forceGray) { _, value in scanner.setGray(value) }
         .sheet(isPresented: $options) {
@@ -119,6 +168,8 @@ struct Capture: View {
                             Text("50 %").tag(0.5)
                             Text("100 %").tag(1.0)
                         }.pickerStyle(.segmented)
+                        Toggle("Bei Dunkelheit zu LiDAR wechseln",isOn:$fallback)
+                        Toggle("Karte beim Scannen",isOn:$map)
                         Toggle("Immer S/W-Tiefenbild",isOn:$forceGray).disabled(scanner.direct)
                         Toggle("Objekt mit Vision freistellen",isOn:$useVision).disabled(room || scanner.direct)
                         Picker("Punktabstand",selection:$spacing) {
@@ -139,6 +190,8 @@ struct Capture: View {
                         Text("Maximale Bildrate für die spätere Neuberechnung. Auto sichert unbeschnittene Kamerabilder als JPEG, der direkte LiDAR-Modus speichert S/W-Tiefenbilder als PNG. Bilder können auch Personen und Hintergründe außerhalb des Zuschnitts zeigen.")
                     }
                     Section("Sensoren") {
+                        LabeledContent("Aufnahme",value:scanner.direct ? "LiDAR direkt" : "ARKit + LiDAR")
+                        LabeledContent("RaumScan",value:appVersion)
                         LabeledContent("Standort", value: scanner.accuracy.map { "± \(Int($0)) m" } ?? "Nicht verfügbar")
                         LabeledContent("Ursprung", value: "Kamera bei Scanstart")
                     }
@@ -153,6 +206,13 @@ struct Capture: View {
         .alert("RaumScan", isPresented: Binding(get: { scanner.error != nil }, set: { if !$0 { scanner.error = nil } })) {
             Button("OK") { scanner.error = nil }
         } message: { Text(scanner.error ?? "") }
+    }
+
+    private var appVersion: String {
+        let bundle = Bundle.main
+        let version = bundle.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "–"
+        let build = bundle.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "–"
+        return version+" · Build "+build
     }
 
     private func shutter() {

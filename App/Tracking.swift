@@ -55,8 +55,16 @@ final class DepthSnapshot {
 
     deinit { rsFreeDepth(value) }
 
-    func preview() -> UIImage? {
-        let bytes = Data(bytes:value.gray!,count:width*height)
+    func preview(shaded: Bool = false) -> UIImage? {
+        var bytes = Data(count:width*height)
+        if shaded {
+            let success = bytes.withUnsafeMutableBytes { raw in
+                rsShadedDepth(value,raw.bindMemory(to:UInt8.self).baseAddress,Int32(raw.count))
+            }
+            guard success==1 else { return nil }
+        } else {
+            bytes = Data(bytes:value.gray!,count:width*height)
+        }
         guard let provider = CGDataProvider(data:bytes as CFData),
               let image = CGImage(width:width,height:height,bitsPerComponent:8,bitsPerPixel:8,
                 bytesPerRow:width,space:CGColorSpaceCreateDeviceGray(),bitmapInfo:CGBitmapInfo(rawValue:0),
