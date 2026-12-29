@@ -45,6 +45,8 @@ extension Fixture {
         defer {compact.remove()}
         guard compact.files.map(\.pathExtension)==["json","jpg","ply"],
               let cloud=compact.files.last else {throw RecordIssue.corrupt}
+        let bundled=try compact.compactArchive()
+        try fm.copyItem(at:bundled.files[0],to:folder.appendingPathComponent("Drive.zip"))
         let copy=folder.appendingPathComponent(cloud.lastPathComponent)
         try fm.copyItem(at:cloud,to:copy)
         let backups=try BackupEntry.list(folder)

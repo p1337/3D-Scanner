@@ -41,6 +41,7 @@ struct DriveReport:Codable {
     let systemMajor:Int
     let systemMinor:Int
     let pointCount:Int
+    let visiblePoints:Int?
     let frameCount:Int
     let selectedFrames:Int
     let pointSpacingMM:Float?
@@ -57,13 +58,14 @@ struct DriveReport:Codable {
     let selected:Result?
     let recent:[Result]
 
-    init(_ project:Project) throws {
+    init(_ project:Project,visiblePoints:Int?=nil) throws {
         schema=2
         let system=ProcessInfo.processInfo.operatingSystemVersion
         exportBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 0
         systemMajor=system.majorVersion
         systemMinor=system.minorVersion
         pointCount=project.count
+        self.visiblePoints=visiblePoints
         frameCount=project.frameCount ?? 0
         selectedFrames=project.usedFrameCount
         pointSpacingMM=project.voxelSize.map {$0*1000}
@@ -199,7 +201,8 @@ struct DrivePackage:Identifiable {
     let files:[URL]
     var id:URL {directory}
 
-    static func prepare(_ project:Project,contents:DriveContents) throws -> Self {
+    static func prepare(_ project:Project,contents:DriveContents,singlePacket:Bool=false) throws -> Self {
+        guard !singlePacket || contents == .compact else {throw RecordIssue.corrupt}
         let fm=FileManager.default
         let directory=fm.temporaryDirectory.appendingPathComponent("Drive-"+UUID().uuidString,isDirectory:true)
         try fm.createDirectory(at:directory,withIntermediateDirectories:false)
@@ -213,13 +216,14 @@ struct DrivePackage:Identifiable {
                 try ProjectBackup.readArchive(archive,comparing:project)
                 files.append(archive)
             }
+            let includeGeometry=contents == .development || contents == .compact
+            let visible=includeGeometry ? try project.load().filter {project.crop.contains($0.p)} : []
             if contents != .full {
                 let report=base.appendingPathExtension("json")
-                try DriveReport(project).data().write(to:report,options:.atomic)
+                try DriveReport(project,visiblePoints:includeGeometry ? visible.count:nil).data().write(to:report,options:.atomic)
                 files.append(report)
             }
-            if contents == .development || contents == .compact {
-                let visible=try project.load().filter {project.crop.contains($0.p)}
+            if includeGeometry {
                 if !visible.isEmpty {
                     #if os(iOS)
                     let thumbnail=base.appendingPathExtension("jpg")
@@ -239,11 +243,42 @@ struct DrivePackage:Identifiable {
                 } else if contents == .compact {throw ScanError.empty}
             }
             try Task.checkCancellation()
-            return Self(directory:directory,files:files)
+            let packet=Self(directory:directory,files:files)
+            if singlePacket {return try packet.compactArchive()}
+            return packet
         } catch {
             try? fm.removeItem(at:directory)
             throw error
         }
+    }
+
+    /// One attachment for share extensions. The archive is intentionally a
+    /// closed allowlist, independent of the files in the surrounding folder.
+    func compactArchive() throws -> Self {
+        guard files.map(\.pathExtension)==["json","jpg","ply"],
+              let base=files.first?.deletingPathExtension(),base.deletingLastPathComponent().standardizedFileURL==directory.standardizedFileURL,
+              base.lastPathComponent.hasPrefix("RaumScan-"),UUID(uuidString:String(base.lastPathComponent.dropFirst(9))) != nil
+        else {throw RecordIssue.corrupt}
+        for item in files {
+            let info=try item.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey])
+            guard item.deletingPathExtension()==base,info.isRegularFile==true,info.isSymbolicLink != true
+            else {throw RecordIssue.corrupt}
+        }
+        let target=directory.appendingPathComponent("RaumScan-"+UUID().uuidString+".zip")
+        guard let archive=rsBeginZip(target.path) else {throw CocoaError(.fileWriteUnknown)}
+        var finished=false
+        defer {
+            rsFreeZip(archive)
+            if !finished {try? FileManager.default.removeItem(at:target)}
+        }
+        for (entry,source) in zip(["Protokoll.json","Ansichten.jpg","Punktwolke.ply"],files) {
+            try Task.checkCancellation()
+            guard rsAddFile(archive,entry,source.path,0)==1 else {throw CocoaError(.fileWriteUnknown)}
+        }
+        guard rsFinishZip(archive)==1 else {throw CocoaError(.fileWriteUnknown)}
+        try Task.checkCancellation()
+        finished=true
+        return Self(directory:directory,files:[target])
     }
 
     static func ply(_ points:[Point])->Data {

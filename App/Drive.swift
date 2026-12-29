@@ -150,7 +150,7 @@ struct DriveSheet:View {
         switch contents {
         case .full:return "Alle Originalbilder, Tiefen, Bearbeitungen und ggf. Standortdaten."
         case .development:return "Vollständiges Projekt mit Originalbildern und ggf. Standort, dazu Protokoll und Modellansicht. Über 150 MB zusätzlich eine PLY-Punktwolke."
-        case .compact:return "Sichtbare farbige Punkte (PLY), zwei Ansichten und Protokoll. Ohne Originalfotos oder GPS. Kein vollständiges Backup."
+        case .compact:return "Ausschnitt, zwei Ansichten und Protokoll. Als ZIP an Drive oder einzeln in Dateien. Ohne Originalfotos oder GPS."
         case .log:return "Nur Messstatistik und Modellwerte. Ohne Bilder, Messpunkte, Namen oder GPS."
         }
     }
@@ -159,10 +159,10 @@ struct DriveSheet:View {
         self.viaApp=viaApp
         preparing=true
         result=""
-        let data=project,selection=contents
+        let data=project,selection=contents,combine=viaApp && contents == .compact
         progress=Task { @MainActor in
             defer {preparing=false;progress=nil}
-            let job=Task.detached(priority:.userInitiated) {try DrivePackage.prepare(data,contents:selection)}
+            let job=Task.detached(priority:.userInitiated) {try DrivePackage.prepare(data,contents:selection,singlePacket:combine)}
             do {
                 let ready=try await withTaskCancellationHandler(operation:{try await job.value},onCancel:{job.cancel()})
                 if Task.isCancelled {ready.remove();return}

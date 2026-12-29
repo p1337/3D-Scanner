@@ -21,6 +21,17 @@ with (folder/"survey.csv").open(newline="",encoding="utf-8") as file:
     assert len(rows)==6 and float(rows[0]["Flaeche_m2"])==15
     assert float(rows[0]["Projektion_XY_m2"])==12 and float(rows[2]["Y_m"])==5
     assert float(rows[4]["Neigung_Grad"])==-90 and rows[4]["Name"].startswith("'=")
+with zipfile.ZipFile(folder/"Drive.zip") as z:
+    assert z.testzip() is None and z.namelist()==["Protokoll.json","Ansichten.jpg","Punktwolke.ply"]
+    assert all(n.compress_type==zipfile.ZIP_STORED for n in z.infolist())
+    assert z.read("Ansichten.jpg")==b"TEST PREVIEW"
+    ply=z.read("Punktwolke.ply")
+    assert b"element vertex 2\n" in ply and len(ply.split(b"end_header\n",1)[1])==30
+    body=z.read("Protokoll.json")
+    assert json.loads(body)["pointCount"]==3 and json.loads(body)["visiblePoints"]==2
+    for private in [b"PRIVAT",b"49.432198",b"10.123789",b"cameraToScan",b"latitude"]:
+        assert private not in body
+    print("Drive ZIP in browser format, cropped cloud with two of three points, no private fields")
 with zipfile.ZipFile(folder/"Merged.zip") as z:
     views=json.loads(z.read("transforms.json"))["frames"]
     assert len(views)==2 and z.read("images/000003.jpg")==b"two1"
@@ -38,4 +49,5 @@ with zipfile.ZipFile(folder/"Images.zip") as z:
     assert abs(poses[0]["fl_x"] - 1560)<.01 and abs(poses[0]["cy"]-752)<.01
     print("ZIP image selection, RGB-D payloads, Z-up training poses and GPS exclusion OK")
 PY
+python3 Scripts/scan_report.py "$out/Drive.zip" >/dev/null
 python3 Tests/metric.py "$out"

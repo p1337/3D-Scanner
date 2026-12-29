@@ -241,6 +241,8 @@ Zur lokalen Prüfung mit Python 3 liest `python3 Scripts/scan_report.py DATEI` d
 
 **Kompakte Diagnose** ab Version 0.22.0 enthält immer das Protokoll, die Punktwolke des sichtbaren Ausschnitts und zwei berechnete Ansichten. Fotos und Standort bleiben auf dem Gerät. Räume oder Gegenstände können in der farbigen Geometrie erkennbar sein. Bei automatischer Sicherung merkt sich die App ausstehende Projekte. Beim erneuten Öffnen verwendet sie die aktuelle lokale Fassung und prüft Zielordner und Freigabe der Diagnose erneut.
 
+Ab Version 0.24.0 bündelt **An Drive-App übergeben** die kompakte Diagnose in einer ZIP mit den gleichen drei Dateien wie Safari. **In Dateien sichern** und der gewählte Sicherungsordner behalten die Einzeldokumente.
+
 **Nur Protokoll** enthält technische Zähler, keine Fotos, Namen, absoluten Orte, Kamerapositionen oder Punktkoordinaten. Neu aufgenommene Scans können zusätzlich zeitlich zusammengefasste Tracking- und Messwerte liefern. Die lokale Aufzeichnung lässt sich unter **Google Drive → Lokale Messstatistik** für künftige Aufnahmen abschalten. Ältere Projekte unterstützen den Export mit den verfügbaren Daten.
 
 RaumScan nutzt die Anmeldung des iOS-Dateianbieters. Die App hat keinen eigenen Google-Zugang und gibt keine Ordner frei. Ein erfolgreicher Dateivorgang bestätigt die lokale Übergabe. Prüfe den tatsächlichen Upload in Google Drive, bevor du lokale Daten entfernst. Wer Zugriff auf den Zielordner hat, kann die dort abgelegten Dateien lesen.
