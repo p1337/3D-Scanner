@@ -392,6 +392,7 @@ struct Editor: View {
     @State private var movieProgress: Double?
     @State private var printSheet = false
     @State private var filmSheet=false
+    @State private var isolating=false
     @State private var shareProject=false
     @State private var transientArchive:URL?
     @State private var splats = false
@@ -661,6 +662,12 @@ struct Editor: View {
             tool("Grundriss & Schnitt","square.split.2x2",slices>0 ? "\(slices) gesichert":"PDF, DXF, IFC4") { plan = true }
             tool("Punkte bearbeiten","eraser","Freistellen und filtern") { cleanup = true }
             tool("3D-Druck","printer","3MF, STL und Sockel") { printSheet = true }
+            if project.usedFrameCount>0 {
+                tool("Motiv freistellen","person.crop.rectangle","Im Bild antippen") { isolating=true }
+            }
+            if project.usedFrameCount>=2 {
+                tool("Kamerafahrt","video","MP4 aus Scanweg") { filmSheet=true }
+            }
             tool("Scans verbinden","square.on.square","Gemeinsame Marken") { register = true }
             tool("Maßstab prüfen","scope",String(format:"Faktor %.4f",project.scaleFromSensor ?? 1)) { reference = true }
             tool("Fläche prüfen","square.grid.3x3","Gefälle und Lot") { checkingSurface = true }
@@ -874,6 +881,9 @@ struct Editor: View {
         }
         .sheet(isPresented:$pictures) {
             Gallery(project:$project).environmentObject(storage)
+        }
+        .fullScreenCover(isPresented:$isolating) {
+            CutoutStudio(project:$project,points:visible).environmentObject(storage)
         }
         .fullScreenCover(isPresented:$filmSheet) {
             FilmStudio(project:project,points:visible,surface:surface)

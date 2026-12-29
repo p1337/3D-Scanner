@@ -247,6 +247,7 @@ struct SimulatorHarness: View {
             else if Fixture.mode == "help" { DiagnosticExample() }
             else if let test {
                 switch Fixture.mode {
+                case "cutout": CutoutStudio(project:.constant(test),points:points)
                 case "cleanup": CleanupStudio(project:.constant(test),points:points)
                 case "inspection": DeviationStudio(project:test,points:points)
                 case "plan": PlanStudio(project:.constant(test),points:points)
@@ -313,7 +314,7 @@ struct SimulatorHarness: View {
                     try room.save()
                     project = room
                 }
-                else if ["practice","cleanup","movie","photoModel","movieFull","photoMeasure","colorPrint","flight"].contains(Fixture.mode ?? "") { project = try await Practice.open(reusing:[]) }
+                else if ["practice","cleanup","movie","photoModel","movieFull","photoMeasure","colorPrint","flight","cutout"].contains(Fixture.mode ?? "") { project = try await Practice.open(reusing:[]) }
                 else { project = try Fixture.project() }
                 let p = try project.load()
                 points = p

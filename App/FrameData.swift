@@ -25,9 +25,9 @@ struct FrameHeader: Codable {
     let viaAR: Bool
     let hasImage: Bool
     let gray: Bool
-    let masked: Bool
+    var masked: Bool
     let overlap: Float?
-    let target: V?
+    var target: V?
     // When two separately calibrated projects are registered, retain the
     // physical camera's depth scale and a rigid cameraToScan for every image.
     var relativeScale: Float?
