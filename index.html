@@ -35,13 +35,13 @@ details{scroll-margin:14px}
 <section>
 <img src="icon.png" alt="">
 <div><h1>RaumScan</h1><aside>3D-Scanner für Räume &amp; Objekte</aside>
-<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-18.plist">Installieren / Aktualisieren</a>
+<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-23.plist">Installieren / Aktualisieren</a>
 <small>Kostenlos · Freigegebene iPhones</small></div>
 </section>
 <nav aria-label="App-Informationen">
 <div><span>Kategorie</span><b>3D</b>Werkzeuge</div>
 <div><span>Gerät</span><b>iPhone</b>LiDAR</div>
-<div><span>Version</span><b id="version">0.10.0</b>Beta</div>
+<div><span>Version</span><b id="version">0.12.0</b>Beta</div>
 <div><span>Anbieter</span><b>p1337</b>Entwicklung</div>
 </nav>
 <div class="showcase" id="demo">
@@ -53,7 +53,6 @@ details{scroll-margin:14px}
 <h2>Ohne Kamera testen</h2>
 <div class="web"><a href="ansicht/?scan=dunkel">S/W-Scan drehen</a><a href="ansicht/?scan=figur">Farbscan drehen</a></div>
 <p>Öffne eine simulierte Punktwolke direkt im Browser. Ziehe zum Drehen, zoome mit zwei Fingern und miss mit dem Lineal. Über „Öffnen“ kannst du deine eigene .raumscan-Datei auf dem Gerät ansehen. Die Datei wird nicht hochgeladen.</p>
-
 <div class="practice">
 <a class="ar" href="demo/Orbit.usdz" rel="ar" aria-label="Orbit als USDZ in Apple Quick Look öffnen"><img src="demo/Orbit.jpg" alt="Astronaut im orangefarbenen Anzug"></a>
 <div><b>Orbit · Übungsprojekt</b>
@@ -64,14 +63,36 @@ details{scroll-margin:14px}
 <a href="demo/Orbit-115mm.3mf" download>3MF mit Sockel · 9,8 MB</a></div>
 </div>
 <p>Tippe in „Projekte“ auf das Filtermenü und dann auf „Übungsprojekt öffnen“. Bei leerer Liste genügt „Ohne Kamera ausprobieren“. Die Datei oben lässt sich auch über „Dateien“ → „Projekt aus Datei laden“ importieren. Die Testfigur ist 364 mm hoch. Das Druckbeispiel misst mit Sockel 115 mm. Mit einem Tipp auf das Bild kannst du das texturierte Modell direkt in Safari ansehen.</p>
+<details id="tiefe"><summary>Schwarzes Foto und Motiv freistellen</summary>
+<figure class="screens">
+<div><a href="demo/metric.png"><img src="demo/metric.png" loading="lazy" alt="Automatische Tiefenansicht bei schwarzem Originalfoto"></a><figcaption>LiDAR statt Schwarz</figcaption></div>
+<div><a href="demo/cutout.png"><img src="demo/cutout.png" loading="lazy" alt="Aufnahme mit einer anhand von Tiefenkanten erkannten Auswahl"></a><figcaption>Motiv freistellen</figcaption></div>
+</figure>
+<a href="demo/darkScan.png">Laufender S/W-Scan im Simulator · 156.082 Punkte</a>
+<p>Im ersten Beispiel wurde die Kameraaufnahme im iOS-Simulator ganz schwarz gesetzt. Öffne das Projekt, wähle unter „Einzelbilder“ das Bild aus und wechsle zwischen „Original“ und „Tiefe“. Die graue Oberfläche stammt aus der gespeicherten Tiefenkarte.</p>
+<a href="demo/Licht-aus.raumscan" download>Schwarzes Foto mit Tiefenkarte laden</a>
+<p>Für die zweite Ansicht wählst du in Orbit „Motiv freistellen“. Tippe den Helm an und prüfe die Auswahl in 3D. Über den Radius und „Dahinter“ kannst du sie verfeinern. Die Kopie enthält die Originalaufnahmen. Für eine Datei ohne Fotos oder GPS wähle „Nur sichtbare Punkte und Farben“.</p>
+<a href="demo/Orbit-RGBD.zip" download>28 RGB-D-Ansichten für Open3D laden</a>
+</details>
 <details id="kugeln"><summary>Mit drei Referenzkugeln den Maßstab prüfen</summary>
 <a href="ansicht/?scan=kugeln">Drei Kugeln in 3D ansehen</a>
-<p>Lade das Übungsprojekt und öffne in RaumScan „Projekte“ → „Dateien“ → „Projekt aus Datei laden“. Wähle im Editor „Maßstab prüfen“, „3 Referenzen“ und „Kugelmitten“. Trage 100 mm ein und tippe nacheinander Orange, Mint und Rosa vorne mittig an. Gib für A–B 800 mm, für A–C 600 mm und für B–C 1000 mm ein. Im simulierten Beispiel beträgt der Faktor 1,000.</p>
+<p>Öffne das Übungsprojekt in RaumScan. Wähle im Editor „Maßstab prüfen“, „3 Referenzen“ und „Kugelmitten“. Trage 100 mm ein und tippe nacheinander Orange, Mint und Rosa vorne mittig an. Gib für A–B 800 mm, für A–C 600 mm und für B–C 1000 mm ein. Im simulierten Beispiel beträgt der Faktor 1,000.</p>
 <a href="demo/Kugeln.raumscan" download>Übungsprojekt laden · 20.964 Punkte</a>
 <a href="demo/Referenz.pdf">Anleitung und Zeichnung in Originalgröße · PDF</a>
 <a href="demo/Referenz.3mf" download>Eine Referenzkugel mit Sockel und Stift · 3MF</a>
 <a href="demo/Referenz-STL.zip" download>Alle drei Teile einzeln · STL im ZIP</a>
 <p>Die Druckdatei erzeugt eine Kugel in drei Teilen. Drucke sie für den Aufbau dreimal. Prüfe Passung, Durchmesser und echte Mittenabstände vor dem Scannen. Das Modell ist digital geprüft. Ein Testdruck steht aus.</p>
+</details>
+<details id="fahrt"><summary>Den Scanweg im Video ansehen</summary>
+<video playsinline controls muted preload="none" style="aspect-ratio:3/4" src="demo/Fahrt.mp4" aria-label="Kamerafahrt um die Testfigur aus den gespeicherten Blickrichtungen"></video>
+<a href="demo/Fahrt.mp4">Kamerafahrt öffnen · 8 Sekunden</a>
+<p>RaumScan rekonstruiert den Weg um die Testfigur anhand von 28 simulierten Kamerapositionen. Im Editor kannst du mit „Exportieren“ und „MP4 · Kamerafahrt“ einen eigenen Ausschnitt wählen, die Richtung wechseln und den Film speichern.</p>
+<figure class="screens">
+<div><a href="demo/flight.png"><img src="demo/flight.png" loading="lazy" alt="Vorschau mit Abspielposition, Länge und Format der Kamerafahrt"></a><figcaption>Kamerafahrt wählen</figcaption></div>
+<div><a href="demo/shelf.png"><img src="demo/shelf.png" loading="lazy" alt="Gesicherte RaumScan-Projekte im ausgewählten Ordner"></a><figcaption>Sicherungen finden</figcaption></div>
+</figure>
+<p>Diese beiden Ansichten stammen aus dem iOS-Simulator. Öffne in der App „Dateien“ die folgende Punktkopie. Du bekommst den oberen Teil der Testfigur ohne Originalbilder.</p>
+<a href="demo/Orbit-Ausschnitt.raumscan" download>11.676 Punkte als Projekt · 176 kB</a>
 </details>
 <details id="signal"><summary>Wenn das iPhone nur Schwarz zeigt</summary>
 <figure class="screens">
@@ -200,10 +221,17 @@ details{scroll-margin:14px}
 </details>
 </div>
 <h2>Neuigkeiten</h2>
-<p class="meta" id="build">Version 0.10.0 · Build 18</p>
+<p class="meta" id="build">Version 0.12.0 · Build 23</p>
+<p><b>Dunkle Fotos.</b> In „Einzelbilder“ kannst du auf die zugehörige Tiefenkarte wechseln und dort messen. Für Aufnahmen im Dunkelmodus zeigt „Auto“ die Tiefe sofort an. Zum Nachberechnen am Rechner gibt es 16-Bit-PNGs mit Farbe, Kameraposition und Kalibrierung.</p>
+<p><b>Motiv freistellen.</b> Tippe ein Objekt im Bild an, prüfe die Auswahl in 3D und sichere sie als neues Projekt. Bei Farbfotos kann die App die Motiverkennung von Apple Vision nutzen. Für S/W arbeitet sie mit Tiefenkanten.</p>
+<p><b>Kamerafahrt.</b> Spiele den Weg durch deinen Scan in 3D nach. Wähle Anfang und Ende, Zoom, Abspielrichtung und Videoformat. RaumScan erzeugt das MP4 auf deinem iPhone.</p>
+<p><b>Projekte aus Dateien öffnen.</b> Tippe eine .raumscan-Datei an, um eine Kopie in RaumScan zu öffnen. Im gewählten Sicherungsordner kannst du jetzt nach Projekten suchen und einzelne Kopien wiederherstellen.</p>
+<p><b>Nur den Ausschnitt teilen.</b> „Exportieren“ → „RaumScan-Projekt teilen“ → „Nur sichtbare Punkte und Farben“ lässt Fotos, Standort und Punkte außerhalb des Zuschnitts weg. „Vollständiges Projekt“ enthält alle gespeicherten Daten.</p>
+<details><summary>Sensorcheck und Flächen prüfen</summary>
 <p><b>Schwarzes Bild oder dunkler Startknopf.</b> Tippe auf den abgedunkelten roten Knopf oder öffne „Optionen“ und dann „Sensorcheck und Hilfe“. Du siehst, ob das iPhone Tiefenwerte empfängt und wie viele davon brauchbar sind. Dazu gibt es Tipps zu Abstand, Kalibrierung und Licht.</p>
 <p><b>3D-Vorschau beim Scannen.</b> Wische im kleinen 3D-Fenster, um die Punktwolke von der Seite zu sehen. Ziehe mit zwei Fingern zum Zoomen. Ein Doppeltipp setzt die Ansicht zurück. Über die Uhr kannst du das Fenster ausblenden.</p>
 <p><b>Gefälle und Wände prüfen.</b> Vergleiche Boden, Decke oder eine durch drei Punkte bestimmte Fläche mit der Waagerechten, dem Lot oder einer angepassten Ebene. Exportiere die Farbkarte als PDF, die Messwerte als CSV oder die farbigen Punkte als E57.</p>
+</details>
 <details><summary>Standscan und Farbdruck</summary>
 <p><b>Standscan im Dunkeln.</b> Oben „LiDAR S/W“ und unten „Raum“ wählen, dann „Standscan“ einschalten. Tippe auf den roten Knopf. Drehe das iPhone langsam um die Kamera, am besten auf einem Stativ. Die Anzeige zählt die erfassten Richtungen. Wenn du gehst, lass den Standscan ausgeschaltet.</p>
 <p><b>Nach einer Unterbrechung.</b> Bring das iPhone zurück zur letzten Position und richte es auf dieselbe Stelle. Sobald der Tiefenabgleich stabil ist, kannst du mit „Weiter“ fortsetzen. Alternativ den vorhandenen Scan sichern.</p>
