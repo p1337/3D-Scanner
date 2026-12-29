@@ -75,6 +75,23 @@ def exercise(pw,base,folder,webkit,solid,software,quick):
     assert '23.734' in page.locator('#values').inner_text()
     assert page.locator('#swatches input').count()==4
     shot('measurements')
+    page.locator('#cut').tap()
+    expect(page.locator('#cutReport')).to_contain_text('2 Konturen',timeout=15000)
+    expect(page.locator('#cutNumber')).to_have_text('5,1 mm')
+    shot('boots')
+    page.locator('#cutLow').tap()
+    expect(page.locator('#cutReport')).to_contain_text('1 Kontur · 81,',timeout=10000)
+    shot('disk')
+    page.locator('#cutHeight').evaluate("""s=>{
+      for(let i=0;i<200;i++){s.value=String(.5*i+.01);s.dispatchEvent(new Event('input'));}
+      s.value='5.01';s.dispatchEvent(new Event('input'));
+    }""")
+    expect(page.locator('#cutReport')).to_contain_text('2 Konturen',timeout=15000)
+    expect(page.locator('#cutNumber')).to_have_text('5,01 mm')
+    page.locator('#cutHigh').tap()
+    expect(page.locator('#cutReport')).to_contain_text('1 Kontur ·',timeout=15000)
+    shot('helmet')
+    page.locator('#layers .dismiss').tap()
     page.locator('#metrics .dismiss').tap()
     page.locator('#options').tap()
     assert page.locator('#base').is_checked()
@@ -91,6 +108,13 @@ def exercise(pw,base,folder,webkit,solid,software,quick):
     saved('bare')
     assert '84,5 mm' in page.locator('#details').inner_text() and 'Ø' not in page.locator('#details').inner_text()
     shot('bare')
+    page.locator('#details').tap()
+    page.locator('#cut').tap()
+    expect(page.locator('#cutTouch')).to_be_hidden()
+    expect(page.locator('#cutReport')).to_contain_text('cm²',timeout=12000)
+    expect(page.locator('#cutNumber')).to_have_text('42,25 mm')
+    page.locator('#layers .dismiss').tap()
+    page.locator('#metrics .dismiss').tap()
     if not quick:
         for w,h in [(320,568),(844,390),(1024,768)]:
             page.set_viewport_size(dict(width=w,height=h))

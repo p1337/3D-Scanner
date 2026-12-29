@@ -308,8 +308,8 @@ struct SimulatorHarness: View {
                                 .font(.subheadline.monospacedDigit()).foregroundStyle(Color.accentColor)
                         }
                     } else { ProgressView("Textur erstellen …") }
-                case "print","colorPrint":
-                    let plan=PrintSettings(height:110,stand:Fixture.mode=="colorPrint",detail:2)
+                case "print","colorPrint","printSection":
+                    let plan=PrintSettings(height:110,stand:Fixture.mode != "print",detail:2)
                     PrintStudio(job:PrintJob(points:points,crop:test.crop,settings:plan),voxel:test.voxelSize ?? 0.004)
                 case "projects": Library()
                 case "driveProjects": NavigationStack {DriveProjects(storage:storage)}
@@ -453,7 +453,7 @@ struct SimulatorHarness: View {
                     try room.save()
                     project = room
                 }
-                else if ["practice","box","plane","ball","brush","cleanup","movie","photoModel","movieFull","photoMeasure","colorPrint","print","flight","studio","cutout"].contains(Fixture.mode ?? "") { project = try await Practice.open(reusing:[]) }
+                else if ["practice","box","plane","ball","brush","cleanup","movie","photoModel","movieFull","photoMeasure","colorPrint","print","printSection","flight","studio","cutout"].contains(Fixture.mode ?? "") { project = try await Practice.open(reusing:[]) }
                 else { project = try Fixture.project() }
                 let p = try project.load()
                 points = p

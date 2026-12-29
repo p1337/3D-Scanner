@@ -1,6 +1,7 @@
 #include "Printer.h"
 #include "PrintColor.hpp"
 #include "Footprint.hpp"
+#include "PrintSection.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -674,3 +675,12 @@ RSPrintColors rsPrintColors(RSPrint model) {
     return static_cast<const PrintMesh*>(model.surface.owner)->materials.read();
 }
 void rsFreePrint(RSPrint model) {delete static_cast<PrintMesh*>(model.surface.owner);}
+
+RSPrintSection rsPrintSection(RSPrint model,float zMM) {
+    if(!model.closed || !model.surface.owner || !(zMM>=0 && zMM<model.heightMM)) return {};
+    try {return printsection::slice(model.surface,zMM);}
+    catch(...) {return {};}
+}
+void rsFreeSection(RSPrintSection section) {
+    delete static_cast<printsection::Paths*>(section.owner);
+}

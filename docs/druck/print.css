@@ -18,8 +18,8 @@ h2{font-size:20px;letter-spacing:-.52px}
 .round{background:#ffffff13;box-shadow:inset 0 0 0 1px #ffffff0f;width:44px}
 .round:last-child{justify-self:end}
 main{width:100%;flex:1;min-height:0;position:relative}
-canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;outline:none}
-canvas:active{cursor:grabbing}
+#scene{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;outline:none}
+#scene:active{cursor:grabbing}
 #empty{position:absolute;inset:0;text-align:center;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:11px;width:min(100%,400px);margin:auto;padding:0 28px clamp(20px,7vh,62px)}
 .mark svg{width:clamp(115px,25vh,214px);height:auto;max-height:30vh;filter:drop-shadow(0 16px 27px #030507)}
 #empty h2{font-size:clamp(23px,6.1vw,28px);font-weight:680;letter-spacing:-.93px}
@@ -83,3 +83,13 @@ dd{font-variant-numeric:tabular-nums;margin:0;font-weight:540;text-align:right}
 @media(max-height:610px){header{padding-top:6px;padding-bottom:4px}footer{padding-bottom:8px}.soft,.primary{height:48px;min-height:44px}.row{min-height:45px;padding:7px 0}#details{margin:0}.panel{margin-bottom:9px}}
 @media(max-height:470px){.mark,#empty p{display:none}#empty{padding:0}#empty h2{font-size:20px}#details{min-height:32px}#progress{bottom:8%}}
 @media(prefers-reduced-motion:reduce){.spinner{animation:none}}
+#cut{height:46px;color:var(--ink);background:#263442;margin:4px 0 8px}
+#cutPlane{display:block;border-radius:20px;background:#0d1016;width:100%;height:clamp(170px,min(81vw,50dvh),430px)}
+#cutValues{display:flex;align-items:center;justify-content:space-between;font-variant-numeric:tabular-nums;margin:15px 3px 0;gap:8px}
+#cutNumber{font-size:18px;font-weight:630;white-space:nowrap}
+#cutReport{color:var(--mute);font-size:14px;text-align:right}
+#cutHeight{appearance:auto;-webkit-appearance:auto;display:block;width:100%;height:50px;margin:0;accent-color:var(--ink);cursor:pointer}
+#cutPresets{display:flex;gap:5px;border-radius:15px}
+#cutPresets button{border-radius:13px;font-size:15px;flex:1;min-width:0;min-height:44px;background:#2c2d33;padding:0 6px}
+#cutPresets button[aria-pressed=true]{background:var(--blue);box-shadow:inset 0 0 0 1px #85bde976}
+@media(max-width:365px){#cutPresets button{font-size:13px}#cutReport{font-size:13px}#cutNumber{font-size:16px}}

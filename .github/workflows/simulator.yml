@@ -180,7 +180,7 @@ jobs:
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'printing') }}
         run: |
           status=0
-          for mode in printOptions colorPrint print fullModel; do
+          for mode in printOptions colorPrint print printSection fullModel; do
             bash Scripts/simulator.sh "$mode" || status=1
           done
           exit "$status"

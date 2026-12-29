@@ -25,7 +25,7 @@ em++ -O3 -std=c++17 -fexceptions -IApp -I"$tmp/zlib-1.3.1" \
   App/Printer.cpp App/PrintFiles.cpp Scripts/PrintWasm.cpp "$tmp/libz.a" \
   -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=536870912 -sSTACK_SIZE=2097152 \
   -sMODULARIZE=1 -sEXPORT_NAME=createPrintEngine -sENVIRONMENT=worker \
-  -sEXPORTED_FUNCTIONS='["_malloc","_free","_rsWebBuild","_rsWebExport","_rsWebRelease"]' \
+  -sEXPORTED_FUNCTIONS='["_malloc","_free","_rsWebBuild","_rsWebExport","_rsWebSection","_rsWebRelease"]' \
   -sEXPORTED_RUNTIME_METHODS='["FS","HEAPU8","HEAPU32","HEAPF32"]' \
   -sDYNAMIC_EXECUTION=0 -sFILESYSTEM=1 -sASSERTIONS=0 -sNO_EXIT_RUNTIME=1 \
   -o "$tmp/print-engine.js"

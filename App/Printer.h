@@ -27,6 +27,18 @@ typedef struct RSPrintColors {
 RSPrint rsPrintableRGB(const float *xyz, const uint8_t *rgb, int32_t count,
                        float sourcePitch, RSPrintPlan plan, int32_t maxMaterials);
 RSPrintColors rsPrintColors(RSPrint model);
+// Horizontal cross-section in exactly the XY coordinates of the print file.
+// offsets contains loopCount+1 point indices. Each closed path omits its
+// repeated last point. Free the section separately from the print object.
+typedef struct RSPrintSection {
+    const float *xy;
+    const uint32_t *offsets;
+    int32_t pointCount, loopCount;
+    float areaMM2, perimeterMM;
+    void *owner;
+} RSPrintSection;
+RSPrintSection rsPrintSection(RSPrint model, float zMM);
+void rsFreeSection(RSPrintSection section);
 void rsFreePrint(RSPrint model);
 int32_t rsWriteSTL(RSPrint model,const char *path);
 int32_t rsWrite3MF(RSPrint model,const char *path);

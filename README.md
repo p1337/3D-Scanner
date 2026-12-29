@@ -193,6 +193,10 @@ Mit **Grundriss und Schnitt** entsteht ein horizontales oder vertikales Schnittb
 
 In Safari genügt **Teilen → RaumScan-Projekt teilen → Nur sichtbare Punkte und Farben → In Dateien sichern**. Das Druckwerkzeug akzeptiert auch vollständige Projekte und die kompakte RaumScan-Diagnose als ZIP oder binäres PLY. Es liest nur die ersten zwei Projektblöcke und lädt keine Scans hoch. Die Website verwendet denselben C++-Code für die geschlossene Oberfläche, die Topologieprüfung und beide Dateiformate. Über die Maßangabe lassen sich die Farben des 3MF ändern.
 
+**Querschnitt** zeigt waagerechte Schnitte direkt aus dem Druckmodell. In der App ab 0.29.0 die Maßzeile antippen. Im Web nach dem Antippen der Maße „Querschnitt“ wählen. „Sockel“ liegt auf 2,5 mm und „Kontakt“ auf 5,1 mm. Die gestrichelte Linie markiert den Rand des Sockels. Innenaussparungen zählen bei der Fläche negativ. Das Bild zeigt die Geometrie vor der Wahl von Wandstärke und Füllung im Slicer.
+
+Bei **Orbit** im Slicer **Stützmaterial** aktivieren. In PrusaSlicer 2.9.2 wurden beide 3MF und beide STL als jeweils ein geschlossener Körper erkannt. Mit 0,2 mm Schichthöhe und 0,4-mm-Düse warnt der Slicer bei deaktivierten Stützen vor langen Brücken und Überhängen. Die beiden 3MF mit automatischen Stützen liefen ohne diese Warnung. Es wurde kein physischer Testdruck durchgeführt.
+
 **Lückenschluss** ergänzt fehlende Flächen. „Klein“ schont kleine Öffnungen. „Normal“ und „Stark“ prüfen zusätzlich, ob eine Vertiefung in mehreren Richtungen von Material umgeben ist. Fehlende Geometrie wird angenähert. Maße, Zwischenräume, Standfestigkeit und Stützbedarf im Slicer kontrollieren.
 
 **Mehrfarbiges 3MF** fasst die gemessenen Punktfarben zu maximal acht Materialien zusammen. Du kannst jeden Farbkreis ändern. Der Sockel übernimmt die dunkelste Ausgangsfarbe. Manche Slicer importieren nur die Geometrie. Filamente vor dem Druck zuordnen. Das binäre STL enthält nur die Form, in Millimetern mit Z nach oben.

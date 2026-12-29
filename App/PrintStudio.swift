@@ -175,6 +175,7 @@ struct PrintStudio: View {
     @State private var share:SharedFile?
     @State private var showingOptions=false
     @State private var showingColors=false
+    @State private var showingSection=false
     @State private var pending:PrintSettings?
     @State private var started=false
     @State private var work:Task<Void,Never>?
@@ -226,7 +227,7 @@ struct PrintStudio: View {
                 #if targetEnvironment(simulator) && DEBUG
                 if Fixture.mode=="colorPrint" || Fixture.mode=="print" {
                     try await checkFiles(body)
-                }
+                } else if Fixture.mode=="printSection" {showingSection=true}
                 #endif
             } catch {
                 guard !Task.isCancelled else {return}
@@ -282,14 +283,18 @@ struct PrintStudio: View {
     }
     @ViewBuilder private func output(_ result:PrintObject)->some View {
         let data=result.data
-        VStack(spacing:10) {
-            HStack(spacing:6) {
-                Image(systemName:"checkmark.seal.fill").foregroundStyle(palette.ink)
-                Text("Geschlossen")
-                Text("· \(size(data.heightMM)) mm")
-                if result.settings.stand {Text("· Ø \(size(data.baseWidthMM)) × 5 mm")}
-            }.font(.subheadline.monospacedDigit().weight(.medium)).lineLimit(1).minimumScaleFactor(0.75)
-                .accessibilityElement(children:.combine).accessibilityIdentifier("print.solid")
+        VStack(spacing:4) {
+            Button {showingSection=true} label:{
+                HStack(spacing:6) {
+                    Image(systemName:"checkmark.seal.fill").foregroundStyle(palette.ink)
+                    Text("Geschlossen")
+                    Text("· \(size(data.heightMM)) mm")
+                    if result.settings.stand {Text("· Ø \(size(data.baseWidthMM)) × 5 mm")}
+                }.font(.subheadline.monospacedDigit().weight(.medium)).lineLimit(1).minimumScaleFactor(0.75)
+                    .frame(minHeight:44).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+                .accessibilityHint("Querschnitt ansehen")
+                .accessibilityIdentifier("print.solid")
             if data.retainedFraction<0.99 {
                 Text("\(Int((100*data.retainedFraction).rounded())) % der Messpunkte im Hauptmotiv. Auf fehlende Teile prüfen.")
                     .foregroundStyle(.orange).font(.footnote).multilineTextAlignment(.center)
@@ -365,6 +370,9 @@ struct PrintStudio: View {
                                originalHeight:PrintJob.height(job.points),current:settings,printingOnly:true) { _,_,plan,_ in
                 pending=plan
             }
+        }
+        .sheet(isPresented:$showingSection) {
+            if let object {PrintSectionView(model:object)}
         }
         .sheet(isPresented:$showingColors,onDismiss:{if let object {remember(object)}}) {
             if let object,let map=object.materials {
