@@ -14,6 +14,9 @@
 .showcase a{display:block;text-align:center;padding:9px 0;font-weight:600;font-size:14px}
 .showcase figcaption,.showcase p{font-size:14px;color:#a1a1aa}
 .showcase video{margin:12px auto;max-width:480px}
+.showcase .screens img{aspect-ratio:1320/2868;height:auto;border:1px solid #303036;border-radius:20px}
+.showcase .screens a{padding:0}
+.showcase .screens figcaption{text-align:center;padding-top:6px;color:#ededef}
 </style>
 <header><strong>RaumScan Store</strong><span>Unabhängige Beta</span></header>
 <section>
@@ -35,6 +38,13 @@
 <div><a href="demo/Vase.usdz" rel="ar" aria-label="Vase als USDZ in 3D öffnen"><img src="demo/Vase.jpg" alt="Terrakottavase mit petrolfarbener Glasur"></a><a href="demo/Vase.usdz">3D-Modell · USDZ</a></div>
 <div><a href="demo/Vase.e57" download aria-label="E57-Punktwolke herunterladen"><img src="demo/Punkte.jpg" alt="Vase als farbige Punktwolke"></a><a href="demo/Vase.e57" download>Punktwolke · E57</a></div>
 </figure>
+<details id="app"><summary>So sehen Tiefenbild und Druckvorschau aus</summary>
+<figure class="screens">
+<div><a href="demo/depth.png"><img src="demo/depth.png" loading="lazy" alt="Schwarz-Weiß-Tiefenbild mit hellem Vordergrund und dunklen Wänden"></a><figcaption>LiDAR in S/W</figcaption></div>
+<div><a href="demo/print.png"><img src="demo/print.png" loading="lazy" alt="Geschlossene Vase auf rundem Sockel mit 3MF- und STL-Export"></a><figcaption>3D-Druck</figcaption></div>
+</figure>
+<p>Aufnahmen aus der App im iOS-Simulator mit künstlichen Testdaten. Die Helligkeit im Tiefenbild stellt die Entfernung dar.</p>
+</details>
 <details id="druck"><summary>3D-Druck ausprobieren · 3MF &amp; STL</summary>
 <p>Die geschlossene Testfigur ist 115 mm hoch. Der runde Sockel ist 5 mm dick. In deinem Slicer kannst du prüfen, ob Fuß und Körper zusammenhängen. Das Modell dient der Formprüfung und fasst kein Wasser.</p>
 <a href="demo/Vase-115mm.3mf" download>3MF laden · 5,7 MB</a>
