@@ -1,5 +1,6 @@
 import ARKit
 import CoreLocation
+import CoreMotion
 import SwiftUI
 
 func geometry(_ points: [Point]) -> SCNGeometry {
@@ -21,6 +22,9 @@ func geometry(_ points: [Point]) -> SCNGeometry {
 
 final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationManagerDelegate {
     let view = ARSCNView()
+    private let altimeter = CMAltimeter()
+    private var altitude: CMAltitudeData?
+    private var initialHeading: CLHeading?
     private let gps = CLLocationManager()
     private let queue = DispatchQueue(label: "RaumScan.depth")
     private var cloud = Cloud()
@@ -53,6 +57,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         if manager.authorizationStatus == .authorizedWhenInUse || manager.authorizationStatus == .authorizedAlways {
             manager.startUpdatingLocation()
+            if CLLocationManager.headingAvailable() { manager.startUpdatingHeading() }
         }
     }
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
@@ -64,9 +69,18 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     func close() {
         view.session.pause()
         gps.stopUpdatingLocation()
+        gps.stopUpdatingHeading()
+        altimeter.stopRelativeAltitudeUpdates()
     }
     func start(radius: Float?) {
         active = true
+        if let heading = gps.heading, heading.headingAccuracy >= 0,
+           abs(heading.timestamp.timeIntervalSinceNow) < 5 { initialHeading = heading }
+        if CMAltimeter.isRelativeAltitudeAvailable() {
+            altimeter.startRelativeAltitudeUpdates(to: .main) { [weak self] data, _ in
+                if let data { self?.altitude = data }
+            }
+        }
         queue.async {
             self.cloud.radius = radius
             self.recording = true
@@ -74,13 +88,17 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     }
     func save(name: String, done: @escaping (Project) -> Void) {
         busy = true
-        let location = fix
+        let location = fix, heading = initialHeading, reading = altitude
         queue.async {
             self.recording = false
             let c = self.cloud
             do {
                 guard !c.points.isEmpty else { throw ScanError.empty }
-                let project = Project(name: name, location: location, extent: c.extent,
+                let project = Project(name: name, location: location,
+                                      magneticHeadingDegrees: heading?.magneticHeading,
+                                      headingAccuracyDegrees: heading?.headingAccuracy,
+                                      relativeHeightChangeMeters: reading?.relativeAltitude.doubleValue,
+                                      pressureKPa: reading?.pressure.doubleValue, extent: c.extent,
                                       crop: c.extent, count: c.points.count, radius: c.radius)
                 try project.save(c.points)
                 DispatchQueue.main.async { done(project) }

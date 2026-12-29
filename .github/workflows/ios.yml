@@ -1,9 +1,14 @@
 name: iOS
 "on":
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
     inputs:
+      publish:
+        type: boolean
+        description: Signierte IPA öffentlich im RaumScan Store bereitstellen (enthält Geräte-IDs im Profil)
+        default: false
       sign:
         type: boolean
         description: Signierte Ad-hoc-IPA für registrierte Geräte
@@ -12,7 +17,7 @@ permissions:
   contents: read
 jobs:
   verify:
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,9 +30,9 @@ jobs:
           xcodebuild -scheme RaumScan -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
   sign:
     needs: verify
-    if: github.event_name == 'workflow_dispatch' && inputs.sign && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && (inputs.sign || inputs.publish) && github.ref == 'refs/heads/main'
     environment: apple-signing
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,3 +49,22 @@ jobs:
           path: RaumScan.ipa
           if-no-files-found: error
           retention-days: 3
+      - if: inputs.publish
+        run: python3 store.py
+      - if: inputs.publish
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+  publish:
+    needs: sign
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

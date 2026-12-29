@@ -9,7 +9,7 @@ targets:
     sources: [App]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: de.example.raumscan
+        PRODUCT_BUNDLE_IDENTIFIER: de.p1337.raumscan
         SWIFT_VERSION: "5.0"
         SWIFT_OBJC_BRIDGING_HEADER: App/E57.h
         CLANG_CXX_LANGUAGE_STANDARD: "c++17"
@@ -17,6 +17,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_NSCameraUsageDescription: Die Kamera liefert Farben und Positionen für deinen LiDAR-Scan.
+        INFOPLIST_KEY_NSMotionUsageDescription: Der Luftdrucksensor ergänzt die relative Höhenänderung während des Scans.
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Speichert den ungefähren Standort lokal beim Projekt.
         INFOPLIST_KEY_NSLocationDefaultAccuracyReduced: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES

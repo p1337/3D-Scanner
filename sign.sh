@@ -19,6 +19,7 @@ uuid=$(read_profile UUID)
 team=$(read_profile TeamIdentifier:0)
 identifier=$(read_profile Entitlements:application-identifier)
 bundle=${identifier#*.}
+[[ "$bundle" == "de.p1337.raumscan" ]] || { echo "Profil passt nicht zu de.p1337.raumscan"; exit 1; }
 [[ "$bundle" =~ ^[a-zA-Z0-9.-]+$ ]]
 read_profile ProvisionedDevices:0 >/dev/null
 profiles="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
@@ -27,7 +28,7 @@ cp "$work/app.mobileprovision" "$profiles/$uuid.mobileprovision"
 unset P12_BASE64 P12_PASSWORD PROFILE_BASE64
 xcodebuild -scheme RaumScan -configuration Release -destination 'generic/platform=iOS' \
   -derivedDataPath "$work/build" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="$team" \
-  PRODUCT_BUNDLE_IDENTIFIER="$bundle" CODE_SIGN_IDENTITY="Apple Distribution" \
+  CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER:-1}" PRODUCT_BUNDLE_IDENTIFIER="$bundle" CODE_SIGN_IDENTITY="Apple Distribution" \
   PROVISIONING_PROFILE_SPECIFIER="$uuid" build
 mkdir "$work/Payload"
 ditto "$work/build/Build/Products/Release-iphoneos/RaumScan.app" "$work/Payload/RaumScan.app"

@@ -30,6 +30,10 @@ struct Project: Identifiable, Codable {
     var name: String
     var date = Date()
     var location: Fix?
+    var magneticHeadingDegrees: Double?
+    var headingAccuracyDegrees: Double?
+    var relativeHeightChangeMeters: Double?
+    var pressureKPa: Double?
     var extent: Bounds
     var crop: Bounds
     var count: Int

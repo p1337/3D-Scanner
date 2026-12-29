@@ -4,7 +4,7 @@ Nativer SwiftUI-Prototyp für iPhones mit LiDAR, vorgesehen für iPhone 15 Pro M
 
 ## Auf dem eigenen iPhone
 
-Auf einem Mac mit Xcode und Homebrew im Projektordner `brew install xcodegen` und `xcodegen generate` ausführen. RaumScan.xcodeproj öffnen, unter Signing & Capabilities eine eigene eindeutige Bundle-ID und das Personal Team auswählen, das iPhone als Ziel wählen und Run drücken. Für diese lokale Variante reicht üblicherweise eine kostenlose Apple-ID. Entwicklermodus auf dem Gerät aktivieren. Kostenlose Profile müssen normalerweise nach sieben Tagen erneuert werden. Vor dem Löschen der App Scans exportieren.
+Auf einem Mac mit Xcode und Homebrew im Projektordner `brew install xcodegen` und `xcodegen generate` ausführen. RaumScan.xcodeproj öffnen, unter Signing & Capabilities die registrierte Bundle-ID und das passende Team auswählen, das iPhone als Ziel wählen und Run drücken. Für diese lokale Variante reicht üblicherweise eine kostenlose Apple-ID. Entwicklermodus auf dem Gerät aktivieren. Kostenlose Profile müssen normalerweise nach sieben Tagen erneuert werden. Vor dem Löschen der App Scans exportieren.
 
 ## GitHub Actions
 
@@ -36,3 +36,19 @@ PTS als ASCII mit Punktzahl in Zeile 1, danach X Y Z Intensität R G B. Intensit
 Kein Gaussian Splatting, keine Speicherung von Trainingsbildern oder Kameraposen, kein RTK, keine WLAN-Rohdaten, kein direkter RCP-Writer. Eine PLY-Punktwolke ist kein trainiertes Splat-Modell.
 
 `swiftc App/Cloud.swift Tests/main.swift -o /tmp/raumcheck && /tmp/raumcheck` prüft Auswahl, Raster, Ausschnitt, Speicherung, Achsen und Export auf dem Mac. Vor produktivem Einsatz am Gerät mit bekannten Farbfeldern, Objekt vor fernem Hintergrund, Referenzstrecke, verweigertem Standort, Projektneustart und ReCap-Import prüfen. Große Scans können beim Öffnen und Zuschneiden kurz blockieren.
+
+## Apple und Sensoren
+
+App ID als Explicit mit `de.p1337.raumscan` anlegen. Für diese Version keine zusätzlichen Capabilities auswählen. Kamera, ARKit, Core Location und der optionale Höhenmesser verwenden die normalen iOS-Freigaben. Der magnetische Gerätekurs bei Aufnahmebeginn und der Luftdruck mit relativer Höhenänderung sind Zusatzinformationen. Kompasswerte können in Gebäuden stark abweichen. Kein Zugriff auf WLAN-Rohdaten.
+
+## Sicherungen
+
+Über die Wolke einen privaten Zielordner in Dateien wählen, zum Beispiel in iCloud Drive. Automatisch sichern aktualisiert bei jedem Speichern die Kopie mit identischer Projekt-ID. Bereits vorhandene Projekte über langes Drücken einzeln sichern. Die Option Auslagern liest die geschriebene Datei vor dem lokalen Entfernen zurück. Der tatsächliche Upload kann noch ausstehen. Zur Wiederherstellung eine .raumscan-Datei auswählen. Sie wird als neues Projekt geladen. Die Datei enthält Metadaten einschließlich verfügbarer Standortdaten, Zuschnitt und die vollständige Punktwolke. Exportdateien bei Bedarf neu erzeugen.
+
+## E57
+
+E57 direkt in der Projektansicht exportieren. Enthalten sind XYZ in Metern mit Z nach oben und RGB. In ReCap indexieren und die RCP/RCS-Datei in Revit verknüpfen. Der Writer lässt sich mit installiertem pye57 und C++17 über `python3 Tests/e57.py` testen.
+
+## Store
+
+https://p1337.github.io/3D-Scanner/ wird zunächst vom Branch gh-pages bereitgestellt. Für den optionalen automatischen Store-Upload unter Settings → Pages die Quelle auf GitHub Actions umstellen und für das Environment github-pages den Release-Branch main zulassen. Der Schalter sign erzeugt nur das kurzlebige Build-Artefakt. publish signiert und veröffentlicht die IPA samt Manifest öffentlich. Die IPA enthält das eingebettete Profil mit den registrierten Geräte-IDs. Nur aktivieren, wenn die Veröffentlichung dieser Daten zulässig ist. Ad-hoc-Installation funktioniert nur auf Geräten im Profil.

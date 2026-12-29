@@ -267,6 +267,16 @@ struct Editor: View {
                     Text(String(format: "%.5f°, %.5f°  ± %.0f m",fix.latitude,fix.longitude,fix.accuracy))
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                if project.pressureKPa != nil || project.magneticHeadingDegrees != nil {
+                    DisclosureGroup("Sensordaten") {
+                        if let heading = project.magneticHeadingDegrees {
+                            Text(String(format: "Magnetischer Kurs am Start %.0f° ± %.0f°",heading,project.headingAccuracyDegrees ?? 0))
+                        }
+                        if let h = project.relativeHeightChangeMeters, let pressure = project.pressureKPa {
+                            Text(String(format: "Höhenänderung %.2f m · %.1f hPa",h,pressure*10))
+                        }
+                    }.font(.footnote)
+                }
                 if !points.isEmpty {
                     Picker("Zuschnitt", selection: $axis) {
                         Text("Breite").tag(0)
