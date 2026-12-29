@@ -20,6 +20,7 @@ func testModelCache(_ scratch: URL) throws {
     edited.favorite = true
     edited.name = "Renamed"
     edited.labels = ["new"]
+    edited.flights=[SavedFlight(name:"Route",samples:[ScanAxes(),ScanAxes(origin:V(2,0,-1))])]
     edited.measurements = [MeasureRecord(name:"points",marks:[.zero,V(1,2,3)],closed:false)]
     guard let old = cache.fetch(edited) else { throw RecordIssue.corrupt }
     precondition(old.mesh.indexCount==mesh.indexCount && old.mesh.pitch==mesh.pitch)
