@@ -9,6 +9,7 @@ struct PhotoMeasure: View {
     @Environment(\.dismiss) private var dismiss
     @State private var index: Int
     @State private var depth: PhotoDepth?
+    @State private var image: (id:Int,bitmap:UIImage)?
     @State private var chain: Survey
     @State private var labels = [Int:SIMD2<Float>]()
     @State private var hint = ""
@@ -27,6 +28,7 @@ struct PhotoMeasure: View {
         self.files = files
         _index = State(initialValue:start)
         _chain = State(initialValue:initial)
+        _dirty = State(initialValue:!initial.marks.isEmpty)
     }
     private func refresh(_ depth: PhotoDepth) {
         labels = [:]
@@ -112,13 +114,13 @@ struct PhotoMeasure: View {
         }
     }
 
-    private func panel(_ input: PhotoDepth) -> some View {
+    private func panel(_ input: PhotoDepth,bitmap: UIImage) -> some View {
         let aspect = CGFloat(input.header.imageWidth)/CGFloat(input.header.imageHeight)
         return Color.clear.aspectRatio(aspect,contentMode:.fit)
             .overlay {
                 GeometryReader { view in
                     let size = view.size
-                    PhotoView(url:frame.photo,fullSize:true)
+                    Image(uiImage:bitmap).resizable()
                         .frame(width:size.width*zoom,height:size.height*zoom)
                         .position(x:size.width*(0.5+(0.5-center.x)*zoom),y:size.height*(0.5+(0.5-center.y)*zoom))
                     Canvas { gc,canvas in draw(&gc,canvas) }
@@ -189,7 +191,7 @@ struct PhotoMeasure: View {
         ScrollView {
             VStack(spacing:12) {
                 selector
-                if let depth { panel(depth).frame(maxHeight:480) }
+                if let depth,let image,image.id==frame.id { panel(depth,bitmap:image.bitmap).frame(maxHeight:480) }
                 else if hint.isEmpty { ProgressView("Tiefendaten laden …").frame(height:230) }
                 details
             }.padding(.horizontal).padding(.bottom)
@@ -217,13 +219,22 @@ struct PhotoMeasure: View {
         } message:{Text(message ?? "")}
         .task(id:frame.id) {
             depth = nil
+            image = nil
             labels = [:]
             hint = ""
             changeZoom(1)
             let file = frame, scale = project.scaleFromSensor ?? 1
             do {
-                let result = try await Task.detached { try PhotoDepth(file,projectScale:scale) }.value
+                let (result,bitmap) = try await Task.detached { () throws -> (PhotoDepth,UIImage) in
+                    let pair = try PhotoDepth(file,projectScale:scale)
+                    guard let photo = PhotoTools.thumbnail(file.photo,max:2048),
+                          abs(photo.size.width/photo.size.height-CGFloat(pair.header.imageWidth)/CGFloat(pair.header.imageHeight))<0.01 else {
+                        throw RecordIssue.corrupt
+                    }
+                    return (pair,photo)
+                }.value
                 guard !Task.isCancelled, frame.id==file.id else {return}
+                image = (file.id,bitmap)
                 depth = result
                 refresh(result)
             } catch { if !Task.isCancelled {hint = error.localizedDescription} }

@@ -135,7 +135,17 @@ enum Fixture {
             ("Werkstatt" as NSString).draw(at:CGPoint(x:205,y:686),
                 withAttributes:[.font:UIFont.systemFont(ofSize:117,weight:.medium),.foregroundColor:UIColor.black])
         }
-        let m: [Float] = [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]
+        // Landscape camera basis of an upright iPhone. Use the same image
+        // for the project colors, the RGB-D payload and OCR.
+        let m: [Float] = [0,-1,0,0,1,0,0,0,0,0,1,0,0,0,0,1]
+        var rgba = [UInt8](repeating:0,count:192*256*4)
+        try rgba.withUnsafeMutableBytes { raw in
+            guard let cg = photo.cgImage, let context = CGContext(data:raw.baseAddress,width:192,height:256,
+                    bitsPerComponent:8,bytesPerRow:192*4,space:CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else {throw RecordIssue.corrupt}
+            context.interpolationQuality = .high
+            context.draw(cg,in:CGRect(x:0,y:0,width:192,height:256))
+        }
         let h = FrameHeader(width:256,height:192,imageWidth:960,imageHeight:1280,
                 intrinsics:SIMD4<Float>(0.88,1.17333,0.5,0.5),cameraToScan:m,seconds:0,viaAR:true,
                 hasImage:true,gray:false,masked:false,overlap:nil,target:nil)
@@ -146,12 +156,14 @@ enum Fixture {
             let bytes: UnsafeMutableRawBufferPointer = raw
             for i in 0..<h.width*h.height {
                 let p = h.point(at:i,z:1.65)!
-                cloud.append(Point(p:p,rgb:SIMD3<UInt8>(190,190,190)))
+                let k = ((i%h.width)*h.height + h.height-1-i/h.width)*4
+                let color = SIMD3(rgba[k],rgba[k+1],rgba[k+2])
+                cloud.append(Point(p:p,rgb:color))
                 bounds.add(p)
                 bytes.storeBytes(of:Float(1.65).bitPattern.littleEndian,toByteOffset:i*8,as:UInt32.self)
-                bytes[i*8+4] = 190
-                bytes[i*8+5] = 190
-                bytes[i*8+6] = 190
+                bytes[i*8+4] = color.x
+                bytes[i*8+5] = color.y
+                bytes[i*8+6] = color.z
                 bytes[i*8+7] = 2
             }
         }
@@ -302,6 +314,9 @@ struct SimulatorHarness: View {
                         throw NSError(domain:"Test",code:217,userInfo:[NSLocalizedDescriptionKey:
                             "OCR calibration failed. Results \(values). Unavailable \(failed)."])
                     }
+                    let directory = Project.root.appendingPathComponent("export")
+                    try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
+                    try ProjectBackup.write(project,to:directory.appendingPathComponent("Werkstatt.raumscan"))
                     findings = photo
                     Fixture.report("Local Vision read 217 at 1.65 m · "+String(photo.findings.count)+" results · unavailable "+result.unavailable.joined(separator:", "))
                 } else if Fixture.mode == "photoMeasure" {

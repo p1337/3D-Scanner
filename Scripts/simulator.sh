@@ -49,6 +49,8 @@ xcrun simctl launch --terminate-running-process "$device" "$bundle" "--rs-test-$
         sleep 1
     done
     if test -f "$root/error.txt"; then cat "$root/error.txt"; exit 1; fi
+    # First-boot system banners can obscure the navigation title.
+    if [[ "$mode" == vision ]]; then sleep 12; fi
     for attempt in 1 2 3 4; do
         sleep "$((attempt*3))"
         xcrun simctl io "$device" screenshot "QA/$mode.png"

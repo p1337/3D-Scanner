@@ -72,7 +72,7 @@ private final class FittedView: SCNView {
             let h = mode == .top ? size.z:size.y
             camera.usesOrthographicProjection = true
             // SceneKit uses half the displayed height as orthographicScale.
-            camera.orthographicScale = Double(max(0.024,max(h,w/ratio)*0.565+pad*0.15))
+            camera.orthographicScale = Double(max(0.024,max(h*0.57,w/ratio*0.625)+pad*0.15))
             let rotation: simd_quatf
             switch mode {
             case .top: rotation = simd_quatf(angle:-.pi/2,axis:V(1,0,0))

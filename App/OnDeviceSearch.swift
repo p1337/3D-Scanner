@@ -69,7 +69,7 @@ enum OnDeviceSearch {
         do {
             let classes = try VisionProcessor.perform(image) { VNClassifyImageRequest() }
             output.executed+=1
-            for hit in (classes.results ?? []).filter({$0.confidence>=0.33}).prefix(8) {
+            for hit in (classes.results ?? []).filter({$0.confidence>=0.60}).prefix(8) {
                 let name = ImageAnalysis.name(hit.identifier)
                 if output.findings.contains(where:{$0.content==name}) {continue}
                 output.findings.append(ImageFinding(kind:.scene,content:name,box:nil,confidence:hit.confidence))
@@ -89,7 +89,7 @@ enum OnDeviceSearch {
                         let rect = frame.insetBy(dx:-padding,dy:-padding).integral.intersection(bounds)
                         guard rect.width>=24,rect.height>=24,let part = image.cropping(to:rect) else {continue}
                         guard let classified = try? VisionProcessor.perform(part,make:{ VNClassifyImageRequest() }),
-                              let item = classified.results?.first,item.confidence>=0.36 else { continue }
+                              let item = classified.results?.first,item.confidence>=0.56 else { continue }
                         var finding = ImageFinding(kind:.subject,content:ImageAnalysis.name(item.identifier),
                                                    box:region.box,confidence:item.confidence)
                         if let project,let depth { finding.locate(in:depth,project:project,region:map,instance:region.number) }
@@ -132,6 +132,13 @@ enum OnDeviceSearch {
         }
         try Task.checkCancellation()
         guard output.executed>0 else { throw VisionIssue.unavailable }
+        // Keep localizable findings ahead of broad scene guesses. Within a
+        // group preserve Vision's reading order, including multi-line signs.
+        output.findings.sort { a,b in
+            if (a.mark != nil) != (b.mark != nil) { return a.mark != nil }
+            if (a.box != nil) != (b.box != nil) { return a.box != nil }
+            return false
+        }
         return output
     }
 

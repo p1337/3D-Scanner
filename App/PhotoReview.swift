@@ -54,6 +54,8 @@ struct ImageAnalysis {
         "architecture":"Architektur","wall":"Wand","house":"Haus","street":"Straße","car":"Auto",
         "vehicle":"Fahrzeug","bicycle":"Fahrrad","computer":"Computer","electronics":"Elektronik",
         "window":"Fenster","door":"Tür","lamp":"Lampe","bed":"Bett","floor":"Boden","shelf":"Regal",
+        "outdoor":"Draußen","night_sky":"Nachthimmel","sky":"Himmel","ceiling":"Decke","roof":"Dach",
+        "sign":"Schild","text":"Schrift","doorway":"Türöffnung","tool":"Werkzeug","shelf_unit":"Regal",
         "wood":"Holz","glass":"Glas","wheel":"Rad","kitchen":"Küche","staircase":"Treppe"
     ]
     static func name(_ identifier: String) -> String {
