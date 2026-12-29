@@ -43,10 +43,23 @@ func testHistory(_ directory:URL) throws {
     let same=try branch.rememberPrint(stand)
     precondition(added && addedStand && !same && branch.prints?.count==2 && branch.validVersions)
     precondition(closed.settings.totalHeight==110 && stand.settings.totalHeight==115)
+    let legacyData=Data(#"{"height":110,"stand":true,"detail":2,"bridge":1,"colors":4}"#.utf8)
+    let legacyPrint=try JSONDecoder().decode(PrintSettings.self,from:legacyData)
+    precondition(legacyPrint==stand.settings && legacyPrint.factor==1.5 && legacyPrint.thickness==5)
+    var adjusted=stand
+    adjusted.id=UUID()
+    adjusted.settings.factor=1.15
+    adjusted.settings.thickness=8.5
+    adjusted.diameter=77.9
+    let recorded=try branch.rememberPrint(adjusted)
+    precondition(recorded && adjusted.settings.totalHeight==118.5 && branch.prints?.count==3)
+    var removed=adjusted.settings
+    removed.stand=false
+    precondition(removed.totalHeight==110)
     var invalidPrint=branch
     invalidPrint.prints=[stand,stand]
     precondition(!invalidPrint.validVersions)
-    for i in 0...6 {
+    for i in 0...11 {
         var item=stand
         switch i {
         case 0:item.settings.height = .infinity
@@ -55,6 +68,11 @@ func testHistory(_ directory:URL) throws {
         case 3:item.diameter=0
         case 4:item.crop.low.x = -4
         case 5:item.palette=[1,2]
+        case 6:item.settings.factor=0.4
+        case 7:item.settings.factor=2.6
+        case 8:item.settings.thickness=0
+        case 9:item.settings.thickness=31
+        case 10:item.settings.factor = .nan
         default:item.settings.detail=9
         }
         invalidPrint.prints=[item]
@@ -80,7 +98,7 @@ func testHistory(_ directory:URL) throws {
     let imported=try ProjectBackup.readArchive(url)
     defer {try? fm.removeItem(at:imported.folder)}
     precondition(imported.versions==exported.versions && imported.selectedVersion==output && imported.familyID==imported.id)
-    precondition(imported.prints==branch.prints && imported.prints?.count==2)
+    precondition(imported.prints==branch.prints && imported.prints?.count==3)
     let revisited=try imported.selecting(latest)
     precondition(revisited.meshRecipe?.quality == .maximum)
     for i in 0...6 {

@@ -60,7 +60,11 @@ struct VersionShelf:View {
                                 HStack(spacing:12) {
                                     Image(systemName:"printer.fill").frame(width:26)
                                     VStack(alignment:.leading,spacing:4) {
-                                        Text(item.settings.stand ? "Runder Sockel":"Ohne Sockel")
+                                        if item.settings.stand {
+                                            let diameter=item.diameter.formatted(.number.precision(.fractionLength(0...1)))
+                                            let thickness=item.settings.thickness.formatted(.number.precision(.fractionLength(0...1)))
+                                            Text("Sockel · Ø \(diameter) × \(thickness) mm")
+                                        } else {Text("Ohne Sockel")}
                                         let height=item.settings.totalHeight.formatted(.number.precision(.fractionLength(0...2)))
                                         Text("\(height) mm · \(item.triangles.formatted()) Dreiecke")
                                             .font(.caption.monospacedDigit()).foregroundStyle(.secondary)

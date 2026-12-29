@@ -1527,7 +1527,8 @@ struct Editor: View {
             if startAfterOptions {startAfterOptions=false;calculateModel()}
         }) { request in
             CalculationOptions(quality:request.quality,photos:request.photos,hasPhotos:request.hasPhotos,
-                               originalHeight:request.height,current:request.plan) { level,paint,plan,run in
+                               originalHeight:request.height,current:request.plan,points:visible,
+                               spacing:project.voxelSize ?? 0.01) { level,paint,plan,run in
                 quality=level
                 autoPhotoTexture=paint
                 solidPlan=plan

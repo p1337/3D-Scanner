@@ -8,7 +8,7 @@ extern "C" {
 // Output dimensions and exported file coordinates are in millimetres, Z up.
 typedef struct RSPrintPlan {
     float objectHeightMM, baseHeightMM, baseWidthMM;
-    int32_t baseShape;     // 0 none, 1/2 legacy, 3 round 5mm, 1.5 × shadow diameter
+    int32_t baseShape;     // 0 none, 1/2 legacy, 3 round (default 5 mm, 1.5 × shadow diameter)
     int32_t detail;        // 0 draft, 1 standard, 2 fine
     int32_t bridge;        // 0 small, 1 normal, 2 wide gaps
 } RSPrintPlan;
@@ -26,6 +26,19 @@ typedef struct RSPrintColors {
 } RSPrintColors;
 RSPrint rsPrintableRGB(const float *xyz, const uint8_t *rgb, int32_t count,
                        float sourcePitch, RSPrintPlan plan, int32_t maxMaterials);
+// Exact outline of the retained object, never the input bounding box.
+// rimStart is the centre of the base underside, followed by alternating
+// rim vertices (top, bottom). Live views can resize just this last strip.
+typedef struct RSStandInfo {
+    float shadowMM, minimumMM;
+    int32_t rimStart, fixedIndexCount;
+} RSStandInfo;
+RSStandInfo rsPrintStandInfo(RSPrint model);
+// A fitted circular base. plan.baseHeightMM is independent of objectHeightMM.
+// Factor 1 means the smallest circle containing the top projection. Smaller
+// requests are limited by the actual contact patch, not by high overhangs.
+RSPrint rsPrintableFitted(const float *xyz,const uint8_t *rgb,int32_t count,
+                         float sourcePitch,RSPrintPlan plan,int32_t maxMaterials,float factor);
 RSPrintColors rsPrintColors(RSPrint model);
 // Horizontal cross-section in exactly the XY coordinates of the print file.
 // offsets contains loopCount+1 point indices. Each closed path omits its

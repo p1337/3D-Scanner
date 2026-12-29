@@ -9,6 +9,11 @@ struct CalculationOptions: View {
     @State private var settings:PrintSettings
     @State private var photos:Bool
     @State private var heightText:String
+    @State private var standDraft:StandDraft?
+    let points:[Point]
+    let spacing:Float
+    let existing:PrintObject?
+    let swatches:[Color]
     @FocusState private var typing:Bool
     let hasPhotos:Bool
     let originalHeight:Double
@@ -16,9 +21,14 @@ struct CalculationOptions: View {
     let apply:(ModelQuality,Bool,PrintSettings?,Bool)->Void
 
     init(quality:ModelQuality,photos:Bool,hasPhotos:Bool,originalHeight:Double,
-         current:PrintSettings?,printingOnly:Bool=false,
+         current:PrintSettings?,points:[Point],spacing:Float,existing:PrintObject?=nil,
+         swatches:[Color]=[],printingOnly:Bool=false,
          apply:@escaping (ModelQuality,Bool,PrintSettings?,Bool)->Void) {
         self.apply=apply
+        self.points=points
+        self.spacing=spacing
+        self.existing=existing
+        self.swatches=swatches
         self.hasPhotos=hasPhotos
         self.originalHeight=originalHeight
         self.printingOnly=printingOnly
@@ -103,6 +113,10 @@ struct CalculationOptions: View {
             }
         }
     }
+    private var standSummary:String {
+        let factor=Self.millimetres(settings.factor)
+        return "\(factor) × Kontur · \(Self.millimetres(settings.thickness)) mm dick"
+    }
     var body: some View {
         NavigationStack {
             Form {
@@ -120,11 +134,24 @@ struct CalculationOptions: View {
                             if !solid {settings.stand=false}
                         }.accessibilityIdentifier("print.closed")
                     }
-                    printChoice("Runder Sockel",detail:"5 mm hoch · Ø 1,5 × Schatten",selected:settings.stand) {
+                    printChoice("Runder Sockel",detail:settings.stand ? standSummary:nil,selected:settings.stand) {
                         settings.stand.toggle()
                         if settings.stand {solid=true}
                     }.accessibilityIdentifier("print.stand")
-                        .accessibilityHint("Der Sockel schließt die Oberfläche automatisch. Sein Durchmesser ist das 1,5-Fache des kleinsten Kreises um den Schatten des Motivs.")
+                        .accessibilityHint("Schließt das Modell automatisch. Größe und Dicke lassen sich in der 3D-Vorschau anpassen.")
+                    if settings.stand {
+                        Button {
+                            typing=false
+                            standDraft=StandDraft(plan:settings,points:points,spacing:spacing,source:existing,colors:swatches)
+                        } label:{
+                            HStack {
+                                Label("Größe & Dicke",systemImage:"slider.horizontal.3")
+                                Spacer()
+                                Image(systemName:"chevron.right").font(.footnote.weight(.semibold))
+                            }.frame(minHeight:44).contentShape(Rectangle())
+                        }.buttonStyle(.plain).foregroundStyle(palette.ink)
+                            .disabled(!valid).accessibilityIdentifier("print.customize")
+                    }
                 } header:{Text("3D-Druck")}
                 if hasPhotos && !solid {
                     Section {Toggle("Fototextur",isOn:$photos)}
@@ -156,7 +183,10 @@ struct CalculationOptions: View {
                 ToolbarItemGroup(placement:.keyboard) {Spacer();Button("Fertig"){typing=false}}
             }
         }
-        .presentationDetents([.height(580),.large])
+        .fullScreenCover(item:$standDraft) { draft in
+            StandEditor(input:draft) { changed in settings=changed }
+        }
+        .presentationDetents([.height(610),.large])
         .presentationDragIndicator(.visible)
         #if targetEnvironment(simulator) && DEBUG
         .onAppear {

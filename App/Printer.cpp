@@ -36,6 +36,7 @@ constexpr int maxTriangles=1050000;
 
 struct PrintMesh {
     printcolor::Palette materials;
+    RSStandInfo stand{};
     std::vector<RSVertex> vertices;
     std::vector<uint32_t> indices;
     Pt point(int i) const {
@@ -104,7 +105,7 @@ struct PrintMesh {
     // triangulation under the feet, trim the empty corners and continue the
     // one open perimeter to a circular rim. There is no interior cap, second
     // object or merely touching pair of shells for the slicer to interpret.
-    float addStand(float level,float pitch,float height) {
+    float addStand(float level,float pitch,float height,float thickness,float factor) {
         using footprint::XY;
         std::vector<XY> shadow;
         float high=level;
@@ -115,13 +116,28 @@ struct PrintMesh {
         const auto disk=footprint::enclosing(std::move(shadow));
         if(!(disk.square>0 && high>level+2*pitch))throw NoSolid{};
         const auto center=disk.center;
-        const double r=std::sqrt(disk.square),radius=r*1.5;
+        const double r=std::sqrt(disk.square);
         const float scale=height/(high-level);
-        const float bottom=level-5.f/scale;
+        const float bottom=level-thickness/scale;
         // A digital disk centred on a grid corner has a single, angularly
         // monotone boundary. It can also be clipped by the grid rectangle.
         const XY anchor{std::round(center.x/pitch),std::round(center.z/pitch)};
-        const double cut=r*1.205/pitch;
+        double cut=r*1.205/pitch;
+        if(factor>0) {
+            // Keep every planar cell touching the object, plus the half
+            // diagonal to the centre of that cell. Unlike the entire
+            // silhouette this lets wide arms overhang a small plinth.
+            double support=0;
+            for(size_t i=0;i<indices.size();i+=3) {
+                const auto a=point(indices[i]),b=point(indices[i+1]),c=point(indices[i+2]);
+                if(a.y==level && b.y==level && c.y==level)continue;
+                for(auto p:{a,b,c})if(p.y==level) {
+                    const XY offset=XY{p.x/pitch,p.z/pitch}-anchor;
+                    support=std::max(support,offset.square());
+                }
+            }
+            cut=std::max(2.,std::sqrt(support)+0.75);
+        }
         std::vector<uint64_t> edges;
         size_t used=0;
         for(size_t i=0;i<indices.size();i+=3) {
@@ -141,6 +157,7 @@ struct PrintMesh {
         std::sort(edges.begin(),edges.end());
         struct Mark {uint32_t index;double angle;};
         std::vector<Mark> rim;
+        double furthest=0;
         std::vector<bool> marked(vertices.size());
         for(size_t i=0;i<edges.size();i++) {
             if(i+1<edges.size() && edges[i+1]==edges[i]){i++;continue;}
@@ -148,11 +165,19 @@ struct PrintMesh {
                 marked[j]=true;
                 const auto p=point(j);
                 const XY off=XY{p.x,p.z}-center;
-                if(!(off.square()<radius*radius && off.square()>0))throw NoSolid{};
+                if(!(off.square()>0))throw NoSolid{};
+                furthest=std::max(furthest,off.square());
                 rim.push_back({j,std::atan2(off.z,off.x)});
             }
         }
         if(rim.size()<4)throw NoSolid{};
+        // A radial gap prevents zero-area triangles, even where an
+        // angular sample lands exactly on a corner of the patch.
+        const double minimum=std::sqrt(furthest)+std::max(0.10*pitch,0.0001*r);
+        const double radius=factor>0 ? std::max(r*factor,minimum):r*1.5;
+        if(!(radius*radius>furthest))throw NoSolid{};
+        stand.shadowMM=float(2*r*scale);
+        stand.minimumMM=float(2*minimum*scale);
         std::sort(rim.begin(),rim.end(),[](Mark a,Mark b){return a.angle<b.angle;});
         const double tau=6.2831853071795864769,unit=tau/512;
         const Pt up{0,1,0},down{0,-1,0};
@@ -160,6 +185,7 @@ struct PrintMesh {
             vertices.push_back({float(x),y,float(z),0,0,0,0,0,0,1});
             return uint32_t(vertices.size()-1);
         };
+        stand.fixedIndexCount=int32_t(indices.size());
         auto pole=vertex(center.x,bottom,center.z);
         struct Pair {uint32_t high,low;};
         auto ring=[&](double angle) {
@@ -198,6 +224,7 @@ struct PrintMesh {
         }
         for(auto& index:indices)index=remap[index];
         vertices.resize(compact);
+        stand.rimStart=int32_t(remap[pole]);
         return float(2*radius*scale);
     }
 
@@ -207,10 +234,13 @@ struct PrintMesh {
         const float total=objectHeight+baseHeight;
         if(b.size().y<pitch*2) throw NoSolid{};
         const float factor=total/b.size().y;
+        // A narrow base can leave asymmetrical overhangs. Keep the centre
+        // of the disk at the origin for the section and both live views.
+        const Pt origin=stand.shadowMM>0 ? point(stand.rimStart):b.center();
         for(auto& v:vertices) {
-            v.x=(v.x-b.center().x)*factor;
+            v.x=(v.x-origin.x)*factor;
             v.y=(v.y-b.lo.y)*factor;
-            v.z=(v.z-b.center().z)*factor;
+            v.z=(v.z-origin.z)*factor;
         }
         double volume6=0;
         for(size_t i=0;i<indices.size();i+=3) {
@@ -495,10 +525,10 @@ struct Refit {
 };
 
 RSPrint build(const std::vector<Pt>& points,Pt size,float sourcePitch,RSPrintPlan plan,float step,
-              const uint8_t* rgb,int limit,Refit* refit) {
+              const uint8_t* rgb,int limit,Refit* refit,float factor) {
     auto mesh=std::make_unique<PrintMesh>();
     const bool automatic=plan.baseShape==3;
-    float thickness=automatic?5.f:plan.baseShape==0?0:plan.baseHeightMM;
+    float thickness=automatic?(factor>0 ? plan.baseHeightMM:5.f):plan.baseShape==0?0:plan.baseHeightMM;
     float requested=(plan.baseShape==0 || automatic)?0:plan.baseWidthMM;
     float radius=std::clamp(sourcePitch/step*0.8f+0.9f+0.53f*(plan.bridge-1),1.35f,4.2f);
     const int r=int(std::ceil(radius));
@@ -648,7 +678,7 @@ RSPrint build(const std::vector<Pt>& points,Pt size,float sourcePitch,RSPrintPla
     std::vector<uint8_t>().swap(grid.vox);
     islands+=mesh->largest();
     const float topLevel=(level+.5f)*step;
-    if(automatic)baseWidth=mesh->addStand(topLevel,step,size.y);
+    if(automatic)baseWidth=mesh->addStand(topLevel,step,size.y,thickness,factor);
     mesh->checkEdges();
     if(colors) {
         const float baseTop=automatic?topLevel+step*.001f:base?(bottom+base-0.20f)*step:0;
@@ -662,14 +692,14 @@ RSPrint build(const std::vector<Pt>& points,Pt size,float sourcePitch,RSPrintPla
     for(size_t i=0;i<mesh->vertices.size();i++) actual.add(mesh->point(int(i)));
     auto mm=actual.size()*1000;
     if(std::abs(mm.y-total)>0.05f || !(mm.x>0 && mm.z>0)) throw NoSolid{};
-    if(automatic && (std::abs(mm.x-baseWidth)>.02f || std::abs(mm.z-baseWidth)>.02f))throw NoSolid{};
+    if(automatic && (mm.x+.02f<baseWidth || mm.z+.02f<baseWidth))throw NoSolid{};
     RSSurface surface{mesh->vertices.data(),mesh->indices.data(),int32_t(mesh->vertices.size()),
                       int32_t(mesh->indices.size()),step*0.001f,mesh.release()};
     return {surface,mm.x,mm.z,mm.y,float(volume),baseWidth,fraction,islands,1};
 }
 } // namespace
 
-static RSPrint printable(const float *xyz,const uint8_t *rgb,int32_t count,float sourcePitch,RSPrintPlan plan,int limit,int passes=2) {
+static RSPrint printable(const float *xyz,const uint8_t *rgb,int32_t count,float sourcePitch,RSPrintPlan plan,int limit,float factor=0,int passes=2) {
     if(!xyz || count<24 || count>750000 || !(sourcePitch>=0.0001f && sourcePitch<=0.2f) ||
        !(plan.objectHeightMM>=5 && plan.objectHeightMM<=5000) ||
        plan.baseShape<0 || plan.baseShape>3 || plan.detail<0 || plan.detail>2 ||
@@ -699,7 +729,7 @@ static RSPrint printable(const float *xyz,const uint8_t *rgb,int32_t count,float
         for(int attempt=0;attempt<5;attempt++) {
             try {
                 Refit refit;
-                auto result=build(points,size,inputPitch,plan,step,rgb,limit,passes>0?&refit:nullptr);
+                auto result=build(points,size,inputPitch,plan,step,rgb,limit,passes>0?&refit:nullptr,factor);
                 if(!refit.rejected)return result;
                 std::vector<Pt>().swap(points);
                 const size_t n=refit.samples.size();
@@ -715,7 +745,7 @@ static RSPrint printable(const float *xyz,const uint8_t *rgb,int32_t count,float
                     }
                 }
                 std::vector<uint32_t>().swap(refit.samples);
-                result=printable(subset.data(),rgb?colors.data():nullptr,int32_t(n),sourcePitch,plan,limit,passes-1);
+                result=printable(subset.data(),rgb?colors.data():nullptr,int32_t(n),sourcePitch,plan,limit,factor,passes-1);
                 if(!result.closed)return {};
                 result.rejectedIslands+=refit.rejected;
                 result.retainedFraction*=float(n)/count;
@@ -733,6 +763,17 @@ RSPrint rsPrintable(const float *xyz,int32_t count,float sourcePitch,RSPrintPlan
 RSPrint rsPrintableRGB(const float *xyz,const uint8_t *rgb,int32_t count,float sourcePitch,RSPrintPlan plan,int32_t maxMaterials) {
     if(!rgb || maxMaterials<2 || maxMaterials>8) return {};
     return printable(xyz,rgb,count,sourcePitch,plan,maxMaterials);
+}
+RSPrint rsPrintableFitted(const float *xyz,const uint8_t *rgb,int32_t count,float sourcePitch,
+                         RSPrintPlan plan,int32_t maxMaterials,float factor) {
+    if(plan.baseShape!=3 || !(factor>=0.5f && factor<=2.5f) ||
+       !(plan.baseHeightMM>=1 && plan.baseHeightMM<=30) ||
+       (maxMaterials!=0 && (!rgb || maxMaterials<2 || maxMaterials>8)))return {};
+    return printable(xyz,maxMaterials?rgb:nullptr,count,sourcePitch,plan,maxMaterials,factor);
+}
+RSStandInfo rsPrintStandInfo(RSPrint model) {
+    if(!model.closed || !model.surface.owner || !(model.baseWidthMM>0))return {};
+    return static_cast<const PrintMesh*>(model.surface.owner)->stand;
 }
 RSPrintColors rsPrintColors(RSPrint model) {
     if(!model.closed || !model.surface.owner) return {0,-1,nullptr,nullptr};

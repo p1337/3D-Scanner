@@ -281,13 +281,32 @@ struct PrintSettings: Codable, Equatable {
     var detail = 1
     var bridge = 1
     var colors = 4
+    var factor = 1.5
+    var thickness = 5.0
     var valid: Bool {
         (5...5000).contains(height) && (0...2).contains(detail) && (0...2).contains(bridge)
             && [0,2,3,4,5,6,8].contains(colors)
+            && (0.5...2.5).contains(factor) && (1...30).contains(thickness)
     }
-    var totalHeight: Double {height+(stand ? 5:0)}
+    var baseHeight: Double {stand ? thickness:0}
+    var totalHeight: Double {height+baseHeight}
     static func suggested(for height: Double) -> Self {
         Self(height:min(180,max(5,height.rounded())))
+    }
+}
+
+// Existing projects predate adjustable stands. Preserve the original
+// dimensions and the user's choice of printing without a pedestal.
+extension PrintSettings {
+    init(from decoder:Decoder) throws {
+        let c=try decoder.container(keyedBy:CodingKeys.self)
+        height=try c.decode(Double.self,forKey:.height)
+        stand=try c.decode(Bool.self,forKey:.stand)
+        detail=try c.decode(Int.self,forKey:.detail)
+        bridge=try c.decode(Int.self,forKey:.bridge)
+        colors=try c.decode(Int.self,forKey:.colors)
+        factor=try c.decodeIfPresent(Double.self,forKey:.factor) ?? 1.5
+        thickness=try c.decodeIfPresent(Double.self,forKey:.thickness) ?? 5
     }
 }
 

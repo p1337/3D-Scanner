@@ -48,14 +48,15 @@ struct PrintSectionView:View {
 
     init(model:PrintObject) {
         self.model=model
-        _height=State(initialValue:model.settings.stand ? 5.1:model.settings.totalHeight/2)
+        _height=State(initialValue:model.settings.stand ? model.settings.thickness+0.1:model.settings.totalHeight/2)
     }
-    private var mid:Double {(model.settings.stand ? 5:0)+model.settings.height/2}
+    private var mid:Double {model.settings.baseHeight+model.settings.height/2}
     private var limit:Double {model.settings.totalHeight-0.01}
     private var label:String {height.formatted(.number.precision(.fractionLength(0...2)))+" mm"}
 
     private var diagram:some View {
-        let width=CGFloat(model.data.widthMM),depth=CGFloat(model.data.depthMM)
+        let span=CGFloat(model.standInfo.shadowMM)
+        let width=max(span,CGFloat(model.data.widthMM)),depth=max(span,CGFloat(model.data.depthMM))
         let radius=CGFloat(model.data.baseWidthMM)/2
         let ink=palette.ink,fill=palette.fill
         let section=cut
@@ -134,8 +135,8 @@ struct PrintSectionView:View {
                     .accessibilityIdentifier("section.height")
                 HStack(spacing:6) {
                     if model.settings.stand {
-                        preset("Sockel",2.5,"base")
-                        preset("Kontakt",5.1,"contact")
+                        preset("Sockel",model.settings.thickness/2,"base")
+                        preset("Kontakt",model.settings.thickness+0.1,"contact")
                     } else {preset("Unten",0.1,"lower")}
                     preset("Mitte",mid,"middle")
                     preset("Oben",model.settings.totalHeight-model.settings.height*0.1,"upper")
