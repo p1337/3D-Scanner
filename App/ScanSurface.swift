@@ -126,6 +126,15 @@ final class ScanSurface {
         return (pose,fit)
     }
 
+    func stabilize(_ pixels:inout Data,pose:simd_float4x4,time:Double) {
+        _=withUnsafeBytes(of:pose) { p in
+            pixels.withUnsafeMutableBytes { (bytes:UnsafeMutableRawBufferPointer) in
+                rsMapStabilize(map,p.bindMemory(to:Float.self).baseAddress,time,
+                               bytes.bindMemory(to:UInt8.self).baseAddress,Int32(bytes.count))
+            }
+        }
+    }
+
     func inspect(_ depth:DepthSnapshot,pose:simd_float4x4,step:Int) -> Data? {
         let w=(depth.width+step-1)/step,h=(depth.height+step-1)/step
         var buffer=Data(count:w*h*4)

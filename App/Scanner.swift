@@ -112,7 +112,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     }()
     var view: SCNView {
         #if targetEnvironment(simulator) && DEBUG
-        if Fixture.mode=="advanced" || Fixture.mode=="coverage" || Fixture.mode=="finish" {return depthView}
+        if Fixture.idleControls || Fixture.mode=="coverage" || Fixture.mode=="finish" {return depthView}
         #endif
         return direct ? depthView:arView
     }
@@ -147,10 +147,21 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         }
     }
 
-    private func clearOverlay() {
+    // One missing depth callback must not blink a valid, AR-anchored
+    // surface off and on. A flat depth mask never coasts across motion.
+    private var coatingRevision:UInt64=0
+    private func clearOverlay(brief:Bool=false) {
         DispatchQueue.main.async {
-            if self.overlayImage != nil {self.overlayImage=nil}
-            self.coating.geometry=nil
+            let at=self.coatingRevision
+            let clear={ [weak self] in
+                guard let self,at==self.coatingRevision else {return}
+                self.coatingRevision &+= 1
+                if self.overlayImage != nil {self.overlayImage=nil}
+                self.coating.geometry=nil
+            }
+            if brief && self.coating.geometry != nil {
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.12,execute:clear)
+            } else {clear()}
         }
     }
     private let raw = DirectLiDAR()
@@ -231,7 +242,11 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     @Published var paused = false
     @Published var pointsOnly = false
     @Published var name: String?
-    @Published var distance = "Bis 5 m"
+    @Published private(set) var laserCM:Int?
+    @Published private(set) var lens=ScanLens()
+    private var measuredLens:ScanLens?
+    private var laser=LaserReadout()
+    private var lastLaser = -Double.infinity
     @Published var performance = "LiDAR"
     @Published var dark = false
     @Published var grayscale = false
@@ -260,7 +275,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             if outOfRange {return "Motiv zu weit weg · Reichweite erhöhen oder näher heran"}
             if weakStructure { return "Wenig Struktur · eine Ecke oder Kante ins Bild nehmen" }
             if grayscale { return "LiDAR in S/W · nah hell, fern dunkel" }
-            return "Start Scan legt ein neues Projekt an"
+            return ""
         }
         return status
     }
@@ -269,7 +284,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         guard !visible else { return }
         visible = true
         #if targetEnvironment(simulator) && DEBUG
-        if ["advanced","coverage","finish"].contains(Fixture.mode ?? "") {
+        if Fixture.idleControls || ["coverage","finish"].contains(Fixture.mode ?? "") {
             Task { @MainActor in await self.exerciseRefinement() }
             return
         }
@@ -340,6 +355,20 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                 return
             }
             let config = ARWorldTrackingConfiguration()
+            // Select a real calibrated wide-angle stream advertised by ARKit.
+            // Prefer a whole 4:3 frame and 60 fps. Use the system default
+            // if this generation exposes no matching wide-angle format.
+            let wide=ARWorldTrackingConfiguration.supportedVideoFormats.filter { format in
+                let pixels=format.imageResolution
+                return format.captureDeviceType == .builtInWideAngleCamera &&
+                    pixels.width*3==pixels.height*4 && format.framesPerSecond>=30
+            }
+            if let format=wide.min(by: { a,b in
+                func cost(_ size:CGSize,_ fps:Int) -> CGFloat {
+                    abs(size.width-1920) + (fps<60 ? 4000:0)
+                }
+                return cost(a.imageResolution,a.framesPerSecond)<cost(b.imageResolution,b.framesPerSecond)
+            }) {config.videoFormat=format}
             config.frameSemantics = .sceneDepth
             config.worldAlignment = .gravity
             config.isLightEstimationEnabled = true
@@ -751,6 +780,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             let matrix = frame.camera.intrinsics
             let w = Float(CVPixelBufferGetWidth(image)), h = Float(CVPixelBufferGetHeight(image))
             let k = SIMD4<Float>(matrix[0].x/w,matrix[1].y/h,(matrix[2].x+0.5)/w,(matrix[2].y+0.5)/h)
+            self.calibrate(k,width:Int(w),height:Int(h))
             let gray = dim || self.forceGray
             // Help with the initial AR map only. Never cover valid grayscale
             // depth or block start while the LiDAR-only fallback can track.
@@ -768,21 +798,22 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             // visual world map must never disable a valid depth-only scan.
             guard let data = frame.sceneDepth ?? frame.smoothedSceneDepth,
                   let depth = DepthSnapshot(depth:data.depthMap,quality:data.confidenceMap,intrinsics:k,minimum:min(1,self.selectedMinimum)) else {
-                self.clearOverlay()
+                self.updateLaser(nil,time:time)
+                self.clearOverlay(brief:trackingOK && !gray)
                 self.report(nil,time:time,dim:dim,gray:gray,tracking:trackingOK ? "ARKit" : "Sucht",
                             calibration:"ARKit")
                 self.show(nil,gray:gray,dark:dim,time:time)
                 if self.draft != nil { self.message("Kein Tiefensignal · anhalten oder sichern") }
-                else { self.message(dim ? "Keine Tiefe · oben „LiDAR S/W“ wählen" : "Warte auf LiDAR") }
+                else { self.message(dim ? "Keine Tiefe · in Optionen „LiDAR S/W“ wählen" : "Warte auf LiDAR") }
                 return
             }
             var input: FrameInput?
             if let quality = data.confidenceMap, !gray {
                 input = FrameInput(depth:data.depthMap,confidence:quality,color:image,intrinsics:matrix)
             }
-            self.report(depth,time:time,dim:dim,gray:gray || input == nil,tracking:trackingOK ? "ARKit" : "Tiefenabgleich",
+            self.report(depth,time:time,dim:dim,gray:gray,tracking:trackingOK ? "ARKit" : "Tiefenabgleich",
                         calibration:"ARKit")
-            self.show(depth,gray:gray || input == nil,dark:dim,time:time)
+            self.show(depth,gray:gray,dark:dim,time:time)
             self.process(depth:depth,input:input,ar:frame.camera.transform,reliable:trackingOK,time:time,hot:hot,photo:image)
         }
     }
@@ -802,6 +833,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                 k = lens
                 source = "Videokalibrierung"
             } else {
+                self.updateLaser(nil,time:time)
                 self.clearOverlay()
                 self.report(nil,time:time,dim:false,gray:true,tracking:"Wartet",calibration:"Fehlt")
                 self.message("Nur Vorschau · Kamerakalibrierung fehlt")
@@ -817,6 +849,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                 return
             }
             guard let depth = DepthSnapshot(depth:metric.depthDataMap,quality:nil,intrinsics:k) else {
+                self.updateLaser(nil,time:time)
                 self.clearOverlay()
                 self.report(nil,time:time,dim:false,gray:true,tracking:"Wartet",calibration:source)
                 self.message("Warte auf Tiefendaten")
@@ -828,10 +861,33 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         }
     }
 
+    private func calibrate(_ k:SIMD4<Float>,width:Int,height:Int) {
+        guard let next=ScanLens.calibrated(k,width:width,height:height) else {return}
+        // Ignore small changes in intrinsics as autofocus moves. Otherwise
+        // every focus adjustment changes both the crop and AR viewport.
+        if let old=measuredLens,abs(old.aspect-next.aspect)<0.001,
+           abs((old.nativeMM ?? 0)-(next.nativeMM ?? 0))<1.6 {return}
+        measuredLens=next
+        DispatchQueue.main.async {self.lens=next}
+    }
+    private func updateLaser(_ distance:Float?,time:Double) {
+        let amount=laser.update(metres:distance,time:time)
+        guard distance==nil || time-lastLaser>=0.075 else {return}
+        lastLaser=time
+        let outside=(distance ?? 0)>selectedRange
+        DispatchQueue.main.async {
+            guard self.visible else {return}
+            if self.laserCM != amount {self.laserCM=amount}
+            if self.outOfRange != outside {self.outOfRange=outside}
+        }
+    }
+
     private func process(depth: DepthSnapshot, input: FrameInput?, ar: simd_float4x4?,
                          reliable: Bool, time: Double, hot: Bool, photo: CVPixelBuffer? = nil,orientation: MotionReading? = nil) {
+        if direct || measuredLens==nil {calibrate(depth.k,width:depth.width,height:depth.height)}
+        updateLaser(depth.value.count>=80 ? depth.center.map{simd_length($0)}:nil,time:time)
         guard depth.value.count >= 80 else {
-            clearOverlay()
+            clearOverlay(brief:reliable && !wasGray)
             let issue=depth.range?.problem ?? .noReturn
             message(issue.title+" · 20 cm bis 5 m Abstand")
             return
@@ -840,14 +896,10 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             if time-lastRender>0.13 {
                 lastRender=time
                 let range=selectedRange
-                let distance=depth.center.map {simd_length($0)}
-                let readout=distance.map { String(format:"%.2f m",$0).replacingOccurrences(of:".",with:",") }
                 let mask=(range<4.999 || selectedMinimum>1) ?
                     ScanDisplay.excluded(depth,range:range,minimum:selectedMinimum):nil
                 DispatchQueue.main.async {
                     guard !self.active else {return}
-                    self.distance=readout ?? "Bis "+range.scanDistance
-                    self.outOfRange=(distance ?? 0)>range
                     if mask != nil || self.overlayImage != nil {self.overlayImage=mask}
                 }
             }
@@ -876,7 +928,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         }
         guard let pose=measured else {
             recordTracking(time:time,valid:false)
-            clearOverlay()
+            clearOverlay(brief:reliable && !wasGray)
             message(pivot?.warning ?? (tracking.lacksAnchor ? "Startfläche zu glatt · an einer Ecke neu starten" :
                     "Zu wenig Struktur · zurück zur letzten Ecke"))
             return
@@ -891,8 +943,9 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             if paintCoverage && !renderPoints && time-lastOverlay>(hot ? 0.18:0.09) {
                 let step=hot ? 2:1
                 lastOverlay=time
-                if let pixels=surface.inspect(depth,pose:transform,step:step) {
-                    present(pixels,surface:surface,depth:depth,step:step,world:reliable && input != nil ? ar:nil)
+                if var pixels=surface.inspect(depth,pose:transform,step:step) {
+                    surface.stabilize(&pixels,pose:transform,time:time)
+                    present(pixels,surface:surface,depth:depth,step:step,world:reliable && !wasGray ? ar:nil)
                 } else {clearOverlay()}
             }
             return
@@ -945,9 +998,10 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             return
         }
         let stats=surface.latest
-        if let overlay {
+        if var overlay {
             lastOverlay=time
-            present(overlay,surface:surface,depth:depth,step:step,world:reliable && input != nil ? ar:nil)
+            surface.stabilize(&overlay,pose:transform,time:time)
+            present(overlay,surface:surface,depth:depth,step:step,world:reliable && !wasGray ? ar:nil)
         }
         if pivot != nil {method="Standscan"}
         else if !pose.viaAR {method="LiDAR · ICP"}
@@ -1025,12 +1079,16 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         DispatchQueue.main.async {
             defer {self.frameSlot.signal()}
             guard self.visible,self.active,!self.pointsOnly else {return}
+            self.coatingRevision &+= 1
+            SCNTransaction.begin()
+            SCNTransaction.disableActions=true
             if let world,mesh != nil {
                 // Camera-to-world of this exact exposure. ARSCNView projects
                 // the mesh again at 60/120 Hz even when LiDAR runs slower.
                 self.coating.simdTransform=world
             }
             self.coating.geometry=mesh
+            SCNTransaction.commit()
             if image != nil || self.overlayImage != nil {self.overlayImage=image}
         }
     }
@@ -1066,7 +1124,11 @@ extension Scanner {
             process(depth:initial,input:nil,ar:pose,reliable:true,time:1,hot:false)
             await withCheckedContinuation { wait in DispatchQueue.main.async {wait.resume()} }
             guard ready else {throw RecordIssue.corrupt}
-            if Fixture.mode=="advanced" {Fixture.report(check);return}
+            if Fixture.idleControls {
+                guard let spot=laserCM,spot>30,spot<500,lens.nativeMM != nil else {throw RecordIssue.corrupt}
+                Fixture.report(check+" · aim \(spot) cm · native wide \(lens.aspect)")
+                return
+            }
             start(radius:nil,spacing:0.01,vision:false,frequency:2,adaptive:true)
             for i in 0...5 {
                 let frame=try Fixture.sensor()

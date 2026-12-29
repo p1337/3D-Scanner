@@ -44,7 +44,7 @@ final class DepthSnapshot {
             for dy in -r...r where probe == nil {
                 for dx in -r...r {
                     let x = w/2+dx, y = h/2+dy
-                    guard image.gray![y*w+x] != 0 else { continue }
+                    guard x>=0,x<w,y>=0,y<h,image.gray![y*w+x] != 0 else { continue }
                     let z = data.load(fromByteOffset:y*row+4*x,as:Float.self)
                     let u = (Float(x)+0.5)/Float(w), v = (Float(y)+0.5)/Float(h)
                     probe = V((u-k.z)*z/k.x,(k.w-v)*z/k.y,-z)

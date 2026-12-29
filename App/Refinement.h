@@ -35,6 +35,9 @@ RSMapStats rsMapIntegrate(void *map,RSDepth depth,const float *pose,const void *
                           int32_t sampleCount,int32_t step,uint8_t *rgba,int32_t bytes);
 // A display mode changes only the preview. 0 quality, 1 shaded range,
 // 2 camera-space surface normals. Reprojection never integrates or erases.
+// Stabilize display colour in the previous camera's coordinates. The input
+// validity mask, measured point colours and map statistics never change.
+int32_t rsMapStabilize(void *map,const float *pose,double time,uint8_t *rgba,int32_t bytes);
 void rsMapPaintMode(void *map,int32_t mode);
 int32_t rsMapReproject(void *map,RSDepth depth,const float *pose,int32_t step,uint8_t *rgba,int32_t bytes);
 // Interleave camera-local XYZ and linear RGBA (seven floats per vertex).

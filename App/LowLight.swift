@@ -259,34 +259,10 @@ struct LightBar: View {
     @ObservedObject var scanner: Scanner
     @ObservedObject var lamp: ScanLight
     let level: Double
-    let switchMode: () -> Void
-
-    private func sensor(_ title: String,_ symbol: String,_ depth: Bool) -> some View {
-        let chosen = depth == scanner.direct
-        return Button {
-            if !chosen { switchMode() }
-        } label: {
-            Label(title,systemImage:symbol)
-                .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.82)
-                .padding(.horizontal,11).frame(minHeight:38)
-                .foregroundStyle(chosen ? Color.black:Color.white)
-                .background(chosen ? Color.accentColor:Color.clear,in:Capsule())
-                .contentShape(Capsule())
-        }.buttonStyle(.plain)
-            .accessibilityAddTraits(chosen ? .isSelected:[])
-            .accessibilityHint(depth ? "Direktes LiDAR-Tiefenbild ohne Farbkamera." : "ARKit mit Farbe und automatischem Tiefenbild.")
-    }
 
     var body: some View {
         VStack(spacing:8) {
             HStack(spacing:10) {
-                if !scanner.active {
-                    HStack(spacing:2) {
-                        sensor("Auto","camera",false)
-                        sensor("LiDAR S/W","circle.lefthalf.filled",true)
-                    }.padding(4).background(.black.opacity(0.67),in:Capsule())
-                        .overlay(Capsule().stroke(.white.opacity(0.20)))
-                }
                 if scanner.active {
                     Button { scanner.takePhoto() } label: {
                         HStack(spacing:8) {

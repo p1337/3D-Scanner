@@ -48,7 +48,7 @@ mode="$1"
 rm -f "$root/error.txt" "$root/$mode.ready"
 xcrun simctl launch --terminate-running-process "$device" "$bundle" "--rs-test-$mode"
     attempts=75
-    if [[ "$mode" == movie || "$mode" == photoModel ]]; then attempts=180; fi
+    if [[ "$mode" == advanced || "$mode" == rangePanel || "$mode" == sensorOptions || "$mode" == movie || "$mode" == photoModel ]]; then attempts=180; fi
     if [[ "$mode" == darkScan || "$mode" == vision || "$mode" == privacy || "$mode" == colorPrint || "$mode" == pivot || "$mode" == liveColor || "$mode" == cutout || "$mode" == metric || "$mode" == finish || "$mode" == axes || "$mode" == quickResult || "$mode" == processing ]]; then attempts=305; fi
     if [[ "$mode" == movieFull || "$mode" == flight ]]; then attempts=1140; fi
     if [[ "$mode" == studio ]]; then attempts=1500; fi

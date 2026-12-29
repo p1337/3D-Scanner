@@ -69,7 +69,6 @@ struct ScannerHome: View {
 }
 
 struct Capture: View {
-    @Environment(\.scanPalette) private var palette
     let openLibrary: () -> Void
     let reset: () -> Void
     @EnvironmentObject private var documents:Storage
@@ -98,8 +97,12 @@ struct Capture: View {
     @AppStorage("scanRange") private var range=5.0
     @AppStorage("minDepthQuality") private var minimum=1
     @AppStorage("scanCoverStyle") private var coverStyle=CoverStyle.quality
+    @AppStorage("scanFraming") private var framing=CameraFraming.wide
     @AppStorage("liveCoverage") private var coverage=true
     @State private var options = false
+    @State private var editControl:ScanOptions.Adjustment?
+    @State private var adjustmentFrame=CGRect.zero
+    @State private var requestedSensor:Bool?
     @State private var guidance = false
     @State private var detent = PresentationDetent.medium
     @State private var station = false
@@ -134,7 +137,7 @@ struct Capture: View {
             if !room {station=false}
         })
         return AnyView(ScanOptions(spacing:$spacing,distance:$range,minimum:$minimum,subject:mode,
-                                   filter:$depthFilter,direct:scanner.direct))
+                                   filter:$depthFilter,direct:scanner.direct,active:$editControl))
     }
 
     private var fixed: Bool { scanner.direct && room && station }
@@ -148,48 +151,21 @@ struct Capture: View {
 
     private var viewfinder: some View {
         ZStack {
-            Live(scanner: scanner).ignoresSafeArea()
-            if scanner.grayscale && !scanner.pointsOnly, let image = scanner.depthImage {
-                GeometryReader { geo in
-                    Image(uiImage:image).resizable().scaledToFill()
-                        .frame(width:geo.size.width,height:geo.size.height).clipped()
-                }.ignoresSafeArea().allowsHitTesting(false)
-            }
-            if !scanner.pointsOnly,let overlay=scanner.overlayImage, !scanner.active || coverage {
-                GeometryReader { geo in
-                    Image(uiImage:overlay).resizable().scaledToFill()
-                        .frame(width:geo.size.width,height:geo.size.height).clipped()
-                }.ignoresSafeArea().allowsHitTesting(false)
-            }
+            CameraWindow(scanner:scanner,framing:framing,coverage:coverage)
             ViewfinderShade()
             ScanControls(active: scanner.active, paused: scanner.paused, pointsOnly: scanner.pointsOnly, depthOnly:scanner.grayscale,
                          room: room, ready: scanner.active || ready,
                          title: scanner.name ?? "RaumScan",
                          status: prompt,
-                         distance: scanner.active ? "\(scanner.count.formatted()) Punkte" : scanner.distance,
+                         distance: scanner.active ? "\(scanner.count.formatted()) Punkte" : "",
                          info: scanner.active ? scanner.performance : (scanner.grayscale ? "LiDAR S/W":"LiDAR"),
                          primary: shutter, left: {
                 if scanner.active { scanner.togglePause() } else { openLibrary() }
             }, right: {
                 if scanner.active { scanner.togglePoints() } else { detent = .medium; options = true }
-            }, select: { room = $0 }, unavailable: { guidance = true },adjustment:adjustments)
+            }, select: { room = $0 }, unavailable: { guidance = true },adjustment:adjustments,showCrosshair:false)
             VStack {
-                LightBar(scanner:scanner,lamp:scanner.lamp,level:level) {
-                    scanner.close()
-                    direct = !scanner.direct
-                    switchSensor(false)
-                }
-                if room && scanner.direct && !scanner.active {
-                    HStack {
-                        Button { station.toggle() } label: {
-                            Label(station ? "Standscan · nur drehen":"Standscan",systemImage:station ? "checkmark.circle.fill":"arrow.triangle.2.circlepath.camera")
-                                .font(.subheadline.bold()).padding(.horizontal,13).frame(minHeight:40)
-                                .foregroundStyle(Color.white)
-                                .background(station ? palette.fill:Color.black.opacity(0.72),in:Capsule())
-                        }.accessibilityHint("Für ein festes Stativ. Beim Gehen ausschalten.")
-                        Spacer()
-                    }
-                }
+                LightBar(scanner:scanner,lamp:scanner.lamp,level:level)
                 if map, scanner.active, let guide = scanner.scanMap, !scanner.pointsOnly {
                     HStack { ScanGuide(map:guide); Spacer() }
                 }
@@ -215,7 +191,16 @@ struct Capture: View {
 
     private var captureSession: some View {
         viewfinder.disabled(scanner.busy)
+        .coordinateSpace(name:"camera-hit")
+        .onPreferenceChange(AdjustmentBounds.self) {adjustmentFrame=$0}
+        .simultaneousGesture(SpatialTapGesture(coordinateSpace:.named("camera-hit")).onEnded {value in
+            if editControl != nil && !adjustmentFrame.contains(value.location) {editControl=nil}
+        })
         .onAppear {
+            #if targetEnvironment(simulator) && DEBUG
+            if Fixture.mode=="rangePanel" {editControl = .range}
+            if Fixture.mode=="sensorOptions" {options=true}
+            #endif
             configure()
             scanner.setOverview(map && orbitOverview)
             scanner.prepare()
@@ -255,8 +240,14 @@ struct Capture: View {
             }
         }
         .onChange(of:scanner.switchSuggested) { _, _ in attemptFallback() }
-        .onChange(of:options) { _, _ in attemptFallback() }
-        .onChange(of:guidance) { _, _ in attemptFallback() }
+        .onChange(of:options) { _, opened in
+            if opened {editControl=nil}
+            attemptFallback()
+        }
+        .onChange(of:guidance) { _, opened in
+            if opened {editControl=nil}
+            attemptFallback()
+        }
         .onChange(of:depthFilter) { _, value in scanner.setFilter(value) }
         .onChange(of:forceGray) { _, value in scanner.setGray(value) }
     }
@@ -264,7 +255,20 @@ struct Capture: View {
     private var settings: some View {
         NavigationStack {
             Form {
-                Section {
+                Section("Kamera") {
+                    Picker("Aufnahmemodus",selection:Binding<Bool>(
+                        get:{requestedSensor ?? scanner.direct},
+                        set:{ target in
+                            guard target != scanner.direct else {return}
+                            requestedSensor=target
+                            options=false
+                        })) {
+                            Text("Automatisch").tag(false)
+                            Text("LiDAR S/W").tag(true)
+                        }.pickerStyle(.segmented).accessibilityIdentifier("scan.sensor")
+                    Picker("Bildausschnitt",selection:$framing) {
+                        ForEach(CameraFraming.allCases,id:\.self) {Text($0.description).tag($0)}
+                    }
                     NavigationLink {
                         SensorPanel(scanner:scanner,version:appVersion,fixed:fixed)
                             .onAppear { detent = .large }
@@ -327,7 +331,9 @@ struct Capture: View {
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     Toggle("Haptik bei Trackingverlust und Rückkehr",isOn:$feedback)
-                    Toggle("Immer S/W-Tiefenbild",isOn:$forceGray).disabled(scanner.direct)
+                    if !scanner.direct {
+                        Toggle("Auch bei Licht Tiefe in S/W anzeigen",isOn:$forceGray)
+                    }
                     Toggle("Objekt mit Vision freistellen",isOn:$useVision).disabled(subject != .object || scanner.direct)
                     Text("Ein kleinerer Punktabstand speichert mehr Punkte. Die tatsächliche Genauigkeit hängt von Abstand, Licht und Oberfläche ab.").font(.footnote)
                     if room {
@@ -336,7 +342,7 @@ struct Capture: View {
                             Text("Bei langen Scans vergrößert sich der Punktabstand schrittweise bis 80 mm. Gespeicherte Einzelbilder behalten die ursprüngliche Tiefenauflösung.").font(.footnote)
                         }
                     }
-                    Text("Im Dunkeln zeigt Auto die Tiefe in Graustufen. „LiDAR S/W“ nutzt den Tiefensensor direkt. Langsam an Kanten entlang bewegen. Eine einzelne glatte Fläche gibt zu wenig Halt.").font(.footnote)
+                    Text("Im Dunkeln zeigt „Automatisch“ die Tiefe in Graustufen. „LiDAR S/W“ nutzt den Tiefensensor direkt. Langsam an Kanten entlang bewegen. Eine einzelne glatte Fläche gibt zu wenig Halt.").font(.footnote)
                 }
                 Section {
                     Toggle("Fototextur nach Stopp",isOn:$autoPhotoTexture)
@@ -348,7 +354,7 @@ struct Capture: View {
                         Text("4 / s").tag(4)
                     }.pickerStyle(.segmented)
                 } header: { Text("Einzelbilder und Tiefendaten") } footer: {
-                    Text("Bei „Manuell“ wird nur mit der Kamerataste oben links ein Bild gesichert. Sie funktioniert auch zusätzlich zu den automatischen Aufnahmen. Auto sichert unbeschnittene Kamerabilder als JPEG, der direkte LiDAR-Modus speichert S/W-Tiefenbilder als PNG. Bilder können auch Personen und Hintergründe außerhalb des Zuschnitts zeigen.")
+                    Text("Bei „Manuell“ wird nur mit der Kamerataste oben links ein Bild gesichert. Sie funktioniert auch zusätzlich zu den automatischen Aufnahmen. „Automatisch“ sichert unbeschnittene Kamerabilder als JPEG, der direkte LiDAR-Modus speichert S/W-Tiefenbilder als PNG. Bilder können auch Personen und Hintergründe außerhalb des Zuschnitts zeigen.")
                 }
                 Section("Projektdaten") {
                     LabeledContent("Standort", value: scanner.accuracy.map { "± \(Int($0)) m" } ?? "Nicht verfügbar")
@@ -371,7 +377,7 @@ struct Capture: View {
                     .toolbar { Button("Fertig") { guidance = false } }
             }
         }
-        .sheet(isPresented:$options) { settings }
+        .sheet(isPresented:$options,onDismiss:changeSensor) {settings}
         .confirmationDialog("Aufnahme ohne Punkte verwerfen?", isPresented: $discard) {
             Button("Verwerfen", role: .destructive) { scanner.discard(done: reset) }
         }
@@ -397,8 +403,18 @@ struct Capture: View {
         }.padding(17).frame(maxWidth:310).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
     }
 
+    private func changeSensor() {
+        guard let target=requestedSensor else {return}
+        requestedSensor=nil
+        guard target != scanner.direct,!scanner.active else {return}
+        scanner.close()
+        if !target {forceGray=false}
+        direct=target
+        switchSensor(false)
+    }
+
     private func attemptFallback() {
-        guard scanner.switchSuggested, fallback, allowFallback, !options, !guidance, !scanner.permissionDenied,
+        guard requestedSensor == nil, scanner.switchSuggested, fallback, allowFallback, !options, !guidance, !scanner.permissionDenied,
               !scanner.active, !scanner.direct, !scanner.lamp.on, !scanner.ready else { return }
         scanner.close()
         switchSensor(true)
@@ -412,6 +428,7 @@ struct Capture: View {
     }
 
     private func shutter() {
+        editControl=nil
         if !scanner.active {
             guard ready else {return}
             let person=subject == .person

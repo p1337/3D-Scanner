@@ -34,6 +34,7 @@ struct ScanControls: View {
     var select: (Bool) -> Void
     var unavailable: (() -> Void)? = nil
     var adjustment: AnyView? = nil
+    var showCrosshair=true
 
     @Environment(\.scanPalette) private var palette
     var accent: Color { palette.ink }
@@ -51,15 +52,17 @@ struct ScanControls: View {
                         Text(info).font(.caption).bold().foregroundColor(accent)
                     }.padding(.horizontal, 22).padding(.top, 14)
                     Spacer()
-                    if !compact {
+                    if !compact && !distance.isEmpty {
                         Text(distance).font(.subheadline).bold()
                             .padding(.horizontal, 14).padding(.vertical, 7)
                             .background(Color.black.opacity(0.52)).clipShape(Capsule())
                             .padding(.bottom, 12)
                     }
-                    Text(status).font(.subheadline).lineLimit(2)
-                        .multilineTextAlignment(.center).padding(.horizontal, 14)
-                        .padding(.bottom, compact ? 5 : 10)
+                    if !status.isEmpty {
+                        Text(status).font(.subheadline).lineLimit(2)
+                            .multilineTextAlignment(.center).padding(.horizontal,14)
+                            .shadow(color:.black,radius:2).padding(.bottom,compact ? 5:8)
+                    }
                     if let adjustment {
                         adjustment
                     } else if !active {
@@ -85,11 +88,12 @@ struct ScanControls: View {
                             }.frame(width: 116).contentShape(Rectangle())
                         }.buttonStyle(.plain).disabled(!ready && unavailable == nil).opacity(ready ? 1 : 0.62)
                         .accessibilityLabel(active ? "Stopp" : ready ? "Start Scan":"Sensorcheck öffnen")
+                        .accessibilityHint(active || !ready ? "":"Legt ein neues Projekt an")
                         side(active ? (pointsOnly ? (depthOnly ? "Tiefe":"Kamera") : "Punkte") : "Optionen",
                              active ? (pointsOnly ? (depthOnly ? "circle.lefthalf.filled":"camera") : "cube") : "slider.horizontal.3", right)
                     }.padding(.top, compact ? 6 : 13).padding(.bottom, compact ? 6 : 14)
                 }
-                if !compact {
+                if !compact && showCrosshair {
                     ZStack {
                         Rectangle().fill(Color.white).frame(width: 18,height: 2)
                         Rectangle().fill(Color.white).frame(width: 2,height: 18)

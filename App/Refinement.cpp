@@ -172,6 +172,87 @@ struct Fit {
     }
 };
 
+// Display-only temporal filter. Sampling the last screen at the same pixel
+// causes trails on pans. Instead reproject each measured point into the
+// previous camera and accept history only when both depths agree. Never
+// generate alpha for invalid or masked pixels, even for one frame.
+struct ColourHistory {
+    struct Pixel {
+        float z;
+        V normal;
+        std::array<uint8_t,4> rgba;
+    };
+    int width=0,height=0,mode=-1;
+    float fx=0,fy=0,cx=0,cy=0;
+    double last=0;
+    std::array<float,16> previous{};
+    std::vector<Pixel> front,back;
+
+    int apply(const Raster& raster,const Pose& pose,int style,double time,uint8_t *rgba) {
+        const double dt=time-last;
+        const Pose old(previous.data());
+        const bool available=dt>0 && dt<=0.24 && mode==style &&
+            front.size()==size_t(width)*height && old.rigid() &&
+            old.c.dot(pose.c)>0.88f && (old.t-pose.t).sq()<0.25f;
+        const float amount=available ? std::min(.82f,float(std::exp(-dt/0.145))):0.f;
+        back.resize(raster.data.size());
+        int mixed=0;
+        // A rigid change of camera needs one basis per frame.
+        const V a=old.inverseRotate(pose.a),b=old.inverseRotate(pose.b),c=old.inverseRotate(pose.c);
+        const V shift=old.local(pose.t);
+        for(size_t i=0;i<raster.data.size();i++) {
+            const Obs& sample=raster.data[i];
+            uint8_t* dst=rgba+i*4;
+            if(!dst[3] || sample.range<=0){back[i]=Pixel{};continue;}
+            if(available) {
+                const V q=sample.p;
+                const V p=a*q.x+b*q.y+c*q.z+shift;
+                if(p.z<-.08f) {
+                    const float u=fx*p.x/(-p.z)+cx-.5f;
+                    const float v=cy-fy*p.y/(-p.z)-.5f;
+                    if(u>=0 && v>=0 && u<width-1 && v<height-1) {
+                        const int x=int(u),y=int(v),j=y*width+x;
+                        const float du=u-x,dv=v-y;
+                        const float tolerance=std::min(.062f,.009f+.012f*(-p.z));
+                        const V n=sample.n;
+                        const V direction=a*n.x+b*n.y+c*n.z;
+                        std::array<float,4> sum{};
+                        float weight=0;
+                        auto consider=[&](int k,float w) {
+                            const Pixel& s=front[k];
+                            if(w<=0 || !s.rgba[3] || std::abs(s.z-p.z)>tolerance ||
+                               s.normal.dot(direction)<.60f)return;
+                            weight+=w;
+                            for(int l=0;l<4;l++)sum[l]+=w*s.rgba[l];
+                        };
+                        consider(j,(1-du)*(1-dv));
+                        consider(j+1,du*(1-dv));
+                        consider(j+width,(1-du)*dv);
+                        consider(j+width+1,du*dv);
+                        if(weight>=0.48f) {
+                            // Motion across a silhouette should converge faster
+                            // than noise on a flat, repeatedly observed wall.
+                            const float mix=amount*weight;
+                            for(int l=0;l<4;l++) {
+                                const float value=(1-mix)*dst[l]+amount*sum[l];
+                                dst[l]=uint8_t(std::clamp(value+.5f,0.f,255.f));
+                            }
+                            mixed++;
+                        }
+                    }
+                }
+            }
+            back[i]=Pixel{sample.p.z,sample.n,{dst[0],dst[1],dst[2],dst[3]}};
+        }
+        width=raster.w;height=raster.h;
+        fx=raster.fx;fy=raster.fy;cx=raster.cx;cy=raster.cy;
+        mode=style;last=time;
+        pose.store(previous.data());
+        front.swap(back);
+        return mixed;
+    }
+};
+
 struct Map {
     float pitch,inverse,range;
     bool adaptive;
@@ -185,6 +266,7 @@ struct Map {
     std::vector<Surfel> records;
     std::vector<int> freeList;
     Raster image;
+    ColourHistory history;
     uint32_t tick=0;
     Map(float pitch,float range,bool adaptive,int capacity):
         pitch(pitch),inverse(1/pitch),range(range),adaptive(adaptive),limit(capacity) {
@@ -551,6 +633,7 @@ int32_t rsMapClip(void *map,const float *sphere,const float *box) {
         m.low=a;m.high=b;
     }
     m.box=box!=nullptr;
+    m.history.mode=-1;
     return 1;
 }
 RSMapFit rsMapAlign(void *map,RSDepth depth,const float *pose,float *corrected) {
@@ -580,6 +663,14 @@ RSMapStats rsMapIntegrate(void *map,RSDepth depth,const float *pose,const void *
         m.raster(f,current,1,static_cast<const Sample*>(projected),step);
         return m.integrate(current,projected!=nullptr,rgba);
     } catch(...) {return failure();}
+}
+int32_t rsMapStabilize(void *map,const float *pose,double time,uint8_t *rgba,int32_t bytes) {
+    if(!map || !pose || !rgba || bytes<4 || !std::isfinite(time))return -1;
+    Map& m=*static_cast<Map*>(map);
+    const Pose camera(pose);
+    if(!camera.rigid() || size_t(bytes)!=m.image.data.size()*4 || bytes>350000*4)return -1;
+    try{return m.history.apply(m.image,camera,m.displayMode,time,rgba);}
+    catch(...){m.history.mode=-1;return -1;}
 }
 void rsMapPaintMode(void *map,int32_t mode) {
     if(map) static_cast<Map*>(map)->displayMode=std::clamp(int(mode),0,2);

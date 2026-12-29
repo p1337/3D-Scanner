@@ -69,7 +69,7 @@ struct SensorHelp: View {
             }
             Section("Kurz erklärt") {
                 guide("Schwarzes Bild", "moon.fill",
-                      "Tippe vor dem Start oben links auf „LiDAR S/W“. Halte Rückkamera und Sensor frei. Richte das iPhone auf eine Ecke in 1 bis 3 m Abstand. Nahe Flächen erscheinen hell. Die Taschenlampe oben rechts unterstützt Farbaufnahmen. Ohne Tiefensignal kann RaumScan keine Punkte speichern.")
+                      "Wähle vor dem Start in den Optionen „LiDAR S/W“. Halte Rückkamera und Sensor frei. Richte das iPhone auf eine Ecke in 1 bis 3 m Abstand. Nahe Flächen erscheinen hell. Die Taschenlampe oben rechts unterstützt Farbaufnahmen. Ohne Tiefensignal kann RaumScan keine Punkte speichern.")
                 guide("Raum aufnehmen", "viewfinder",
                       "Wähle „Raum“ und tippe auf den roten Knopf. Gehe langsam weiter, sodass immer ein Teil der letzten Ansicht im Bild bleibt. Bei Trackingverlust zur letzten Ecke zurückkehren. Mit Stopp sicherst du das Projekt.")
                 guide("Am festen Standort drehen", "arrow.triangle.2.circlepath.camera",

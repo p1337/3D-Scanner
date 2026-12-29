@@ -6,7 +6,8 @@ import SwiftUI
 enum Fixture {
     static let mode = ProcessInfo.processInfo.arguments.first { $0.hasPrefix("--rs-test-") }
         .map { String($0.dropFirst("--rs-test-".count)) }
-    static var scanner:Bool {["depth","darkScan","pivot","liveColor","advanced","coverage","finish"].contains(mode ?? "")}
+    static var idleControls:Bool {["advanced","rangePanel","sensorOptions"].contains(mode ?? "")}
+    static var scanner:Bool {idleControls || ["depth","darkScan","pivot","liveColor","coverage","finish"].contains(mode ?? "")}
     static func report(_ detail: String, error: Bool = false) {
         guard let mode else { return }
         let name = error ? "error.txt" : mode+".ready"
