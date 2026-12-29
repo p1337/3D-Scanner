@@ -73,7 +73,7 @@ final class Draft {
 
     func finish(points: [Point], bounds: Bounds, location: Fix?, heading: Double?,
                 accuracy: Double?, height: Double?, pressure: Double?, frameCount: Int = 0, target: V? = nil, actualVoxel: Float? = nil,
-                correctedFrames:Int? = nil, retiredPoints:Int? = nil) throws -> Project {
+                correctedFrames:Int? = nil, retiredPoints:Int? = nil,captureLog:CaptureLog?=nil) throws -> Project {
         guard !points.isEmpty else { throw ScanError.empty }
         try file?.synchronize()
         try file?.close()
@@ -88,6 +88,7 @@ final class Draft {
             project.voxelSize = actualVoxel
             mustRewrite = true
         }
+        if let captureLog,captureLog.valid {project.captureLog=captureLog}
         if let correctedFrames {
             project.correctedFrames=correctedFrames
             project.retiredPoints=retiredPoints

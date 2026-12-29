@@ -135,7 +135,7 @@ struct RegisterStudio: View {
             do {
                 let result = try await task.value
                 project = result
-                if storage.automatic { storage.backup(result) }
+                storage.backupIfEnabled(result)
                 dismiss()
             } catch is CancellationError { status = "Abgebrochen" }
             catch { message = error.localizedDescription }

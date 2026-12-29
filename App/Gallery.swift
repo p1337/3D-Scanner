@@ -25,7 +25,7 @@ struct Gallery: View {
         do {
             try changed.save()
             project = changed
-            if storage.automatic { storage.backup(changed) }
+            storage.backupIfEnabled(changed)
         } catch { note = error.localizedDescription }
     }
 
@@ -44,7 +44,7 @@ struct Gallery: View {
                     let child = Task.detached(priority:.userInitiated) { try source.rebuild(options,progress:update) }
                     let new = try await withTaskCancellationHandler(operation:{ try await child.value },onCancel:{ child.cancel() })
                     project = new
-                    if storage.automatic { storage.backup(new) }
+                    storage.backupIfEnabled(new)
                     dismiss()
                 } else {
                     let child = Task.detached(priority:.userInitiated) {

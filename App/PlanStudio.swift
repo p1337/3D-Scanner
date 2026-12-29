@@ -116,7 +116,7 @@ struct PlanStudio: View {
         do {
             try next.save()
             project = next
-            if storage.automatic { storage.backup(next) }
+            storage.backupIfEnabled(next)
             message = "Schnitte gesichert"
             dirty = false
         } catch { message = error.localizedDescription }

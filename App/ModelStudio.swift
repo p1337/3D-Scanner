@@ -112,7 +112,7 @@ struct ModelStudio: View {
                 guard project.id==snapshot.id else {return}
                 project=snapshot
                 onApply(result.model,kept)
-                if storage.automatic {storage.backup(snapshot)}
+                storage.backupIfEnabled(snapshot)
                 dismiss()
             } catch {note=error.localizedDescription}
         }

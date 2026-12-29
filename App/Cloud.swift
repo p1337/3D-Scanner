@@ -280,6 +280,7 @@ struct Project: Identifiable, Codable {
     var hasViewData: Bool?
     var correctedFrames: Int?
     var retiredPoints: Int?
+    var captureLog:CaptureLog?
     var personMask: Bool?
     var fixedStation: Bool?
     var frameCount: Int?
@@ -639,5 +640,81 @@ extension Project {
         changed.meshRecipe=item.recipe
         changed.selectedVersion=id
         return changed
+    }
+}
+
+
+/// Local, bounded counters for a completed scan. No coordinates, raw
+/// images, wall clock, names, error strings or hardware identifiers.
+struct CaptureLog:Codable,Equatable {
+    struct Window:Codable,Equatable {
+        var second:Int
+        var tracked=0,untracked=0,dim=0,gray=0,losses=0
+        var fused=0,empty=0,ar=0,warm=0,atCapacity=0
+        var points=0
+        var valid:Bool {
+            (0...86400).contains(second) && (0...Cloud.limit).contains(points) &&
+            [tracked,untracked,dim,gray,losses,fused,empty,ar,warm,atCapacity].allSatisfy{(0...10_000_000).contains($0)}
+        }
+        mutating func absorb(_ b:Self) {
+            tracked+=b.tracked
+            untracked+=b.untracked
+            dim+=b.dim
+            gray+=b.gray
+            losses+=b.losses
+            fused+=b.fused
+            empty+=b.empty
+            ar+=b.ar
+            warm+=b.warm
+            atCapacity+=b.atCapacity
+            points=b.points
+        }
+    }
+    var build:Int
+    var direct:Bool
+    var elapsed=0
+    var interval=2
+    var interrupted=0
+    var writeIssue=false
+    var windows=[Window]()
+    var valid:Bool {
+        guard (0...Int(Int32.max)).contains(build),(0...86400).contains(elapsed),
+              (2...4096).contains(interval),(0...1_000_000).contains(interrupted),windows.count<=120 else {return false}
+        var prior = -1
+        for item in windows {
+            guard item.valid,item.second>prior,item.second<=elapsed else {return false}
+            prior=item.second
+        }
+        return true
+    }
+    mutating func observe(seconds:Double,tracked:Bool,dark:Bool,gray:Bool,lost:Bool) {
+        guard seconds.isFinite else {return}
+        elapsed=max(elapsed,Int(min(86400,max(0,seconds))))
+        while elapsed/interval>=120 {
+            interval*=2
+            var smaller=[Window]()
+            for var item in windows {
+                item.second=item.second/interval*interval
+                if item.second==smaller.last?.second {smaller[smaller.count-1].absorb(item)}
+                else {smaller.append(item)}
+            }
+            windows=smaller
+        }
+        let start=elapsed/interval*interval
+        if windows.last?.second != start {windows.append(Window(second:start))}
+        let i=windows.count-1
+        if tracked {windows[i].tracked+=1} else {windows[i].untracked+=1}
+        if dark {windows[i].dim+=1}
+        if gray {windows[i].gray+=1}
+        if lost {windows[i].losses+=1}
+    }
+    mutating func integrated(ar:Bool,hot:Bool,empty:Bool,full:Bool,points:Int) {
+        guard !windows.isEmpty else {return}
+        let i=windows.count-1
+        if empty {windows[i].empty+=1} else {windows[i].fused+=1}
+        if ar {windows[i].ar+=1}
+        if hot {windows[i].warm+=1}
+        if full {windows[i].atCapacity+=1}
+        windows[i].points=points
     }
 }

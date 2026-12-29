@@ -9,6 +9,14 @@ final class Storage: ObservableObject {
     @Published var incomingCount=0
     @Published var generation = 0
     @Published var destination = UserDefaults.standard.string(forKey: "folderName") ?? ""
+    @Published var driveName=UserDefaults.standard.string(forKey:"driveName") ?? ""
+    @Published var driveAuto=UserDefaults.standard.bool(forKey:"driveAuto") {
+        didSet {UserDefaults.standard.set(driveAuto,forKey:"driveAuto")}
+    }
+    @Published var driveDevelopment=UserDefaults.standard.bool(forKey:"driveDevelopment") {
+        didSet {UserDefaults.standard.set(driveDevelopment,forKey:"driveDevelopment")}
+    }
+    @Published var driveStatus=""
     @Published var automatic = UserDefaults.standard.bool(forKey: "auto") {
         didSet {
             UserDefaults.standard.set(automatic, forKey:"auto")
@@ -33,7 +41,54 @@ final class Storage: ObservableObject {
         automatic = false
         status = "Zielordner gewählt"
     }
-    func perform(_ work: @escaping () throws -> String) {
+    func chooseDrive(_ url:URL) throws {
+        guard url.isFileURL,url.startAccessingSecurityScopedResource() else {throw CocoaError(.fileReadNoPermission)}
+        defer {url.stopAccessingSecurityScopedResource()}
+        let v=try url.resourceValues(forKeys:[.isDirectoryKey,.isSymbolicLinkKey])
+        guard v.isDirectory==true,v.isSymbolicLink != true else {throw CocoaError(.fileWriteNoPermission)}
+        let bookmark=try url.bookmarkData(options:.minimalBookmark,includingResourceValuesForKeys:nil,relativeTo:nil)
+        let defaults=UserDefaults.standard
+        defaults.set(bookmark,forKey:"driveFolder")
+        defaults.set(url.lastPathComponent,forKey:"driveName")
+        driveName=url.lastPathComponent
+        driveAuto=false
+        driveDevelopment=false
+        driveStatus="Ordner gewählt · "+driveName
+    }
+
+    func disconnectDrive() {
+        driveAuto=false
+        driveDevelopment=false
+        driveName=""
+        UserDefaults.standard.removeObject(forKey:"driveFolder")
+        UserDefaults.standard.removeObject(forKey:"driveName")
+        driveStatus="Ordner getrennt"
+    }
+
+    func backupIfEnabled(_ project:Project) {
+        if automatic {backup(project)}
+        if driveAuto {saveToDrive(project,contents:driveDevelopment ? .development:.full)}
+    }
+
+    func saveToDrive(_ project:Project,contents:DriveContents) {
+        guard let bookmark=UserDefaults.standard.data(forKey:"driveFolder") else {
+            driveStatus="Bitte zuerst einen Ordner in Drive wählen."
+            status=driveStatus
+            return
+        }
+        let name=driveName
+        driveStatus="Kopie vorbereiten …"
+        perform(drive:true) {
+            let packet=try DrivePackage.prepare(project,contents:contents)
+            defer {packet.remove()}
+            return try Self.withFolder(bookmark) { root in
+                try DriveWriter.save(packet,project:project,in:root)
+                return "An „\(name)“ übergeben · \(packet.files.count) " + (packet.files.count==1 ? "Datei":"Dateien")
+            }
+        }
+    }
+
+    func perform(drive:Bool=false,_ work: @escaping () throws -> String) {
         running += 1
         working = true
         status = "Datei wird verarbeitet …"
@@ -42,6 +97,7 @@ final class Storage: ObservableObject {
             do { text = try work() } catch { text = "Fehler · " + error.localizedDescription }
             DispatchQueue.main.async {
                 self.status = text
+                if drive {self.driveStatus=text}
                 self.running -= 1
                 self.working = self.running != 0
                 self.generation += 1
@@ -198,11 +254,11 @@ final class Storage: ObservableObject {
         }
     }
 
-    func restore(_ url: URL,open:Bool=false) {
+    func restore(_ url: URL,open:Bool=false,drive:Bool=false) {
         guard url.isFileURL, !open || BackupEntry.isDocument(url) else {return}
         let access = url.startAccessingSecurityScopedResource()
         if open {incomingCount+=1}
-        perform {
+        perform(drive:drive) {
             defer {
                 if access { url.stopAccessingSecurityScopedResource() }
                 if open {DispatchQueue.main.async {self.incomingCount-=1}}
@@ -218,8 +274,8 @@ final class Storage: ObservableObject {
         }
     }
 
-    func catalog() async throws -> [BackupEntry] {
-        guard let data=UserDefaults.standard.data(forKey:"folder") else {throw CocoaError(.fileReadNoPermission)}
+    func catalog(drive:Bool=false) async throws -> [BackupEntry] {
+        guard let data=UserDefaults.standard.data(forKey:drive ? "driveFolder":"folder") else {throw CocoaError(.fileReadNoPermission)}
         let worker=Task.detached(priority:.userInitiated) {
             try Self.withFolder(data) { root in
                 try BackupEntry.list(root) { url in
@@ -230,9 +286,9 @@ final class Storage: ObservableObject {
         return try await withTaskCancellationHandler(operation:{try await worker.value},onCancel:{worker.cancel()})
     }
 
-    func restoreEntry(_ entry:BackupEntry) {
-        guard entry.canRestore,!working,let data=UserDefaults.standard.data(forKey:"folder") else {return}
-        perform {
+    func restoreEntry(_ entry:BackupEntry,drive:Bool=false) {
+        guard entry.canRestore,!working,let data=UserDefaults.standard.data(forKey:drive ? "driveFolder":"folder") else {return}
+        perform(drive:drive) {
             try Self.withFolder(data) { root in
                 let url=try BackupEntry.file(entry.id,in:root)
                 if FileManager.default.isUbiquitousItem(at:url) {
@@ -259,6 +315,11 @@ struct BackupSettings: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    NavigationLink {DriveSettings(storage:storage)} label:{
+                        Label("Google Drive",systemImage:"externaldrive")
+                    }
+                }
                 Section {
                     Button { choosing = true } label: {
                         Label(storage.destination.isEmpty ? "Ordner auswählen" : storage.destination, systemImage: "folder.badge.gearshape")

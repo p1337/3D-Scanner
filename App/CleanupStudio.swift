@@ -70,7 +70,7 @@ struct CleanupStudio: View {
             do {
                 let result = try await Task.detached(priority:.userInitiated) { try edits.save(original) }.value
                 project = result
-                if storage.automatic { storage.backup(result) }
+                storage.backupIfEnabled(result)
                 dismiss()
             } catch { status = error.localizedDescription }
         }

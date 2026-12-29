@@ -9,7 +9,7 @@ c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Cleanup.cpp -o "$out/Cleanup.o"
 c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Plan.cpp -o "$out/Plan.o"
 c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Register.cpp -o "$out/Register.o"
 c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Refinement.cpp -o "$out/Refinement.o"
-swiftc -O -whole-module-optimization -num-threads 3 -import-objc-header App/Bridge.h App/{Cloud,ProjectFit,Draft,FrameData,ScanSurface,FrameChoice,Backup,BackupShelf,PhotoZip,Reference,FeedHealth,Cleanup,Orbit,CameraPath,Plan,PlanDXF,PracticeRoom,Registration,Survey,PhotoDepth,PhotoIndex,PhotoCutout,DepthPackage}.swift Tests/{NativeData,HistoryCheck,FramingCheck,MarkerCheck,FeedCheck,CleanupCheck,OrbitCheck,PathCheck,PlanCheck,RegistrationCheck,FrameChoiceCheck,SurveyCheck,PhotoDepthCheck,CutoutCheck}.swift \
+swiftc -O -whole-module-optimization -num-threads 3 -import-objc-header App/Bridge.h App/{Cloud,DrivePackage,ProjectFit,Draft,FrameData,ScanSurface,FrameChoice,Backup,BackupShelf,PhotoZip,Reference,FeedHealth,Cleanup,Orbit,CameraPath,Plan,PlanDXF,PracticeRoom,Registration,Survey,PhotoDepth,PhotoIndex,PhotoCutout,DepthPackage}.swift Tests/{NativeData,HistoryCheck,DriveCheck,FramingCheck,MarkerCheck,FeedCheck,CleanupCheck,OrbitCheck,PathCheck,PlanCheck,RegistrationCheck,FrameChoiceCheck,SurveyCheck,PhotoDepthCheck,CutoutCheck}.swift \
     "$out/Archive.o" "$out/Cleanup.o" "$out/Plan.o" "$out/Register.o" "$out/Refinement.o" "$runtime" -lz -o "$out/check"
 "$out/check" "$out"
 python3 - "$out" <<'PY'

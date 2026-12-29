@@ -180,6 +180,8 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     // Single-owner scan state. ARKit and AVFoundation hand off at most one frame.
     private var surface:ScanSurface?
     private let tracking = DepthTracker()
+    private var trace:CaptureLog?
+    private var firstTraceTime:Double?
     private var pivot: PivotTracker?
     private var signal = TrackingSignal()
     private var resumeGate = ResumeGate()
@@ -547,7 +549,11 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                 if let data { self?.altitude = data }
             }
         }
+        let build=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 0
+        let diagnostics=UserDefaults.standard.object(forKey:"captureDiagnostics") as? Bool ?? true
         queue.async {
+            self.trace=diagnostics ? CaptureLog(build:build,direct:self.direct):nil
+            self.firstTraceTime=nil
             self.draft = newDraft
             self.pivot = fixed ? PivotTracker():nil
             self.recorder = Recorder(project:newDraft.project,frequency:frequency) { [weak self] total,warning in
@@ -583,7 +589,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     func save(alignRoom:Bool=false,done: @escaping (Project) -> Void) {
         guard !busy else { return }
         busy = true
-        let location = fix, heading = initialHeading, reading = altitude
+        let location = fix, heading = initialHeading, reading = altitude, warning=imageNote != nil
         queue.async {
             self.recording = false
             self.stopped = true
@@ -591,11 +597,12 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                 guard let draft = self.draft, let surface=self.surface else { throw ScanError.empty }
                 let cloud=surface.sample()
                 guard cloud.points.count==surface.count else {throw RecordIssue.corrupt}
+                self.trace?.writeIssue=warning
                 let project = try draft.finish(points:cloud.points,bounds:cloud.extent,
                     location: location, heading: heading?.magneticHeading, accuracy: heading?.headingAccuracy,
                     height: reading?.relativeAltitude.doubleValue, pressure: reading?.pressure.doubleValue,
                     frameCount:self.recorder?.finish() ?? 0,target:cloud.target,actualVoxel:cloud.voxel,
-                    correctedFrames:surface.corrected,retiredPoints:surface.retired)
+                    correctedFrames:surface.corrected,retiredPoints:surface.retired,captureLog:self.trace)
                 let final=alignRoom ? project.aligningNewRoom(cloud.points):project
                 DispatchQueue.main.async { done(final) }
             } catch {
@@ -655,6 +662,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             self.signal=TrackingSignal()
             self.last = -Double.infinity
             self.tracking.interrupted()
+            self.trace?.interrupted+=1
             self.resumeGate.interrupt()
             if self.photoRequest != nil {
                 self.photoRequest=nil
@@ -736,7 +744,10 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             }
         }
         guard recording else { return }
-        guard let event = signal.receive(at:time,valid:valid) else { return }
+        let signalEvent=signal.receive(at:time,valid:valid)
+        if firstTraceTime==nil {firstTraceTime=time}
+        trace?.observe(seconds:time-(firstTraceTime ?? time),tracked:valid,dark:wasDark,gray:wasGray,lost:signalEvent == .lost)
+        guard let event=signalEvent else {return}
         DispatchQueue.main.async {
             guard self.visible && self.active else { return }
             self.trackingLost = event == .lost
@@ -999,6 +1010,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             return
         }
         let stats=surface.latest
+        trace?.integrated(ar:pose.viaAR,hot:hot,empty:stats.used==0,full:stats.full != 0,points:surface.count)
         if var overlay {
             lastOverlay=time
             surface.stabilize(&overlay,pose:transform,time:time)

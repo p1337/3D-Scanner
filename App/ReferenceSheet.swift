@@ -84,7 +84,7 @@ struct ReferenceSheet: View {
             do {
                 let copy = try await Task.detached(priority:.userInitiated) { try original.calibrated(points:input,fit:fit) }.value
                 project = copy
-                if storage.automatic { storage.backup(copy) }
+                storage.backupIfEnabled(copy)
                 dismiss()
             } catch { problem = error.localizedDescription }
         }

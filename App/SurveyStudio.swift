@@ -74,7 +74,7 @@ struct SurveyStudio: View {
             output.measurements = updated
             try output.save()
             project = output
-            if storage.automatic { storage.backup(output) }
+            storage.backupIfEnabled(output)
             return true
         } catch { note = error.localizedDescription; return false }
     }

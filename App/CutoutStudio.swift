@@ -123,7 +123,7 @@ struct CutoutStudio:View {
                 }
                 let copy=try await withTaskCancellationHandler(operation:{try await worker.value},onCancel:{worker.cancel()})
                 project=copy
-                if storage.automatic {storage.backup(copy)}
+                storage.backupIfEnabled(copy)
                 dismiss()
             } catch is CancellationError {message="Sichern abgebrochen."}
               catch {message=error.localizedDescription}

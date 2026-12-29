@@ -1,0 +1,215 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// The provider retains the Google sign-in. Scope is limited to the folder
+/// the user authorized in Files. A local hand-off is not an upload receipt.
+enum DriveWriter {
+    static func save(_ packet:DrivePackage,project:Project,in root:URL)throws {
+        let pairs=try packet.destinations(in:root,project:project)
+        let fm=FileManager.default
+        for (file,target) in pairs {
+            try Task.checkCancellation()
+            var coordination:NSError?,failure:Error?
+            NSFileCoordinator().coordinate(writingItemAt:target,options:.forReplacing,error:&coordination) { url in
+                do {
+                    guard url.isFileURL,BackupEntry.separate(url,from:project.folder),
+                          (try? fm.destinationOfSymbolicLink(atPath:url.path))==nil else {throw RecordIssue.corrupt}
+                    if fm.fileExists(atPath:url.path) {
+                        let values=try url.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey])
+                        guard values.isRegularFile==true,values.isSymbolicLink != true else {throw RecordIssue.corrupt}
+                        let staging=try fm.url(for:.itemReplacementDirectory,in:.userDomainMask,
+                                               appropriateFor:url,create:true)
+                        defer {try? fm.removeItem(at:staging)}
+                        let next=staging.appendingPathComponent(file.lastPathComponent)
+                        try fm.copyItem(at:file,to:next)
+                        _=try fm.replaceItemAt(url,withItemAt:next)
+                    } else {try fm.copyItem(at:file,to:url)}
+                } catch {failure=error}
+            }
+            if let coordination {throw coordination}
+            if let failure {throw failure}
+        }
+    }
+}
+
+struct DriveSettings:View {
+    @ObservedObject var storage:Storage
+    @State private var choosing=false
+    @State private var showNotice=false
+    @State private var importing=false
+    @AppStorage("captureDiagnostics") private var capture=true
+    var body:some View {
+        Form {
+            Section {
+                Button {choosing=true} label:{
+                    Label(storage.driveName.isEmpty ? "Ordner in Drive auswählen":storage.driveName,
+                          systemImage:"folder.badge.gearshape")
+                }
+                if !storage.driveName.isEmpty {
+                    Toggle("Automatisch sichern",isOn:Binding(
+                        get:{storage.driveAuto},
+                        set:{ enabled in
+                            if enabled {showNotice=true} else {storage.driveAuto=false}
+                        }))
+                    if storage.driveAuto {Toggle("Diagnose und Ansicht",isOn:$storage.driveDevelopment)}
+                    NavigationLink {ShelfView(storage:storage,drive:true)} label:{
+                        Label("Gesicherte Projekte",systemImage:"tray.full")
+                    }
+                    Button("Ordner trennen",role:.destructive) {storage.disconnectDrive()}
+                }
+            } footer:{
+                if storage.driveName.isEmpty {
+                    Text("In „Dateien“ unter „Durchsuchen“ Google Drive aktivieren und einen privaten Ordner wählen. Unterstützt Drive keine Ordnerwahl, nutze im Projekt „Teilen“ → „Google Drive“.")
+                } else {
+                    Text("Die App behält lokale Projekte. Prüfe den Upload in Drive. Die Diagnose ergänzt Protokoll und Modellansicht, bei großen Scans auch die sichtbare Punktwolke.")
+                }
+            }
+            Section {
+                Button {importing=true} label:{Label("Projekt aus Drive laden",systemImage:"square.and.arrow.down")}
+                Toggle("Lokale Messstatistik",isOn:$capture)
+            } footer:{
+                Text("Erfasst bei neuen Scans Messausfälle, Licht und Tracking in kurzen Zeitabschnitten. Ohne GPS, Namen oder Fotos.")
+            }
+            if storage.working {ProgressView("Dateien prüfen …")}
+            else if !storage.driveStatus.isEmpty {Text(storage.driveStatus).font(.footnote)}
+        }
+        .navigationTitle("Google Drive").navigationBarTitleDisplayMode(.inline)
+        .disabled(storage.working)
+        .confirmationDialog("Neue Scans und Änderungen automatisch sichern?",isPresented:$showNotice,titleVisibility:.visible) {
+            Button("In „\(storage.driveName)“ sichern") {storage.driveAuto=true}
+        } message:{
+            Text("Jedes vollständige Projekt enthält Originalbilder, Tiefendaten und gegebenenfalls Standortdaten. Vorhandene Sicherungen dieses Projekts werden aktualisiert.")
+        }
+        .fileImporter(isPresented:$choosing,allowedContentTypes:[.folder]) { result in
+            do {try storage.chooseDrive(result.get())} catch {storage.driveStatus=error.localizedDescription}
+        }
+        .background {
+            Color.clear.fileImporter(isPresented:$importing,allowedContentTypes:[.data]) {result in
+                do {storage.restore(try result.get(),drive:true)} catch {storage.driveStatus=error.localizedDescription}
+            }
+        }
+    }
+}
+
+private struct DrivePicker:UIViewControllerRepresentable {
+    let packet:DrivePackage
+    let finish:(Bool)->Void
+    class Coordinator:NSObject,UIDocumentPickerDelegate {
+        let finish:(Bool)->Void
+        init(_ finish:@escaping (Bool)->Void) {self.finish=finish}
+        func documentPicker(_ controller:UIDocumentPickerViewController,didPickDocumentsAt urls:[URL]) {
+            finish(!urls.isEmpty)
+        }
+        func documentPickerWasCancelled(_ controller:UIDocumentPickerViewController) {finish(false)}
+    }
+    func makeCoordinator()->Coordinator {Coordinator(finish)}
+    func makeUIViewController(context:Context)->UIDocumentPickerViewController {
+        let picker=UIDocumentPickerViewController(forExporting:packet.files,asCopy:true)
+        picker.delegate=context.coordinator
+        return picker
+    }
+    func updateUIViewController(_ controller:UIDocumentPickerViewController,context:Context) {}
+}
+
+private struct DriveShare:UIViewControllerRepresentable {
+    let packet:DrivePackage
+    let finish:(Bool)->Void
+    func makeUIViewController(context:Context)->UIActivityViewController {
+        let sheet=UIActivityViewController(activityItems:packet.files,applicationActivities:nil)
+        sheet.completionWithItemsHandler={_,completed,_,error in
+            DispatchQueue.main.async {finish(completed && error==nil)}
+        }
+        return sheet
+    }
+    func updateUIViewController(_ controller:UIActivityViewController,context:Context) {}
+}
+
+struct DriveSheet:View {
+    @ObservedObject var storage:Storage
+    let project:Project
+    @Environment(\.dismiss) private var dismiss
+    @State private var contents=DriveContents.development
+    @State private var preparing=false
+    @State private var packet:DrivePackage?
+    @State private var staged:DrivePackage?
+    @State private var viaApp=false
+    @State private var result=""
+    @State private var progress:Task<Void,Never>?
+    private var detail:String {
+        switch contents {
+        case .full:return "Alle Originalbilder, Tiefen, Bearbeitungen und ggf. Standortdaten."
+        case .development:return "Vollständiges Projekt mit Originalbildern und ggf. Standort, dazu Protokoll und Modellansicht. Über 150 MB zusätzlich eine PLY-Punktwolke."
+        case .log:return "Nur Messstatistik und Modellwerte. Ohne Bilder, Messpunkte, Namen oder GPS."
+        }
+    }
+    @MainActor private func prepare(viaApp:Bool) {
+        guard !preparing,packet==nil else {return}
+        self.viaApp=viaApp
+        preparing=true
+        result=""
+        let data=project,selection=contents
+        progress=Task { @MainActor in
+            defer {preparing=false;progress=nil}
+            let job=Task.detached(priority:.userInitiated) {try DrivePackage.prepare(data,contents:selection)}
+            do {
+                let ready=try await withTaskCancellationHandler(operation:{try await job.value},onCancel:{job.cancel()})
+                if Task.isCancelled {ready.remove();return}
+                staged=ready
+                packet=ready
+            } catch is CancellationError {} catch {result=error.localizedDescription}
+        }
+    }
+    private func done(_ success:Bool) {
+        result=success ? "Übergeben · Upload in Drive prüfen":"Keine Übergabe bestätigt"
+        packet=nil
+    }
+    var body:some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Inhalt",selection:$contents) {
+                        ForEach(DriveContents.allCases,id:\.self) { item in Text(item.title).tag(item) }
+                    }
+                } footer:{Text(detail)}
+                if !storage.driveName.isEmpty {
+                    Section {
+                        Button {
+                            result=""
+                            storage.saveToDrive(project,contents:contents)
+                        } label:{
+                            Label("In „\(storage.driveName)“ sichern",systemImage:"folder.badge.plus")
+                        }
+                        if !storage.driveStatus.isEmpty {Text(storage.driveStatus).font(.footnote)}
+                    }
+                }
+                Section {
+                    Button {prepare(viaApp:true)} label:{
+                        Label("An Drive-App übergeben",systemImage:"square.and.arrow.up")
+                    }
+                    Button {prepare(viaApp:false)} label:{
+                        Label("In Dateien sichern",systemImage:"folder")
+                    }
+                } footer:{Text("Im nächsten Schritt Google Drive und einen privaten Zielordner wählen.")}
+                if preparing {ProgressView("Kopie prüfen …")}
+                else if !result.isEmpty {Text(result).font(.footnote)}
+                NavigationLink {DriveSettings(storage:storage)} label:{
+                    Label("Automatische Sicherung",systemImage:"arrow.triangle.2.circlepath")
+                }
+            }
+            .disabled(preparing || storage.working)
+            .navigationTitle("Google Drive")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {ToolbarItem(placement:.cancellationAction) {
+                Button(preparing ? "Abbrechen":"Fertig") {progress?.cancel();dismiss()}
+            }}
+        }
+        .onDisappear {progress?.cancel()}
+        .sheet(item:$packet,onDismiss:{staged?.remove();staged=nil}) { value in
+            Group {
+                if viaApp {DriveShare(packet:value,finish:done)}
+                else {DrivePicker(packet:value,finish:done)}
+            }
+        }
+        .presentationDetents([.large])
+    }
+}

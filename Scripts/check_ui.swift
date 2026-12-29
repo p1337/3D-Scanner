@@ -19,7 +19,7 @@ case "cleanup.png":viewportY=114...230
 case "flight.png","cutout.png":viewportY=78...218
 default:viewportY=234...390
 }
-var violet=0, blue=0, gaps=0
+var violet=0, lavender=0, blue=0, gaps=0
 var dark = 0, captions = 0, strong = 0, terrain = 0, gray = 0
 for y in 0..<h {
     for x in 0..<w {
@@ -27,7 +27,8 @@ for y in 0..<h {
         let r = Int(bytes[i]), g = Int(bytes[i+1]), b = Int(bytes[i+2])
         let saturation = max(r,g,b)-min(r,g,b)
         if x>20,x<204,y>53,y<429 {
-            if b>r+55 && r>g+5 {violet+=1}
+            if b>r+22 && r>g+5 && b>g+48 {violet+=1}
+            if b>r+6 && r>g+1 && b>g+10 && b<=g+48 {lavender+=1}
             if b>r+65 && g>r+13 {blue+=1}
             if saturation<8 && r>32 && r<66 {gaps+=1}
         }
@@ -42,9 +43,12 @@ print(url.lastPathComponent,"dark",dark,"text",captions,"color",strong,"scene",t
 // The reprojection fixture intentionally has no UI captions. Verify two
 // depth bands plus the unobserved, unpainted region of the synthetic room.
 if url.lastPathComponent=="coverMesh.png" {
-    print("depth tint",violet,blue,"unobserved",gaps)
-    guard dark>10000,terrain>4000,strong>20000,violet>1700,blue>1700,gaps>5000 else {exit(6)}
+    print("violet",violet,"lavender",lavender,"old blue",blue,"unobserved",gaps)
+    guard dark>10000,terrain>4000,strong>20000,violet>15000,lavender>5000,blue<40,gaps>5000 else {exit(6)}
     exit(0)
+}
+if url.lastPathComponent=="coverage.png" {
+    guard violet>5000,lavender>4500,blue<40 else {exit(7)}
 }
 guard dark>5000,captions>95,strong>50 else { exit(3) }
 if ["flight.png","cutout.png","editor.png","splats.png","practice.png","cleanup.png","photoModel.png","movieFull.png"].contains(url.lastPathComponent), terrain<80 { exit(4) }

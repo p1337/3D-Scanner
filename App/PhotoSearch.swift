@@ -48,7 +48,7 @@ struct PhotoSearch: View {
             copy.labels = tags
             try copy.save()
             project = copy
-            if storage.automatic { storage.backup(copy) }
+            storage.backupIfEnabled(copy)
         } catch { note = error.localizedDescription }
     }
 
@@ -180,7 +180,7 @@ struct FindingsView: View {
         do {
             try copy.save()
             project = copy
-            if storage.automatic {storage.backup(copy)}
+            storage.backupIfEnabled(copy)
             saved.insert(found.id)
             info = "Unter „3D messen“ gespeichert."
         } catch { info=error.localizedDescription }

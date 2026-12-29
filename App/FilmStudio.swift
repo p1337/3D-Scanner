@@ -134,7 +134,7 @@ struct FilmStudio:View {
     private func store(_ updates:[SavedFlight]) throws {
         let saved=try project.storingFlights(updates)
         project.flights=saved.flights
-        if storage.automatic {storage.backup(saved)}
+        storage.backupIfEnabled(saved)
     }
     private func removeRoute() {
         guard let selected else {return}

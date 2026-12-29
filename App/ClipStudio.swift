@@ -181,7 +181,7 @@ struct ClipStudio:View {
                 if let result {
                     didSave()
                     project=result
-                    if storage.automatic {storage.backup(result)}
+                    storage.backupIfEnabled(result)
                     dismiss()
                 } else {
                     selection=next

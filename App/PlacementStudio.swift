@@ -119,7 +119,7 @@ struct PlacementStudio:View {
                 }.value
                 didSave()
                 project=copy
-                if storage.automatic {storage.backup(copy)}
+                storage.backupIfEnabled(copy)
                 dismiss()
             } catch {issue=error.localizedDescription}
         }

@@ -74,7 +74,7 @@ struct PhotoMeasure: View {
         do {
             try copy.save()
             project = copy
-            if storage.automatic { storage.backup(copy) }
+            storage.backupIfEnabled(copy)
             dirty = false
             hint = "Unter „3D messen“ gespeichert."
         } catch { message = error.localizedDescription }

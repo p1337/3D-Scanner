@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ShelfView:View {
     @ObservedObject var storage:Storage
+    var drive=false
     @State private var items=[BackupEntry]()
     @State private var selection:BackupEntry?
     @State private var query=""
@@ -60,7 +61,7 @@ struct ShelfView:View {
         if let fixture {items=fixture;return}
         #endif
         do {
-            items=try await storage.catalog()
+            items=try await storage.catalog(drive:drive)
             problem=nil
         } catch is CancellationError {}
         catch {problem=error.localizedDescription}
@@ -77,16 +78,16 @@ struct ShelfView:View {
                 ProgressView("Ordner wird gelesen …")
             } else if items.isEmpty {
                 ContentUnavailableView("Keine Sicherungen",systemImage:"tray",
-                    description:Text("Zum Sichern in „Projekte“ einen Scan gedrückt halten und „Kopie sichern“ wählen."))
+                    description:Text(drive ? "Öffne im Projekt „Teilen“ und wähle „Google Drive“.":"Zum Sichern in „Projekte“ einen Scan gedrückt halten und „Kopie sichern“ wählen."))
             } else if filtered.isEmpty {
                 ContentUnavailableView.search(text:query)
             } else {
                 Section {
                     ForEach(filtered) { item in row(item) }
                 } header: {
-                    Text(storage.destination)
+                    Text(drive ? storage.driveName:storage.destination)
                 } footer: {
-                    Text("Antippen und als neue Kopie laden. Eine iCloud-Datei kann zuerst einen Download benötigen. Beim Laden wird jedes Datenpaket geprüft. Die Datei im Zielordner bleibt unverändert.")
+                    Text("Antippen und als neue Kopie laden. Beim Laden wird jedes Datenpaket geprüft. Die Datei im Zielordner bleibt unverändert.")
                 }
             }
         }
@@ -97,7 +98,7 @@ struct ShelfView:View {
         .confirmationDialog("Als Kopie auf dem iPhone laden?",isPresented:Binding(
             get:{selection != nil},set:{if !$0 {selection=nil}}
         ),presenting:selection) { entry in
-            Button("Projekt laden") {storage.restoreEntry(entry)}
+            Button("Projekt laden") {storage.restoreEntry(entry,drive:drive)}
         } message:{ entry in Text(entry.name+" · "+entry.id) }
     }
 }

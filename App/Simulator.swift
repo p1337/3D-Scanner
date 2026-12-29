@@ -264,6 +264,8 @@ struct SimulatorHarness: View {
             else if Fixture.mode == "help" { DiagnosticExample() }
             else if let test {
                 switch Fixture.mode {
+                case "drivePack": DriveSheet(storage:storage,project:test)
+                case "driveSettings": NavigationStack {DriveSettings(storage:storage)}
                 case "placement","modelFallback":
                     PlacementStudio(project:.constant(test),points:points,model:baked,didSave:{})
                 case "processing":
@@ -324,6 +326,12 @@ struct SimulatorHarness: View {
             guard Fixture.mode != "palette" && Fixture.mode != "coverMesh" && Fixture.mode != "shelf" && Fixture.mode != "help" && !Fixture.scanner else { return }
             do {
                 let project: Project
+                if Fixture.mode=="drivePack" || Fixture.mode=="driveSettings" {
+                    let result=try await Task.detached(priority:.userInitiated) {try Fixture.driveDemo()}.value
+                    test=result.0
+                    Fixture.report(result.1)
+                    return
+                }
                 if Fixture.mode=="refit" {
                     test=try PracticeRoom.create()
                     return

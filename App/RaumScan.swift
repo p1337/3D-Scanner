@@ -30,7 +30,7 @@ struct ScannerHome: View {
                     allowFallback = false
                     cycle = UUID()
                 },allowFallback:allowFallback,openDocument:{ saved=$0 }) { project in
-                    if storage.automatic { storage.backup(project) }
+                    storage.backupIfEnabled(project)
                     automaticDepth = false
                     allowFallback = true
                     finishedScan=project.id
@@ -489,6 +489,7 @@ struct Editor: View {
     @State private var filmSheet=false
     @State private var isolating=false
     @State private var shareProject=false
+    @State private var drive=false
     @State private var transientArchive:URL?
     @State private var splats = false
     @State private var pictures = false
@@ -758,7 +759,7 @@ struct Editor: View {
                 showQuality=false
                 quality=suggestedQuality(saved)
                 note=kept ? "":"Berechnung gespeichert · Modell wird bei Bedarf neu aufgebaut"
-                if storage.automatic {storage.backup(saved)}
+                storage.backupIfEnabled(saved)
                 #if targetEnvironment(simulator) && DEBUG
                 if ["fullModel","quickResult","focus","timeline","restoreStep"].contains(Fixture.mode ?? "") {
                     guard kept,let restored=ScanModel.restore(saved,points:data),restored.triangles==result.model.triangles,
@@ -839,7 +840,7 @@ struct Editor: View {
                 retained=stored
                 showQuality=false
                 quality=suggestedQuality(project)
-                if storage.automatic {storage.backup(result.project)}
+                storage.backupIfEnabled(result.project)
                 #if targetEnvironment(simulator) && DEBUG
                 if Fixture.mode=="restoreStep" {
                     let saved=try Project.list().first {$0.id==input.id}
@@ -877,7 +878,7 @@ struct Editor: View {
                     buildMesh=true
                     replayQuality=wanted
                     project=opened
-                    if storage.automatic {storage.backup(opened)}
+                    storage.backupIfEnabled(opened)
                 }
             }
             do {
@@ -1005,6 +1006,7 @@ struct Editor: View {
         Menu {
             Section {
                 Button("USDZ · direkt teilen",systemImage:"arkit") {export(.usdz)}
+                Button("Google Drive",systemImage:"externaldrive") {drive=true}
                 Button("MP4 · Filmstudio",systemImage:"film") {filmSheet=true}
                 Button("360° · Sofortvideo",systemImage:"video") {export(.video)}
                 Button("3D-Druck · 3MF und STL",systemImage:"printer.fill") {printSheet=true}
@@ -1316,7 +1318,7 @@ struct Editor: View {
                 do {
                     try changed.save()
                     project = changed
-                    if storage.automatic { storage.backup(project) }
+                    storage.backupIfEnabled(project)
                 } catch { note = error.localizedDescription }
             }
         }
@@ -1371,6 +1373,7 @@ struct Editor: View {
             loading = false
         }
         .quickLookPreview($arURL)
+        .sheet(isPresented:$drive) { DriveSheet(storage:storage,project:project) }
         .sheet(isPresented:$history) {
             VersionShelf(project:project,quality:quality,select:restoreVersion,open:{ item in
                 showTools=false

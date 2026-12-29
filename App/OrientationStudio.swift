@@ -180,7 +180,7 @@ struct OrientationStudio:View {
                 let copy=try await Task.detached(priority:.userInitiated) {try input.oriented(fit,points:data)}.value
                 didSave()
                 project=copy
-                if storage.automatic {storage.backup(copy)}
+                storage.backupIfEnabled(copy)
                 dismiss()
             } catch {status=error.localizedDescription}
         }

@@ -5,7 +5,7 @@ struct ProjectRow: View {
     var body: some View {
         HStack(spacing:14) {
             ZStack {
-                LinearGradient(colors:[.indigo.opacity(0.34),.teal.opacity(0.18)],startPoint:.topLeading,endPoint:.bottomTrailing)
+                LinearGradient(colors:[.indigo.opacity(0.34),.purple.opacity(0.18)],startPoint:.topLeading,endPoint:.bottomTrailing)
                 if (project.frameCount ?? 0)>0 {
                     PhotoView(url:project.frame(1).photo).scaledToFill()
                 } else {
@@ -36,6 +36,7 @@ struct Library: View {
     @State private var settings = false
     @State private var pending: Project?
     @State private var removal: Project?
+    @State private var driveProject:Project?
     @State private var search = ""
     @State private var projects = [Project]()
     @State private var error: String?
@@ -107,7 +108,7 @@ struct Library: View {
         do {
             try changed.save()
             refresh()
-            if storage.automatic { storage.backup(changed) }
+            storage.backupIfEnabled(changed)
         } catch { self.error = error.localizedDescription }
     }
     private func remove(_ item: Project) {
@@ -135,6 +136,7 @@ struct Library: View {
         .contextMenu {
             Button(project.favorite == true ? "Favorit entfernen" : "Als Favorit markieren",
                    systemImage:project.favorite == true ? "star.slash" : "star") { toggle(project) }
+            Button("Google Drive",systemImage:"externaldrive") {driveProject=project}
             Button("Kopie sichern",systemImage:"icloud.and.arrow.up") {
                 if storage.destination.isEmpty { settings = true } else { storage.backup(project) }
             }
@@ -155,12 +157,12 @@ struct Library: View {
                 }
                 Spacer()
                 Button { settings = true } label: {
-                    Label(storage.automatic ? "Auto" : "Dateien",systemImage:"icloud")
+                    Label(storage.automatic || storage.driveAuto ? "Auto" : "Dateien",systemImage:"icloud")
                 }.buttonStyle(.bordered)
             }
             if storage.working { ProgressView(storage.status).font(.footnote) }
             else if !storage.status.isEmpty { Text(storage.status).font(.footnote) }
-        }.listRowBackground(LinearGradient(colors:[.teal.opacity(0.27),.indigo.opacity(0.2)],startPoint:.leading,endPoint:.trailing))
+        }.listRowBackground(LinearGradient(colors:[.purple.opacity(0.27),.indigo.opacity(0.2)],startPoint:.leading,endPoint:.trailing))
     }
     var body: some View {
         NavigationStack {
@@ -206,6 +208,7 @@ struct Library: View {
                     Image(systemName:favorites ? "star.fill" : "line.3.horizontal.decrease.circle")
                 }.accessibilityLabel("Sortieren und filtern")
             }
+            .sheet(item:$driveProject) {item in DriveSheet(storage:storage,project:item)}
             .sheet(isPresented:$settings) { BackupSettings(storage:storage) }
             .onChange(of:storage.generation) { refresh() }
             .confirmationDialog("Projekt auslagern?",isPresented:Binding(get:{ pending != nil },set:{ if !$0 { pending = nil } }),presenting:pending) { project in
