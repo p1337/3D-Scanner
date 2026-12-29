@@ -44,6 +44,16 @@ enum ProjectBackup {
               (0.00001...10).contains(p.requestedVoxel ?? 0.01),
               abs(p.date.timeIntervalSinceReferenceDate)<10_000_000_000,
               (p.labels?.count ?? 0) <= 1000 else { throw RecordIssue.corrupt }
+        if let fix = p.location {
+            guard (-90...90).contains(fix.latitude), (-180...180).contains(fix.longitude),
+                  (0...50_000_000).contains(fix.accuracy),
+                  abs(fix.time.timeIntervalSinceReferenceDate)<10_000_000_000 else { throw RecordIssue.corrupt }
+        }
+        let readings = [p.magneticHeadingDegrees,p.headingAccuracyDegrees,p.relativeHeightChangeMeters,p.pressureKPa]
+        guard readings.compactMap({$0}).allSatisfy({abs($0)<10_000_000}) else {throw RecordIssue.corrupt}
+        if let target=p.target {
+            guard abs(target.x)<10000 && abs(target.y)<10000 && abs(target.z)<10000 else {throw RecordIssue.corrupt}
+        }
         if let records = p.measurements {
             guard records.count<=48, records.allSatisfy(\.valid),
                   Set(records.map(\.id)).count == records.count else { throw RecordIssue.corrupt }
@@ -57,6 +67,61 @@ enum ProjectBackup {
             guard excluded.count < count, Set(excluded).count == excluded.count,
                   excluded.allSatisfy({ $0>0 && $0<=count }) else { throw RecordIssue.corrupt }
         }
+    }
+
+    /// Only read the metadata block for the shelf. Restoration still verifies
+    /// the complete archive. No folder is created and no frame is decoded here.
+    static func inspect(_ url:URL) throws -> Project {
+        let handle=try FileHandle(forReadingFrom:url)
+        defer {try? handle.close()}
+        let json:Data
+        if try read(magic.count,from:handle)==magic {
+            json=try block(handle,max:maxProject)
+        } else {
+            try handle.seek(toOffset:0)
+            var header=Data()
+            while header.count<=maxProject {
+                guard let part=try handle.read(upToCount:4096),!part.isEmpty else {throw RecordIssue.corrupt}
+                if let split=part.firstIndex(of:10) {
+                    header.append(part.prefix(upTo:split))
+                    break
+                }
+                header.append(part)
+            }
+            guard header.count<=maxProject else {throw RecordIssue.corrupt}
+            json=header
+        }
+        let result=try JSONDecoder().decode(Project.self,from:json)
+        try validate(result)
+        return result
+    }
+
+    /// Construct a fresh point-only archive. Starting with an empty project
+    /// prevents related metadata or excluded images surviving a new field.
+    static func writeVisible(_ points:[Point],voxel:Float?,to url:URL) throws {
+        guard (1...Cloud.limit).contains(points.count) else {throw RecordIssue.corrupt}
+        var extent=Bounds()
+        for sample in points {
+            let p=sample.p
+            guard abs(p.x)<=10000 && abs(p.y)<=10000 && abs(p.z)<=10000 else {throw RecordIssue.corrupt}
+            extent.add(p)
+        }
+        let project=Project(name:"Geteilte Punktwolke",extent:extent,crop:extent,count:points.count,
+                            voxelSize:voxel,frameCount:0)
+        try validate(project)
+        try Data().write(to:url,options:.withoutOverwriting)
+        let file=try FileHandle(forWritingTo:url)
+        defer {try? file.close()}
+        try file.write(contentsOf:magic)
+        try writeBlock(JSONEncoder().encode(project),to:file)
+        try writeBlock(Project.encode(points),to:file)
+        try file.synchronize()
+    }
+
+    static func verifyMetadata(_ expected:Project,_ actual:Project) throws {
+        let encoder=JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        guard try encoder.encode(expected)==encoder.encode(actual) else {throw RecordIssue.corrupt}
     }
 
     static func write(_ p: Project,to url: URL) throws {
@@ -73,6 +138,7 @@ enum ProjectBackup {
         guard cloud.count == p.count*15 else { throw RecordIssue.corrupt }
         try writeBlock(cloud,to:file)
         for image in images {
+            try Task.checkCancellation()
             let frame = try image.header()
             let pixels = try FrameItem.checkedData(image.raw,max:frame.payloadSize)
             guard pixels.count == frame.payloadSize else { throw RecordIssue.corrupt }
@@ -107,6 +173,7 @@ enum ProjectBackup {
         guard cloud.count == p.count*15 else { throw RecordIssue.corrupt }
         let fm = FileManager.default
         if let original {
+            try verifyMetadata(original,p)
             guard original.id == p.id, original.frameCount == p.frameCount,
                   try Data(contentsOf:original.folder.appendingPathComponent("cloud.bin")) == cloud
                   else { throw RecordIssue.corrupt }
@@ -132,6 +199,7 @@ enum ProjectBackup {
             if modern {
                 let sources = try original?.frames()
                 for i in 0..<(p.frameCount ?? 0) {
+                    try Task.checkCancellation()
                     let metadata = try block(file,max:65536)
                     let header = try JSONDecoder().decode(FrameHeader.self,from:metadata)
                     try header.validate()

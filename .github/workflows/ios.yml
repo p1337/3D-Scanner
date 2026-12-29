@@ -47,6 +47,9 @@ jobs:
             plutil -extract "$key" raw "$app/Info.plist"
           done
           test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = de.p1337.raumscan
+          test "$(plutil -extract CFBundleDocumentTypes.0.LSItemContentTypes.0 raw "$app/Info.plist")" = de.p1337.raumscan.project
+          test "$(plutil -extract UTExportedTypeDeclarations.0.UTTypeIdentifier raw "$app/Info.plist")" = de.p1337.raumscan.project
+          test "$(plutil -extract LSSupportsOpeningDocumentsInPlace raw "$app/Info.plist")" = true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: RaumScan-Xcode

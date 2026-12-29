@@ -4,6 +4,9 @@ import UniformTypeIdentifiers
 final class Storage: ObservableObject {
     @Published var status = ""
     @Published var working = false
+    @Published var received:Project?
+    @Published var openingError:String?
+    @Published var incomingCount=0
     @Published var generation = 0
     @Published var destination = UserDefaults.standard.string(forKey: "folderName") ?? ""
     @Published var automatic = UserDefaults.standard.bool(forKey: "auto") {
@@ -50,7 +53,7 @@ final class Storage: ObservableObject {
         get { Set(UserDefaults.standard.stringArray(forKey:pendingKey) ?? []) }
         set { UserDefaults.standard.set(Array(newValue),forKey:pendingKey) }
     }
-    private static func withFolder(_ bookmark: Data, work: (URL) throws -> String) throws -> String {
+    private static func withFolder<T>(_ bookmark: Data, work: (URL) throws -> T) throws -> T {
         var stale = false
         let root = try URL(resolvingBookmarkData:bookmark,options:[.withoutUI],relativeTo:nil,bookmarkDataIsStale:&stale)
         guard !stale, root.startAccessingSecurityScopedResource() else { throw CocoaError(.fileWriteNoPermission) }
@@ -73,17 +76,21 @@ final class Storage: ObservableObject {
         var coordination: NSError?, result: Result<Bool,Error>?
         NSFileCoordinator().coordinate(readingItemAt:backup,options:[],error:&coordination) { file in
             result = Result {
+                guard BackupEntry.separate(file,from:project.folder) else {throw RecordIssue.corrupt}
                 let cloud = FileManager.default.isUbiquitousItem(at:file)
                 if requireCloud || cloud {
                     guard try confirmed(file) else { return false }
                 }
                 let metadata = project.folder.appendingPathComponent("project.json")
-                let local = try JSONDecoder().decode(Project.self,from:Data(contentsOf:metadata))
-                let remote = try ProjectBackup.readArchive(file,comparing:local)
-                let encoder = JSONEncoder()
-                encoder.outputFormatting = .sortedKeys
-                guard local.id==project.id, try encoder.encode(local) == encoder.encode(remote) else {
-                    throw RecordIssue.corrupt
+                let before=try Data(contentsOf:metadata)
+                let local = try JSONDecoder().decode(Project.self,from:before)
+                try ProjectBackup.verifyMetadata(project,local)
+                try ProjectBackup.readArchive(file,comparing:local)
+                // The comparison may take a while for a large camera roll.
+                // Recheck local edits and the provider state before removal.
+                guard try Data(contentsOf:metadata)==before else {throw RecordIssue.corrupt}
+                if requireCloud || cloud {
+                    guard try confirmed(file) else {return false}
                 }
                 try FileManager.default.removeItem(at:project.folder)
                 ModelCache.shared.remove(project.id)
@@ -103,6 +110,7 @@ final class Storage: ObservableObject {
         perform {
             try Self.withFolder(bookmark) { root in
                 let target = root.appendingPathComponent(Self.filename(project.id))
+                guard BackupEntry.separate(target,from:project.folder) else {throw RecordIssue.corrupt}
                 let fm = FileManager.default
                 let stage = root.appendingPathComponent(".RaumScan-"+UUID().uuidString+".tmp")
                 defer { try? fm.removeItem(at:stage) }
@@ -168,17 +176,75 @@ final class Storage: ObservableObject {
         }
     }
 
-    func restore(_ url: URL) {
-        perform {
-            let access = url.startAccessingSecurityScopedResource()
-            defer { if access { url.stopAccessingSecurityScopedResource() } }
-            var coordination: NSError?, result: Result<Project,Error>?
-            NSFileCoordinator().coordinate(readingItemAt:url,options:[],error:&coordination) { actual in
-                result = Result { try ProjectBackup.readArchive(actual) }
+    private static func coordinated<T>(_ url:URL,read:(URL)throws->T) throws -> T {
+        var coordination:NSError?,result:Result<T,Error>?
+        NSFileCoordinator().coordinate(readingItemAt:url,options:[],error:&coordination) { actual in
+            result=Result {try read(actual)}
+        }
+        if let coordination {throw coordination}
+        guard let result else {throw RecordIssue.corrupt}
+        return try result.get()
+    }
+
+    static func importFile(_ file:URL) throws -> Project {
+        try coordinated(file) { actual in
+            let v=try actual.resourceValues(forKeys:[.fileSizeKey,.isRegularFileKey,.isSymbolicLinkKey])
+            guard v.isRegularFile==true,v.isSymbolicLink != true else {throw RecordIssue.corrupt}
+            let free=try Project.root.resourceValues(forKeys:[.volumeAvailableCapacityKey]).volumeAvailableCapacity
+            if let bytes=v.fileSize,let free,bytes>max(0,free-32*1024*1024) {
+                throw CocoaError(.fileWriteOutOfSpace)
             }
-            if let coordination { throw coordination }
-            guard let project = try result?.get() else { throw RecordIssue.corrupt }
-            return project.name+" wiederhergestellt"
+            return try ProjectBackup.readArchive(actual)
+        }
+    }
+
+    func restore(_ url: URL,open:Bool=false) {
+        guard url.isFileURL, !open || BackupEntry.isDocument(url) else {return}
+        let access = url.startAccessingSecurityScopedResource()
+        if open {incomingCount+=1}
+        perform {
+            defer {
+                if access { url.stopAccessingSecurityScopedResource() }
+                if open {DispatchQueue.main.async {self.incomingCount-=1}}
+            }
+            do {
+                let project=try Self.importFile(url)
+                if open {DispatchQueue.main.async {self.received=project}}
+                return project.name+" wiederhergestellt"
+            } catch {
+                if open {DispatchQueue.main.async {self.openingError=error.localizedDescription}}
+                throw error
+            }
+        }
+    }
+
+    func catalog() async throws -> [BackupEntry] {
+        guard let data=UserDefaults.standard.data(forKey:"folder") else {throw CocoaError(.fileReadNoPermission)}
+        let worker=Task.detached(priority:.userInitiated) {
+            try Self.withFolder(data) { root in
+                try BackupEntry.list(root) { url in
+                    try Self.coordinated(url,read:ProjectBackup.inspect)
+                }
+            }
+        }
+        return try await withTaskCancellationHandler(operation:{try await worker.value},onCancel:{worker.cancel()})
+    }
+
+    func restoreEntry(_ entry:BackupEntry) {
+        guard entry.canRestore,!working,let data=UserDefaults.standard.data(forKey:"folder") else {return}
+        perform {
+            try Self.withFolder(data) { root in
+                let url=try BackupEntry.file(entry.id,in:root)
+                if FileManager.default.isUbiquitousItem(at:url) {
+                    let info=try url.resourceValues(forKeys:[.ubiquitousItemHasUnresolvedConflictsKey,.ubiquitousItemDownloadingStatusKey])
+                    guard info.ubiquitousItemHasUnresolvedConflicts != true else {throw CocoaError(.fileReadUnknown)}
+                    if info.ubiquitousItemDownloadingStatus != .current {
+                        try FileManager.default.startDownloadingUbiquitousItem(at:url)
+                    }
+                }
+                let project=try Self.importFile(url)
+                return "Unter Projekte verfügbar · "+project.name
+            }
         }
     }
 
@@ -208,6 +274,11 @@ struct BackupSettings: View {
                     Text("Wähle einen privaten Ordner in iCloud Drive. Die Sicherung enthält alle Einzelbilder, Tiefendaten und gespeicherte Standortangaben. Bei automatischer Auslagerung wird die lokale Kopie erst nach bestätigtem Upload und erneutem Datenabgleich entfernt.")
                 }
                 Section {
+                    if !storage.destination.isEmpty {
+                        NavigationLink {
+                            ShelfView(storage:storage)
+                        } label: {Label("Gesicherte Projekte",systemImage:"tray.full")}
+                    }
                     Button("Projekt aus Datei laden") { importing = true }
                 } footer: {
                     Text("Wähle eine .raumscan-Datei. Sie wird als neues Projekt geladen. Einzelne Projekte kannst du über das Kontextmenü in der Übersicht sichern oder auslagern.")

@@ -6,7 +6,9 @@ targets:
   RaumScan:
     type: application
     platform: iOS
-    sources: [App]
+    sources:
+      - path: App
+        excludes: [DocumentTypes.plist]
     dependencies:
       - sdk: libz.tbd
     settings:
@@ -18,6 +20,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: App/DocumentTypes.plist
         INFOPLIST_KEY_NSCameraUsageDescription: Die Kamera liefert Farben und Positionen für deinen LiDAR-Scan.
         INFOPLIST_KEY_NSMotionUsageDescription: Bewegungssensoren stabilisieren den LiDAR-Scan. Der Luftdrucksensor erfasst die Höhenänderung.
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Speichert den ungefähren Standort lokal beim Projekt.
@@ -25,7 +28,7 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
-        MARKETING_VERSION: "0.10.0"
+        MARKETING_VERSION: "0.11.0"
         CURRENT_PROJECT_VERSION: 1
 schemes:
   RaumScan:

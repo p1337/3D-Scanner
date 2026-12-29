@@ -92,6 +92,49 @@ struct DataCheck {
         try project.exportImages(to:directory.appendingPathComponent("Plain.zip"),withDepth:false,skipping:[3]) { _ in }
         try ProjectBackup.write(project,to:archive)
         try ProjectBackup.readArchive(archive,comparing:project)
+        let shelfRoot=directory.appendingPathComponent("shelf")
+        try manager.createDirectory(at:shelfRoot,withIntermediateDirectories:true)
+        let shared=shelfRoot.appendingPathComponent("shared.raumscan")
+        try ProjectBackup.writeVisible([pts[1]],voxel:0.01,to:shared)
+        let sheet=try ProjectBackup.inspect(shared)
+        let privateBytes=try Data(contentsOf:shared)
+        precondition(sheet.name=="Geteilte Punktwolke" && sheet.frameCount==0 && sheet.id != project.id)
+        precondition(sheet.extent.low==pts[1].p && sheet.extent.high==pts[1].p)
+        precondition(sheet.sections==nil && sheet.measurements==nil && sheet.location==nil)
+        for text in ["49.432198","Grundriss","Span","Lab",project.id.uuidString] {
+            precondition(privateBytes.range(of:Data(text.utf8))==nil)
+        }
+        let publicCopy=try ProjectBackup.readArchive(shared)
+        defer {try? manager.removeItem(at:publicCopy.folder)}
+        let isolated=try publicCopy.load()
+        precondition(isolated.count==1 && isolated[0].rgb==pts[1].rgb && publicCopy.id != sheet.id)
+        precondition((try? ProjectBackup.writeVisible([],voxel:nil,to:shared))==nil)
+        let validURL=try BackupEntry.file("shared.raumscan",in:shelfRoot)
+        precondition(validURL.path==shared.path && BackupEntry.isDocument(validURL))
+        precondition(!BackupEntry.isDocument(URL(string:"https://invalid.invalid/test.raumscan")!))
+        try manager.copyItem(at:old,to:shelfRoot.appendingPathComponent("old.RAUMSCAN"))
+        try manager.copyItem(at:archive,to:shelfRoot.appendingPathComponent("new.raumscan"))
+        try manager.createDirectory(at:shelfRoot.appendingPathComponent("Folder.raumscan"),withIntermediateDirectories:true)
+        try manager.createSymbolicLink(at:shelfRoot.appendingPathComponent("link.raumscan"),withDestinationURL:archive)
+        for name in ["bad.raumscan",".hidden.raumscan","unrelated.mp4"] {
+            try Data("invalid".utf8).write(to:shelfRoot.appendingPathComponent(name))
+        }
+        let shelf=try BackupEntry.list(shelfRoot)
+        precondition(shelf.count==4 && shelf.filter(\.canRestore).count==3)
+        precondition(shelf.first(where:{$0.id=="new.raumscan"})?.images==project.frameCount)
+        precondition(shelf.first(where:{$0.id=="old.RAUMSCAN"})?.points==2)
+        for name in ["../test.raumscan","/test.raumscan","link.raumscan",".hidden.raumscan","unrelated.mp4","Folder.raumscan"] {
+            precondition((try? BackupEntry.file(name,in:shelfRoot))==nil)
+        }
+        precondition(BackupEntry.separate(archive,from:shelfRoot))
+        precondition(!BackupEntry.separate(shared,from:shelfRoot))
+        let alias=directory.appendingPathComponent("shelf-link")
+        try manager.createSymbolicLink(at:alias,withDestinationURL:shelfRoot)
+        precondition(!BackupEntry.separate(alias.appendingPathComponent("shared.raumscan"),from:shelfRoot))
+        var changed=project
+        changed.favorite=true
+        precondition((try? ProjectBackup.readArchive(archive,comparing:changed))==nil)
+        print("Point-only privacy, archive headers old and new, changed metadata, link and folder containment OK")
         let restored = try ProjectBackup.readArchive(archive)
         defer { try? manager.removeItem(at:restored.folder) }
         let restoredFiles = try restored.frames()

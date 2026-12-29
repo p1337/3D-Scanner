@@ -28,14 +28,23 @@ struct ScannerHome: View {
                     automaticDepth = automatic
                     allowFallback = false
                     cycle = UUID()
-                },allowFallback:allowFallback) { project in
+                },allowFallback:allowFallback,openDocument:{ saved=$0 }) { project in
                     if storage.automatic { storage.backup(project) }
                     automaticDepth = false
                     allowFallback = true
                     saved = project
-                }.id(cycle)
+                }.id(cycle).environmentObject(storage)
             } else { ProgressView() }
+            if storage.incomingCount>0 {
+                ProgressView("Projekt wird geladen …").padding(20)
+                    .background(.regularMaterial,in:RoundedRectangle(cornerRadius:20))
+                    .allowsHitTesting(false)
+            }
         }
+        .onOpenURL { url in storage.restore(url,open:true) }
+        .alert("Datei konnte nicht geöffnet werden",isPresented:Binding(
+            get:{storage.openingError != nil},set:{if !$0 {storage.openingError=nil}}
+        )) {Button("OK"){storage.openingError=nil}} message:{Text(storage.openingError ?? "")}
         .task {
             guard !recovered else { return }
             do { try await Task.detached(priority: .userInitiated) { try Draft.recover() }.value }
@@ -60,14 +69,18 @@ struct ScannerHome: View {
 struct Capture: View {
     let openLibrary: () -> Void
     let reset: () -> Void
+    @EnvironmentObject private var documents:Storage
     let completed: (Project) -> Void
+    let openDocument:(Project)->Void
     let switchSensor: (Bool) -> Void
     let allowFallback: Bool
     @StateObject private var scanner: Scanner
 
     init(forceDirect: Bool,openLibrary: @escaping () -> Void,reset: @escaping () -> Void,
-         switchSensor: @escaping (Bool) -> Void,allowFallback: Bool,completed: @escaping (Project) -> Void) {
+         switchSensor: @escaping (Bool) -> Void,allowFallback: Bool,openDocument:@escaping (Project)->Void,
+         completed: @escaping (Project) -> Void) {
         self.openLibrary = openLibrary
+        self.openDocument=openDocument
         self.reset = reset
         self.switchSensor = switchSensor
         self.allowFallback = allowFallback
@@ -167,6 +180,17 @@ struct Capture: View {
         .onAppear {
             scanner.setOverview(map && orbitOverview)
             scanner.prepare()
+        }
+        .task(id:documents.received?.id) {
+            guard let item=documents.received else {return}
+            documents.received=nil
+            // Never interrupt a running scan or replace an open options panel.
+            // If either is active, the fresh copy is already in Projects.
+            guard !scanner.active,!scanner.busy,!options,!guidance,
+                  FileManager.default.fileExists(atPath:item.folder.appendingPathComponent("project.json").path)
+            else {return}
+            scanner.close()
+            openDocument(item)
         }
         .onChange(of:map) { _, enabled in scanner.setOverview(enabled && orbitOverview) }
         .onChange(of:orbitOverview) { _, enabled in scanner.setOverview(map && enabled) }
@@ -342,10 +366,10 @@ struct Share: UIViewControllerRepresentable {
 
 enum ScanExport: String {
     case preview, ar = "AR", usdz = "USDZ", glb = "GLB", obj = "OBJ", video = "MP4", ifc = "IFC4"
-    case e57 = "E57", ply = "PLY", pts = "PTS"
+    case e57 = "E57", ply = "PLY", pts = "PTS", archive, pointsOnly
     var requiresSurface: Bool {
         switch self {
-        case .e57,.ply,.pts: return false
+        case .e57,.ply,.pts,.archive,.pointsOnly: return false
         default: return true
         }
     }
@@ -367,6 +391,8 @@ struct Editor: View {
     @State private var viewingMesh = false
     @State private var movieProgress: Double?
     @State private var printSheet = false
+    @State private var shareProject=false
+    @State private var transientArchive:URL?
     @State private var splats = false
     @State private var pictures = false
     @State private var reference = false
@@ -458,10 +484,31 @@ struct Editor: View {
                     try Task.checkCancellation()
                     if format == .ar { arURL = url } else { file = SharedFile(url:url) }
                 } else {
-                    let url = try await Task.detached(priority:.userInitiated) {
+                    let worker = Task.detached(priority:.userInitiated) { () throws -> URL in
+                        if format == .archive || format == .pointsOnly {
+                            let url=try exportURL("raumscan")
+                            do {
+                                if format == .archive {
+                                    try ProjectBackup.write(snapshot,to:url)
+                                    try ProjectBackup.readArchive(url,comparing:snapshot)
+                                } else {
+                                    try ProjectBackup.writeVisible(data,voxel:snapshot.voxelSize,to:url)
+                                }
+                                try Task.checkCancellation()
+                                return url
+                            } catch {
+                                try? FileManager.default.removeItem(at:url)
+                                throw error
+                            }
+                        }
                         if format == .e57 { return try snapshot.e57(data) }
                         return try snapshot.export(data, ply: format == .ply)
-                    }.value
+                    }
+                    let url=try await withTaskCancellationHandler(operation:{try await worker.value},onCancel:{worker.cancel()})
+                    if format == .archive || format == .pointsOnly {
+                        if Task.isCancelled {try? FileManager.default.removeItem(at:url);throw CancellationError()}
+                        transientArchive=url
+                    }
                     try Task.checkCancellation()
                     file = SharedFile(url:url)
                 }
@@ -561,6 +608,7 @@ struct Editor: View {
 
     private var exportMenu: some View {
         Menu {
+            Button("RaumScan-Projekt teilen",systemImage:"shippingbox") {shareProject=true}
             if (project.frameCount ?? 0) > 0 {
                 Button("Einzelbilder und Tiefen",systemImage:"photo.on.rectangle") { pictures = true }
             }
@@ -826,6 +874,15 @@ struct Editor: View {
         .sheet(isPresented:$printSheet) {
             PrintStudio(points:visible,voxel:project.voxelSize ?? 0.01)
         }
-        .sheet(item: $file) { Share(url: $0.url) }
+        .confirmationDialog("Als .raumscan teilen",isPresented:$shareProject,titleVisibility:.visible) {
+            Button("Nur sichtbare Punkte und Farben") {export(.pointsOnly)}
+            Button("Vollständiges Projekt") {export(.archive)}
+        } message:{
+            Text("Das vollständige Projekt enthält auch Punkte außerhalb des Zuschnitts, alle Originalbilder, Tiefen, Messungen und gespeicherte Standortdaten. Die Punktkopie enthält nur den sichtbaren Ausschnitt in den Projektkoordinaten.")
+        }
+        .sheet(item:$file,onDismiss:{
+            if let transientArchive {try? FileManager.default.removeItem(at:transientArchive)}
+            transientArchive=nil
+        }) { Share(url:$0.url) }
     }
 }
