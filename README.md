@@ -4,6 +4,12 @@
 
 Kostenlose native iPhone-App ab iOS 17. Der Scan, die Bilderkennung, die Modellberechnung und der Export laufen auf dem Gerät. Die App hat kein Abo und keinen Scanserver. Für die Verteilung per Ad-hoc-Profil sind ein Apple-Entwicklerkonto und ein im Profil registriertes Gerät erforderlich. Der Store zeigt die derzeit signierte Version. Im Hauptzweig können bereits neuere Funktionen enthalten sein.
 
+## Sofort im Browser testen
+
+[Bei Dunkelheit](https://p1337.github.io/3D-Scanner/ansicht/?scan=dunkel) · [Farbe](https://p1337.github.io/3D-Scanner/ansicht/?scan=figur) · [Standscan](https://p1337.github.io/3D-Scanner/ansicht/?scan=stand) · [Raum](https://p1337.github.io/3D-Scanner/ansicht/?scan=raum) · [Gefälle](https://p1337.github.io/3D-Scanner/ansicht/?scan=boden)
+
+Diese simulierten Projekte kannst du ohne Installation drehen und vermessen. Wähle **Öffnen** für eine eigene Datei im Format RAUMSCAN-2. Der Browser liest nur die Metadaten und den Punkteblock lokal. Ein Schnitt ändert die Ansicht und lässt die Datei unberührt. Bei großen Projekten ohne WebGL kann die Vorschau ausgedünnt erscheinen. Für den LiDAR-Sensor, die Nachberechnung und das Speichern von Änderungen brauchst du die iPhone-App.
+
 ## Erster Test auf dem iPhone
 
 1. Den Store in Safari öffnen. **Installieren / Aktualisieren** antippen und die iOS-Abfrage bestätigen. Beim Aktualisieren die vorhandene App auf dem Gerät lassen. Vor dem Löschen der App wichtige Projekte sichern.
@@ -47,6 +53,14 @@ Im **Objekt**-Modus setzt der erste Treffer im Fadenkreuz den Mittelpunkt einer 
 
 Die metrische Geometrie kommt von LiDAR und Kamerakalibrierung. **Maßstab prüfen** vergleicht zwei bis drei Referenzpunkte oder geschätzte Mittelpunkte gleich großer Kugeln. Für drei Referenzen ein möglichst großes Dreieck bilden, alle drei bekannten Strecken in Millimetern eintragen und den Restfehler prüfen. Alternativ eindeutige Würfelecken als Punkte auswählen. Eine Kopie erhält genau einen Skalierungsfaktor um den unveränderten Ursprung. Lokale Verformungen durch Drift bleiben bestehen. Die Rasterweite beschreibt die Speicherung und ist keine Genauigkeitsgarantie.
 
+### Übung mit drei Kugeln
+
+[3D-Ansicht im Browser](https://p1337.github.io/3D-Scanner/ansicht/?scan=kugeln) · [Übungsprojekt](https://p1337.github.io/3D-Scanner/demo/Kugeln.raumscan) · [Anleitung und Maßzeichnung](https://p1337.github.io/3D-Scanner/demo/Referenz.pdf) · [Druckplatte 3MF](https://p1337.github.io/3D-Scanner/demo/Referenz.3mf) · [STL einzeln im ZIP](https://p1337.github.io/3D-Scanner/demo/Referenz-STL.zip)
+
+In **Maßstab prüfen → 3 Referenzen → Kugelmitten** den Durchmesser 100 mm wählen. Vorne mittig A (orange), B (mint) und C (rosa) antippen. Die Sollmaße lauten A–B 800 mm, A–C 600 mm und B–C 1000 mm. Für die geometrisch simulierten 20.964 Punkte ergibt sich der Faktor 1,000. Das Lineal im Browser trifft Oberflächenpunkte. Die Schätzung der Kugelmitten erfolgt in der App.
+
+Für einen physischen Aufbau die Druckplatte dreimal drucken. Sie enthält eine Kappe, das Unterteil mit Standfuß und einen Zentrierstift. Gedruckt wird bei 100 % mit beiden flachen Klebeflächen auf dem Druckbett. Das Modell ist digital auf geschlossene Volumenkörper, Abmessungen und Abstände geprüft. Drucktoleranzen, Passung und optisches Verhalten des Filaments sind am Gerät zu prüfen. Für den echten Scan die tatsächlich gemessenen Abstände und den gemessenen Durchmesser verwenden.
+
 ## Bilder und Nachberechnung
 
 In den Optionen 1, 2 oder 4 Aufnahmen je Sekunde als Obergrenze wählen oder **Manuell** wählen. Über die zusätzliche Kamerataste im Sucher lässt sich bei stabiler Position ein Bild gezielt sichern. Bei direktem LiDAR erhält man ein Tiefenbild als PNG. Im Menü **Auswahl** der Galerie können ähnliche Blickrichtungen zusammengefasst werden. Manuelle Bilder bleiben bei dieser Auswahl erhalten. Die erste Auswahl lässt sich vor der Neuberechnung rückgängig machen. Bei Wärme oder ausgelastetem Bildencoder kann die tatsächliche Rate niedriger sein. Für den Live-Scan werden davon unabhängig mehr Tiefenbilder verarbeitet. Bis zu 750.000 Punkte sind im Arbeitsspeicher vorgesehen. Wenn **Raster für große Räume anpassen** aktiviert ist, vergrößert sich der Abstand bei Bedarf schrittweise bis 80 mm. Jede verbleibende Messung behält Position und Farbe. Die gesicherten Tiefenbilder behalten ihre Auflösung. Über die Einzelbilder lässt sich ein kleinerer Bereich mit feinerem Raster berechnen.
@@ -58,6 +72,25 @@ In den Optionen 1, 2 oder 4 Aufnahmen je Sekunde als Obergrenze wählen oder **M
 * **Punkte bearbeiten** entfernt automatisch eine untere Auflagefläche oder eine angetippte, leicht geneigte Ebene. **Objekt** behält eine zusammenhängende Punktgruppe. Unter **Inseln** wählt man die Mindestzahl verknüpfter Punkte. **Radierer** entfernt die Punkte in einem einstellbaren 3D-Radius. Bis zu zwölf Schritte lassen sich zurücknehmen. **Als Kopie sichern** erhält das Original. Wer später aus den vollständigen Einzelbildern neu rechnet, kann dabei manuell entfernte Bereiche wiederherstellen.
 * **Splats** erzeugt aus der lokalen Oberflächengeometrie anisotrope 3D-Gaußverteilungen. Bei passenden Kamerabildern optimiert die App Farbe und Deckkraft anhand der Bildfehler. Positionen und Form bleiben in der Optimierung fest, Farben sind unabhängig vom Blickwinkel. Das Vorschaufenster rendert mit Metal. Die Regler für Größe und Hintergrund ändern nur die Anzeige.
 * **Breite, Höhe, Tiefe** begrenzen den sichtbaren Ausschnitt. Die zwei Regler legen je Achse Unter- und Obergrenze fest. **Sichern** merkt sich die Grenzen. **Zurücksetzen** und **Sichern** hebt den Zuschnitt wieder auf.
+
+### Wenn das Originalfoto schwarz bleibt
+
+**Einzelbilder → Bild → Auto** zeigt bei gespeicherten Aufnahmen im Dunkelmodus die schattierte LiDAR-Tiefenkarte. Über **Original** und **Tiefe** kannst du beide Ansichten vergleichen. Die App verändert die JPEGs dabei nicht. [Schwarzes Testfoto mit gespeicherten Tiefen](https://p1337.github.io/3D-Scanner/demo/Licht-aus.raumscan)
+
+Unter **Motiv freistellen** ein Bild mit einer gut erkennbaren Fläche wählen und die Fläche antippen. Im Modus **Auto** wertet die App bei Farbfotos zusätzlich die Vordergrundmasken von Apple Vision aus. **Nur Tiefe** verfolgt zusammenhängende Flächen anhand ihrer Tiefensprünge. Bei sich berührenden Objekten können angrenzende Bereiche mit ausgewählt werden. Mit **Radius** begrenzt du die Entfernung vom gewählten Punkt und mit **Dahinter** die Tiefe hinter der ausgewählten Oberfläche. Prüfe die Vorschau in 3D. Die neue Kopie enthält die vollständigen Bilder und zusätzliche Masken für die Neuberechnung. Das ursprüngliche Projekt bleibt erhalten.
+
+### RGB-D nach Open3D übertragen
+
+**Einzelbilder → Export → 16-Bit-Tiefe und RGB als PNG** erstellt pro aktiver Aufnahme ein ausgerichtetes RGB-Bild, eine 16-Bit-Tiefe in Millimetern entlang der optischen Achse und eine 8-Bit-Karte der Messqualität. Null bedeutet ungültig. Werte 1 und 2 stehen für mittleres und hohes Vertrauen, 3 für fehlende Qualitätsangaben. In `cameras.json` stehen Brennweiten und Hauptpunkt in Pixeln sowie die Transformation aus dem Kamerasystem von OpenCV ins Projekt mit Z nach oben. Der Wert `depth_scale` berücksichtigt eine eventuelle Maßstabskorrektur pro Aufnahme.
+
+[Beispielarchiv mit 28 Ansichten](https://p1337.github.io/3D-Scanner/demo/Orbit-RGBD.zip)
+
+```sh
+python3 -m pip install open3d opencv-python-headless numpy
+python3 Scripts/rgbd_open3d.py Orbit-RGBD.zip Orbit-Messungen.ply
+```
+
+Der Konverter gibt jede gültige Beobachtung in Projektmetern aus. Mehrfach erfasste Oberflächen enthalten so mehrere Punkte. Das Beispiel ergibt 200.682 Beobachtungen. Die Umrechnung nach 16 Bit rundet den Tiefenwert auf Millimeter. Die tatsächliche Sensorgenauigkeit ist davon unabhängig. Die Bilder beachten Zuschnitt und Tiefenmasken. Mit dem Radierer entfernte Punkte und in einem separaten Fotoexport geschwärzte Bereiche können weiterhin in den Messdaten enthalten sein.
 
 ## Fotos messen, durchsuchen und für die Weitergabe vorbereiten
 
@@ -123,7 +156,22 @@ Mit **Grundriss und Schnitt** entsteht ein horizontales oder vertikales Schnittb
 
 **Mehrfarbiges 3MF** kann die gemessenen Punktfarben auf bis zu acht Materialien reduzieren. Unter **Farben für 3MF** eine Obergrenze wählen. Die Vorschau zeigt dieselbe Zuordnung von Dreiecken zu Materialien wie der Export. Jeder Farbkreis ist editierbar, der Sockel übernimmt die dunkelste Ausgangsfarbe. Die Materialgruppen folgen der 3MF-Kernspezifikation. Manche Slicer importieren nur die Geometrie. Vor dem Druck die Filamente zuordnen und die Vorschau des Slicers prüfen. [115-mm-Beispiel mit vier Farben](https://p1337.github.io/3D-Scanner/demo/Orbit-Farbe.3mf)
 
+## Kamerafahrt
+
+Im Editor **Exportieren → MP4 · Kamerafahrt** auswählen. Mindestens zwei aktive Aufnahmen mit unterschiedlichen Positionen oder Blickrichtungen sind erforderlich. Die App rendert das 3D-Modell entlang des Aufnahmewegs. Die [Testfahrt um Orbit](https://p1337.github.io/3D-Scanner/demo/Fahrt.mp4) nutzt 28 simulierte Kamerapositionen.
+
+* Die Vorschau an die gewünschte Stelle schieben, **Ab hier** und **Bis hier** setzen. Die grüne Linie zeigt den gewählten Abschnitt. Die Auswahl ändert keine Bilder im Projekt.
+* Im Hochformat (1080 × 1440), Quadrat (1080 × 1080) oder Querformat (1920 × 1080) ausgeben. Die Wiedergabe dauert 8, 15 oder 30 Sekunden, auf Wunsch in Gegenrichtung. Das MP4 enthält H.264 mit 30 Bildern pro Sekunde und keinen Ton.
+* Übergänge zwischen kombinierten Projekten und große Sprünge werden geschnitten. Kurze Lücken werden durch Kamerabewegung überbrückt. Verdeckte oder fehlende Flächen im 3D-Modell bleiben sichtbar. Die ursprünglichen JPEGs oder Tiefenbilder findest du weiterhin unter **Einzelbilder**.
+
 ## Projekte, iCloud Drive und Datenschutz
+
+Ab Version 0.12.0 kannst du eine **.raumscan**-Datei in „Dateien“ direkt antippen. RaumScan legt nach der Prüfung eine neue Kopie an. In **Projekte → Dateien** (bei Automatik **Auto**) führt **Gesicherte Projekte** zur Suche im gewählten Ordner. Entfernte iCloud-Dateien müssen vor der Wiederherstellung geladen werden. Die App prüft jedes Datenpaket vor dem Übernehmen.
+
+Unter **Exportieren → RaumScan-Projekt teilen** hast du zwei Möglichkeiten.
+
+* **Nur sichtbare Punkte und Farben** speichert einen neuen Projektnamen, eine neue ID, Erstellzeit, Punktabstand, Umfang und die ausgewählten Punkte im bisherigen Koordinatensystem. Die Datei enthält keine Fotos, Kamerapositionen, Ortsangaben, Notizen oder Messungen. Sichtbare Geometrie kann trotzdem Rückschlüsse auf einen Ort zulassen. [Beispiel mit 11.676 Punkten](https://p1337.github.io/3D-Scanner/demo/Orbit-Ausschnitt.raumscan)
+* **Vollständiges Projekt** überträgt alle Quelldaten, auch ausgeblendete Bilder, Punkte außerhalb des Zuschnitts und gespeicherte Standortdaten. Vor dem Teilen den Empfänger und die Auswahl prüfen.
 
 Bis zu 400 MB lokale Modellspeicherung beschleunigen das erneute Öffnen. Die App prüft die Messdaten, den Zuschnitt und die Rechenparameter beim Laden. Bei wenig Platz, einer beschädigten Datei oder einer Löschung durch iOS steht die Punktwolke weiterhin zur Verfügung. Tippe unter dem 3D-Modell auf **Modell lokal zwischengespeichert**, um den Eintrag zu entfernen. Beim Löschen oder Auslagern eines Projekts wird er ebenfalls entfernt. Eine Sicherung enthält alle Quelldaten, der Zwischenspeicher wird nicht übertragen.
 
@@ -141,6 +189,20 @@ Auf einem Mac mit aktuellem Xcode im Repository `bash Scripts/generate.sh` ausf�
 GitHub Actions **iOS** baut ein unsigniertes iPhone-Release und führt Swift-Tests aus. Der manuelle Workflow **iOS Simulator** prüft native Ansichten und Dateien mit synthetischen Testdaten. Die Testansichten sind nur in Debug-Builds für den Simulator nach einem expliziten Startargument zugänglich. Die optionale Übungsdatei bleibt über die Projektliste verfügbar. Ein erfolgreicher Gerätebuild bestätigt die Kompilierung, die tatsächlichen LiDAR-, iCloud- und Druckergebnisse müssen am Gerät geprüft werden.
 
 Ein Ad-hoc-Build braucht ein gültiges Profil und eine dazu passende Apple-Distribution-Identität samt privatem Schlüssel. Eine .cer-Datei allein reicht nicht aus. Für eine getrennte Einrichtung siehe [Signierung und Store](SIGNING.md). Zugriff auf Schlüsselmaterial auf vertrauenswürdige manuelle Releases beschränken. Die öffentliche IPA enthält das eingebettete Profil mit den freigeschalteten Geräte-IDs.
+
+### Prüfungen für Dunkelmodus, Fotoexport und Maßstab
+
+Die manuelle iOS-Simulator-Suite **release** verwendet synthetische Eingaben. Sie dokumentiert Kameraunterbrechung und Wiederaufnahme, eine absichtlich schwarze JPEG-Datei mit gültiger Tiefe, den maskierten Neuberechnungspfad sowie die Videovorschau. Das Artefakt enthält vier Screenshots und die Exporte im Ordner `export`. Mit dessen Pfad in `QA` lassen sich die Inhalte am Rechner prüfen.
+
+```sh
+python3 Tests/flight.py "$QA/export"
+python3 Tests/open3d_check.py App/Assets.xcassets/Practice.dataset/Orbit.raumscan "$QA/export/Orbit-RGBD.zip" "$QA/export/Licht-aus.raumscan" "$QA/export/Dunkel-RGBD.zip"
+bash Tests/reference_targets.sh
+python3 Tests/targets.py
+python3 Tests/web_view.py
+```
+
+Der Videotest braucht FFmpeg, FFprobe und NumPy. Für den RGB-D-Test sind OpenCV und Open3D nötig. Zum Prüfen der Druckdateien werden trimesh und lib3mf verwendet. Der Browser-Test braucht Playwright, Pillow und Chromium, dessen Pfad sich über `CHROMIUM` setzen lässt. Er öffnet auch eine lokale Datei und prüft, dass dabei keine weiteren Netzwerkanfragen entstehen.
 
 ### Lokale Regressionsprüfungen
 
