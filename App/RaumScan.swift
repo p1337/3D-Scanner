@@ -490,6 +490,31 @@ struct Editor: View {
         }
     }
 
+    private func applyPhotos(_ model: ScanModel) {
+        guard !busy, model.photoCount==0 else { return }
+        let snapshot = project
+        busy = true
+        activity = "Kamerafotos auf die Oberfläche übertragen"
+        note = ""
+        movieProgress = 0
+        operation = Task { @MainActor in
+            defer { busy = false; operation = nil; movieProgress = nil }
+            let work = Task.detached(priority:.userInitiated) {
+                try ScanModel(painting:model,project:snapshot) { value in
+                    Task { @MainActor in if busy { movieProgress = value } }
+                }
+            }
+            do {
+                let result = try await withTaskCancellationHandler(operation:{ try await work.value },onCancel:{ work.cancel() })
+                try Task.checkCancellation()
+                surface = result
+                viewingMesh = true
+                revision = UUID()
+            } catch is CancellationError { note = "Fototextur abgebrochen" }
+            catch { note = error.localizedDescription }
+        }
+    }
+
     private var displayMode: some View {
         Picker("Ansicht",selection: Binding(get: { viewingMesh ? 1 : 0 }, set: { mode in
             if mode==2 { splats = true }
@@ -521,6 +546,18 @@ struct Editor: View {
                     .font(.caption).foregroundStyle(.mint)
                 Button("Zur schnellen Oberfläche") { export(.preview,fusion:false) }.buttonStyle(.bordered)
             } else if project.usedFrameCount>=2 { fusionButton }
+            if model.photoCount>0 {
+                Label("\(model.photoCount) Fotos · \(model.photoCoverage) % der Dreiecke",systemImage:"photo.stack.fill")
+                    .font(.caption.monospacedDigit()).foregroundStyle(.mint)
+                Button("Zurück zu Punktfarben") {
+                    let fused = model.fusedViews>0
+                    surface = nil
+                    export(.preview,fusion:fused)
+                }.font(.footnote)
+            } else if project.usedFrameCount>0 {
+                Button("Fototextur berechnen",systemImage:"photo.stack") { applyPhotos(model) }
+                    .buttonStyle(.bordered)
+            }
         }
     }
 
@@ -560,6 +597,7 @@ struct Editor: View {
                 if viewingMesh, let surface { meshInfo(surface) }
                 else if project.usedFrameCount>=2 && !visible.isEmpty { fusionButton }
                 Text(measurement).font(.footnote.monospacedDigit()).foregroundStyle(.mint)
+                if !note.isEmpty { Text(note).font(.footnote).foregroundStyle(.orange) }
                 if !visible.isEmpty {
                     Button { cleanup = true } label: {
                         HStack(spacing:8) {
@@ -646,7 +684,6 @@ struct Editor: View {
                 }
                 Text("Für Revit zuerst E57 oder PTS in ReCap indexieren. Maßstab in Metern, Z nach oben.").font(.footnote).foregroundStyle(.secondary)
 
-                Text(note).font(.footnote)
             }.padding()
         }.navigationTitle(project.name).navigationBarTitleDisplayMode(.inline)
         .toolbar {

@@ -17,6 +17,10 @@ inline Vec point(const RSVertex &v) { return {v.x,v.y,v.z}; }
 struct Mesh {
     std::vector<RSVertex> vertices;
     std::vector<uint32_t> indices;
+    // Filled only on an explicit photo bake. RGB rows are stored top first.
+    std::vector<uint8_t> photo;
+    int side=0;
+    int tile=4;
     void triangle(uint32_t a, uint32_t b, uint32_t c) {
         auto n=(point(vertices[b])-point(vertices[a])).cross(point(vertices[c])-point(vertices[a]));
         if(n.sq() < 1e-22f) return;

@@ -42,7 +42,7 @@ void obj(rs::StreamZip& out,RSSurface mesh,int side) {
         if(i%2048==2047) out.flush(s);
     }
     for(int i=0;i<mesh.indexCount;i++) {
-        auto uv=atlas::corner(i/3,i%3,side);
+        auto uv=atlas::corner(i/3,i%3,side,atlas::tileSize(mesh));
         s<<"vt "<<uv.u<<" "<<uv.v<<"\n";
         if(i%3072==3071) out.flush(s);
     }
@@ -79,11 +79,12 @@ uint16_t linear(float x) {
 }
 struct Limits {
     float lo[3],hi[3];
-    explicit Limits(RSSurface mesh) {
-        const auto& p=mesh.vertices[0];
+    explicit Limits(RSSurface mesh,bool expanded=false) {
+        const auto& p=mesh.vertices[expanded ? mesh.indices[0]:0];
         lo[0]=hi[0]=p.x; lo[1]=hi[1]=p.y; lo[2]=hi[2]=p.z;
-        for(int i=1;i<mesh.vertexCount;i++) {
-            auto& v=mesh.vertices[i];
+        const int n=expanded ? mesh.indexCount:mesh.vertexCount;
+        for(int i=1;i<n;i++) {
+            auto& v=mesh.vertices[expanded ? mesh.indices[i]:i];
             const float a[]={v.x,v.y,v.z};
             for(int j=0;j<3;j++) {
                 lo[j]=std::min(lo[j],a[j]);
@@ -92,6 +93,55 @@ struct Limits {
         }
     }
 };
+
+void photoGLB(std::ofstream& out,RSSurface mesh) {
+    // A vertex belongs to several tiles. Expand face corners and use the same
+    // positions/normals as USDZ. glTF texture V runs downwards from the top.
+    const int side=atlas::dimension(mesh),tile=atlas::tileSize(mesh);
+    const auto png=atlas::texture(mesh,side);
+    const uint32_t count=mesh.indexCount;
+    const uint32_t vbytes=count*32;
+    const uint32_t padding=(4-png.size()%4)%4;
+    const uint32_t length=vbytes+uint32_t(png.size())+padding;
+    const Limits box(mesh,true);
+    std::ostringstream doc;
+    doc.imbue(std::locale::classic());
+    doc<<std::setprecision(9);
+    doc<<R"({"asset":{"version":"2.0","generator":"RaumScan"},"scene":0,)"
+       <<R"("scenes":[{"nodes":[0]}],"nodes":[{"mesh":0,"name":"RaumScan"}],)"
+       <<R"("meshes":[{"primitives":[{"attributes":{"POSITION":0,"NORMAL":1,"TEXCOORD_0":2},"material":0}]}],)"
+       <<R"("materials":[{"name":"Fotos","doubleSided":true,"pbrMetallicRoughness":{"metallicFactor":0,"roughnessFactor":0.86,"baseColorTexture":{"index":0}}}],)"
+       <<R"("textures":[{"source":0,"sampler":0}],"images":[{"bufferView":1,"mimeType":"image/png"}],)"
+       <<R"("samplers":[{"magFilter":9729,"minFilter":9729,"wrapS":33071,"wrapT":33071}],)"
+       <<R"("buffers":[{"byteLength":)"<<length<<"}],"
+       <<R"("bufferViews":[{"buffer":0,"byteLength":)"<<vbytes<<R"(,"byteStride":32,"target":34962},)"
+       <<R"({"buffer":0,"byteOffset":)"<<vbytes<<R"(,"byteLength":)"<<png.size()<<"}],"
+       <<R"("accessors":[{"bufferView":0,"byteOffset":0,"componentType":5126,"count":)"<<count
+       <<R"(,"type":"VEC3","min":[)"<<box.lo[0]<<","<<box.lo[1]<<","<<box.lo[2]
+       <<R"(],"max":[)"<<box.hi[0]<<","<<box.hi[1]<<","<<box.hi[2]<<"]},"
+       <<R"({"bufferView":0,"byteOffset":12,"componentType":5126,"count":)"<<count<<R"(,"type":"VEC3"},)"
+       <<R"({"bufferView":0,"byteOffset":24,"componentType":5126,"count":)"<<count<<R"(,"type":"VEC2"}]})";
+    auto json=doc.str();
+    while(json.size()%4)json.push_back(' ');
+    const uint32_t jsonSize=uint32_t(json.size());
+    const uint32_t header[]={0x46546c67,2,28+jsonSize+length,jsonSize,0x4e4f534a};
+    out.write(reinterpret_cast<const char*>(header),sizeof(header));
+    out.write(json.data(),json.size());
+    const uint32_t binary[]={length,0x004e4942};
+    out.write(reinterpret_cast<const char*>(binary),sizeof(binary));
+    std::array<std::array<float,8>,1024> row;
+    for(uint32_t i=0;i<count;i++) {
+        const auto& p=mesh.vertices[mesh.indices[i]];
+        const auto uv=atlas::corner(i/3,i%3,side,tile);
+        const size_t j=i%row.size();
+        row[j]={p.x,p.y,p.z,p.nx,p.ny,p.nz,uv.u,1-uv.v};
+        if(j+1==row.size() || i==count-1)
+            out.write(reinterpret_cast<const char*>(row.data()),(j+1)*32);
+    }
+    out.write(reinterpret_cast<const char*>(png.data()),png.size());
+    const uint32_t zero=0;
+    out.write(reinterpret_cast<const char*>(&zero),padding);
+}
 
 void glb(std::ofstream& out,RSSurface mesh) {
     // All supported iPhones and host tests are little-endian. Numeric offsets
@@ -148,7 +198,8 @@ int saveGLB(RSSurface mesh,const char *path) {
     try {
         std::ofstream file(path,std::ios::binary);
         file.exceptions(std::ios::badbit|std::ios::failbit);
-        glb(file,mesh);
+        if(atlas::storage(mesh).photo.empty())glb(file,mesh);
+        else photoGLB(file,mesh);
         file.close();
         return 1;
     } catch(...) { std::remove(path); return 0; }

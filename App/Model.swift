@@ -17,7 +17,9 @@ enum ModelError: LocalizedError {
 
 /// A retained immutable surface can back the viewer, the USDZ and the turntable.
 final class ScanModel {
-    private let mesh: RSSurface
+    let mesh: RSSurface
+    private(set) var photoCount = 0
+    private(set) var photoCoverage = 0
     let extent: Bounds
     let fusedViews: Int
     var triangles: Int { Int(mesh.indexCount)/3 }
@@ -48,9 +50,21 @@ final class ScanModel {
         fusedViews = surface.views
     }
 
+    init(painting model: ScanModel, project: Project, progress: (Double) -> Void) throws {
+        let bake = try PhotoBake.build(source:model.mesh,project:project,progress:progress)
+        mesh = bake.mesh
+        extent = model.extent
+        fusedViews = model.fusedViews
+        photoCount = bake.used
+        photoCoverage = 100*bake.covered/max(1,Int(bake.mesh.indexCount)/3)
+    }
+
     deinit { freeSurface(mesh) }
 
-    func sceneGeometry() -> SCNGeometry { Self.geometry(mesh,linearize:true) }
+    func sceneGeometry() -> SCNGeometry {
+        if photoCount>0, let textured = PhotoBake.geometry(mesh) { return textured }
+        return Self.geometry(mesh,linearize:true)
+    }
 
     static func geometry(_ mesh: RSSurface,linearize: Bool = false) -> SCNGeometry {
         let n = Int(mesh.vertexCount)

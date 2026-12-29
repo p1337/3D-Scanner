@@ -154,7 +154,7 @@ def Xform "RaumScan" (
     s<<"]\n        texCoord2f[] primvars:st = [";
     for(int i=0;i<mesh.indexCount/3;i++) {
         for(int j=0;j<3;j++) {
-            const auto uv=atlas::corner(i,j,side);
+            const auto uv=atlas::corner(i,j,side,atlas::tileSize(mesh));
             if(i || j) s<<",";
             s<<"("<<uv.u<<","<<uv.v<<")";
         }

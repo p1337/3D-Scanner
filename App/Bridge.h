@@ -7,3 +7,4 @@
 #include "Splat.h"
 #include "Fusion.h"
 #include "Cleanup.h"
+#include "Paint.h"
