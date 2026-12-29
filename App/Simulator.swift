@@ -264,9 +264,11 @@ struct SimulatorHarness: View {
             else if Fixture.mode == "help" { DiagnosticExample() }
             else if let test {
                 switch Fixture.mode {
+                case "placement","modelFallback":
+                    PlacementStudio(project:.constant(test),points:points,model:baked,didSave:{})
                 case "processing":
                     ModelStudio(project:.constant(test),points:points,source:baked,onApply:{_,_ in},fixture:edited)
-                case "quickResult": NavigationStack {Editor(project:test,buildMesh:true)}
+                case "quickResult","fullModel": NavigationStack {Editor(project:test,buildMesh:true)}
                 case "axes": OrientationStudio(project:.constant(test),points:points,didSave:{})
                 case "faces": FaceExample(points:points,bounds:test.extent)
                 case "cutout": CutoutStudio(project:.constant(test),points:points)
@@ -322,8 +324,48 @@ struct SimulatorHarness: View {
             guard Fixture.mode != "palette" && Fixture.mode != "coverMesh" && Fixture.mode != "shelf" && Fixture.mode != "help" && !Fixture.scanner else { return }
             do {
                 let project: Project
-                if Fixture.mode=="quickResult" {
+                if Fixture.mode=="quickResult" || Fixture.mode=="fullModel" {
                     test=try await Practice.open(reusing:[])
+                    return
+                }
+                if Fixture.mode=="modelFallback" {
+                    let source=try await Practice.open(reusing:[])
+                    let samples=try source.load()
+                    let result=try await Task.detached {
+                        var local=source
+                        local.cleanedGeometry=true
+                        let model=try FinalReconstruction.build(local,points:samples,paint:false){_,_ in}
+                        let other=samples.map {Point(p:$0.p+V(0.8,0,0),rgb:$0.rgb)}
+                        let complete=try FinalReconstruction.coverage(model.model,samples)
+                        let both=try FinalReconstruction.coverage(model.model,samples+other)
+                        guard complete>0.88,both<0.6,!model.recipe.fusion,
+                              model.model.fusedViews==0,model.model.photoCount==0 else {throw RecordIssue.corrupt}
+                        return (model.model,"Point fallback · cleaned scan retains \(model.model.triangles) faces · coverage \(complete) vs partial \(both)")
+                    }.value
+                    baked=result.0
+                    points=samples
+                    test=source
+                    Fixture.report(result.1)
+                    return
+                }
+                if Fixture.mode=="placement" {
+                    let source=try await Practice.open(reusing:[])
+                    let samples=try source.load()
+                    let pose=Placement(pivot:source.crop.center,turns:V(12,-5,28),shift:V(1.2,0.3,-1.5),factor:1.75)
+                    let final=try pose.aligned(samples,center:true,ground:true)
+                    let copy=try source.placed(final,points:samples)
+                    let result=try copy.load()
+                    guard result.count==samples.count,copy.frameCount==28,
+                          abs(copy.extent.low.y)<0.00001,hypot(copy.extent.center.x,copy.extent.center.z)<0.00001 else {throw RecordIssue.corrupt}
+                    for i in [1,6,12,23,28] {
+                        let a=try source.frame(i).header(),b=try copy.frame(i).header()
+                        guard let original=a.point(at:54,z:1.2),let changed=b.point(at:54,z:1.2),
+                              simd_distance(final.image(original),changed*1.75)<0.00001 else {throw RecordIssue.corrupt}
+                    }
+                    baked=try ScanModel(samples,voxel:source.voxelSize ?? 0.01)
+                    points=samples
+                    test=source
+                    Fixture.report("Position · full XYZ rotation · scale 175 % · XY centre · lowest point · 28 image poses")
                     return
                 }
                 if Fixture.mode=="processing" {

@@ -43,7 +43,34 @@ def verify(name):
     print(f'Normals, 23 noisy views: raw delta {before:.2f} vs stabilized {after:.2f} ({1-after/before:.1%} reduction)')
     assert before > 1 and after/before < .75
 
+    # A new green observation every fourth exposure on the same surface.
+    # Three in-between blue returns must not flash the whole area blue.
+    for rate in (10, 15, 22):
+        m = r.Map()
+        m.frame(1.85)
+        mint = m.cover.copy()
+        blue = m.cover.copy()
+        mint[:] = (25, 243, 169, 121)
+        blue[:] = (37, 146, 255, 121)
+        baseline, sequence = [], []
+        for j in range(rate*2):
+            x = mint if j % 4 == 0 else blue
+            smoothed, _ = apply(m, j/rate, x)
+            baseline.append(x[20, 70, :3])
+            sequence.append(smoothed[20, 70, :3])
+        reduction = 1-delta(sequence)/delta(baseline)
+        assert reduction > .87 and min(s[1] for s in sequence)>220
+        print(f'{rate} fps · green/blue alternation softened {reduction:.1%}')
+        for j in range(rate*2, rate*4):
+            released, _ = apply(m, j/rate, blue)
+        assert released[20, 70, 1] < 152 and released[20, 70, 2] > 248
+        apply(m, 4, mint)
+        m.frame(.6)
+        nearer, _ = apply(m, 4.05, blue)
+        assert np.array_equal(nearer, blue)
+
     m = r.Map()
+    lib.rsMapPaintMode(m.map, 2)
     m.frame(1.85)
     stripes = m.cover.copy()
     stripes[:, :118] = (220, 30, 0, 255)

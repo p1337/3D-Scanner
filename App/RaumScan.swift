@@ -483,6 +483,11 @@ struct Editor: View {
     @AppStorage("autoPhotoTexture") private var autoPhotoTexture=true
     @State private var showTools=false
     @State private var movieProgress: Double?
+    @State private var makingPreview=false
+    @State private var queuedModel=false
+    @State private var calculating=false
+    @State private var committingModel=false
+    @State private var calculationID=UUID()
     @State private var printSheet = false
     @State private var filmSheet=false
     @State private var isolating=false
@@ -494,6 +499,7 @@ struct Editor: View {
     @State private var alignment = false
     @State private var clipping=false
     @State private var processing=false
+    @State private var placing=false
     @State private var cleanup = false
     @State private var surveying = false
     @State private var checkingSurface = false
@@ -529,12 +535,22 @@ struct Editor: View {
         let snapshot = project, data = visible
         let cached = surface
         let needsMesh = format.requiresSurface
+        makingPreview = format == .preview && snapshot.meshRecipe==nil && cached==nil
         if needsMesh && cached == nil && snapshot.meshRecipe != nil {
             activity = "Modell wiederherstellen"
             movieProgress = 0
         } else { activity = needsMesh && cached == nil ? "Oberfläche wird berechnet" : "Export läuft" }
         operation = Task { @MainActor in
-            defer { busy = false; movieProgress = nil; operation = nil }
+            defer {
+                busy=false
+                movieProgress=nil
+                operation=nil
+                makingPreview=false
+                if queuedModel {
+                    queuedModel=false
+                    if snapshot.id==project.id {calculateModel()}
+                }
+            }
             do {
                 if needsMesh {
                     let model: ScanModel
@@ -577,7 +593,7 @@ struct Editor: View {
                         }
                         #endif
                         viewingMesh = true
-                        if afterScan && snapshot.meshRecipe==nil && autoPhotoTexture && snapshot.usedFrameCount>0 && model.photoCount==0 {
+                        if afterScan && !queuedModel && snapshot.meshRecipe==nil && autoPhotoTexture && snapshot.usedFrameCount>0 && model.photoCount==0 {
                             // Make the fast surface interactive immediately. A
                             // missing RGB image must never invalidate a scan.
                             do {try await texture(model,snapshot)}
@@ -659,6 +675,106 @@ struct Editor: View {
         }
     }
 
+    /// The button is available during the automatic preview too. A tap
+    /// starts the full job after the current geometry has left the worker.
+    @MainActor private func calculateModel() {
+        guard !visible.isEmpty,!calculating else {return}
+        if busy {
+            guard makingPreview else {return}
+            queuedModel=true
+            if activity=="Fototextur" {operation?.cancel()}
+            return
+        }
+        let doc=project,data=visible,paint=autoPhotoTexture
+        let token=UUID()
+        calculationID=token
+        busy=true
+        calculating=true
+        showTools=false
+        note=""
+        activity="Modell vorbereiten"
+        movieProgress=0
+        operation=Task { @MainActor in
+            defer {
+                committingModel=false
+                calculating=false
+                busy=false
+                operation=nil
+                movieProgress=nil
+            }
+            do {
+                let worker=Task.detached(priority:.userInitiated) {
+                    try FinalReconstruction.build(doc,points:data,paint:paint) { label,p in
+                        Task { @MainActor in
+                            guard calculating,calculationID==token,project.id==doc.id,p>=(movieProgress ?? 0) else {return}
+                            activity=label
+                            movieProgress=p
+                        }
+                    }
+                }
+                let result=try await withTaskCancellationHandler(operation:{try await worker.value},onCancel:{worker.cancel()})
+                try Task.checkCancellation()
+                guard doc.id==project.id else {throw CancellationError()}
+                committingModel=true
+                activity="Modell sichern"
+                movieProgress=0.98
+                var changed=doc
+                changed.meshRecipe=result.recipe
+                let saved=changed
+                let kept=try await Task.detached(priority:.userInitiated) {
+                    try saved.save()
+                    return result.model.remember(saved)
+                }.value
+                guard project.id==doc.id else {return}
+                project=saved
+                surface=result.model
+                retained=kept
+                viewingMesh=true
+                showQuality=false
+                note=kept ? "":"Die Berechnung ist gespeichert. Bei Bedarf wird das Modell neu aufgebaut."
+                if storage.automatic {storage.backup(saved)}
+                #if targetEnvironment(simulator) && DEBUG
+                if Fixture.mode=="fullModel" {
+                    guard kept,let restored=ScanModel.restore(saved,points:data),restored.triangles==result.model.triangles,
+                          restored.photoCount>0,restored.fusedViews>1 else {throw RecordIssue.corrupt}
+                    Fixture.report("One button · \(restored.fusedViews) depth views · \(restored.triangles) faces · \(restored.photoCount) photos · saved")
+                }
+                #endif
+            } catch is CancellationError {
+                note="Berechnung abgebrochen · Scan ist gespeichert"
+            } catch {
+                note=error.localizedDescription
+                #if targetEnvironment(simulator) && DEBUG
+                if Fixture.mode=="fullModel" {Fixture.report(note,error:true)}
+                #endif
+            }
+        }
+    }
+
+    private var modelButton:some View {
+        let ready=project.meshRecipe != nil && surface != nil
+        let title=ready ? "3D-Modell anzeigen":"3D-Modell berechnen"
+        return Button {
+            if ready {
+                if viewingMesh {export(.ar)} else {viewingMesh=true}
+            } else if project.meshRecipe != nil {export(.preview)}
+            else {calculateModel()}
+        } label:{
+            HStack(spacing:11) {
+                Image(systemName:ready ? "arrow.up.left.and.arrow.down.right":"cube.fill")
+                Text(title).font(.headline.weight(.semibold))
+            }
+            .lineLimit(1).minimumScaleFactor(0.8)
+            .foregroundStyle(Color.white)
+            .frame(maxWidth:.infinity,minHeight:56)
+            .background(palette.fill,in:RoundedRectangle(cornerRadius:17))
+            .overlay(RoundedRectangle(cornerRadius:17).strokeBorder(palette.ink.opacity(0.55)))
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+        .accessibilityIdentifier(ready ? "model.open":"model.calculate")
+        .accessibilityHint(ready ? "Zeigt das gespeicherte Modell.":"Verbindet zuverlässige Tiefenbilder, glättet und speichert das Ergebnis.")
+    }
+
     @MainActor private func texture(_ model:ScanModel,_ snapshot:Project) async throws {
         activity="Fototextur"
         movieProgress=0
@@ -685,7 +801,7 @@ struct Editor: View {
             else { viewingMesh = false }
         })) {
             Text("Punktwolke").tag(0)
-            Text("3D-Modell").tag(1)
+            Text(project.meshRecipe == nil ? "Vorschau":"3D-Modell").tag(1)
             Text("Splats").tag(2)
         }.pickerStyle(.segmented)
     }
@@ -748,7 +864,7 @@ struct Editor: View {
                 }
                 Button("RaumScan-Projekt teilen",systemImage:"shippingbox") {shareProject=true}
             }
-        } label: { actionTile("Teilen","square.and.arrow.up",highlight:true) }
+        } label: { actionTile("Teilen","square.and.arrow.up",highlight:showTools) }
         .menuOrder(.fixed)
     }
 
@@ -776,6 +892,7 @@ struct Editor: View {
             tool("Grundriss & Schnitt","square.split.2x2",slices>0 ? "\(slices) gesichert":"PDF, DXF, IFC4") { plan = true }
             tool("Ausrichten","move.3d",project.groundAligned==true ? "Boden auf Z = 0":"Boden, Wand, Standfläche") { alignment=true }
             tool("Zuschneiden","crop","Box, Ebene, Kugel, Pinsel") {clipping=true}
+            tool("Transformieren","move.3d","Position, Drehung, Größe") {placing=true}
             tool("Punkte bearbeiten","eraser","Freistellen und filtern") { cleanup = true }
             tool("3D-Druck","printer","3MF, STL und Sockel") { printSheet = true }
             if project.usedFrameCount>0 {
@@ -960,16 +1077,18 @@ struct Editor: View {
             if movieProgress==nil {ProgressView().tint(Color.accentColor)}
             VStack(alignment:.leading,spacing:6) {
                 HStack {
-                    Text(activity).font(.subheadline.weight(.medium)).lineLimit(2)
+                    Text(queuedModel ? "Starte 3D-Berechnung …":activity).font(.subheadline.weight(.medium)).lineLimit(2)
                     Spacer(minLength:4)
                     if let movieProgress {Text(movieProgress,format:.percent.precision(.fractionLength(0))).font(.caption.monospacedDigit())}
                 }
                 if let movieProgress {ProgressView(value:movieProgress).tint(Color.accentColor)}
             }
-            Button {operation?.cancel()} label:{Image(systemName:"xmark.circle.fill").font(.title2).frame(width:44,height:44)}
-                .accessibilityLabel("Abbrechen")
+            if !committingModel {
+                Button {queuedModel=false;operation?.cancel()} label:{Image(systemName:"xmark.circle.fill").font(.title2).frame(width:44,height:44)}
+                    .accessibilityLabel("Abbrechen")
+            }
         }.padding(.horizontal,15).frame(minHeight:65)
-            .background(.white.opacity(0.085),in:RoundedRectangle(cornerRadius:16))
+            .background(calculating || queuedModel ? palette.fill:Color.white.opacity(0.085),in:RoundedRectangle(cornerRadius:16))
     }
     private var canvas:some View {
         GeometryReader { geo in
@@ -989,6 +1108,7 @@ struct Editor: View {
                     } else if measurement != "Zwei Punkte für den Abstand antippen" {
                         Text(measurement).font(.footnote.monospacedDigit()).foregroundStyle(Color.accentColor)
                     }
+                    if !showTools && (!busy || (makingPreview && !queuedModel)) {modelButton}
                     if showTools {details.disabled(busy || storage.working)}
                     if busy {progressStrip}
                     else {primaryActions}
@@ -1020,7 +1140,7 @@ struct Editor: View {
                 } catch { note = error.localizedDescription }
             }
         }
-        .onDisappear { operation?.cancel() }
+        .onDisappear {queuedModel=false;operation?.cancel()}
         .task(id:project.id) {
             // Returning from full-screen measurement or Quick Look must
             // preserve the current surface, crop, camera and view mode.
@@ -1051,6 +1171,9 @@ struct Editor: View {
                 if (buildMesh || input.meshRecipe != nil) && !visible.isEmpty && surface==nil {
                     buildMesh=false
                     export(.preview,afterScan:true)
+                    #if targetEnvironment(simulator) && DEBUG
+                    if Fixture.mode=="fullModel" {calculateModel()}
+                    #endif
                 }
             } catch { note = error.localizedDescription }
             loading = false
@@ -1073,6 +1196,10 @@ struct Editor: View {
         }
         .fullScreenCover(isPresented:$alignment) {
             OrientationStudio(project:$project,points:visible) { buildMesh=true }
+                .environmentObject(storage)
+        }
+        .fullScreenCover(isPresented:$placing) {
+            PlacementStudio(project:$project,points:visible,model:viewingMesh ? surface:nil,didSave:{buildMesh=true})
                 .environmentObject(storage)
         }
         .fullScreenCover(isPresented:$processing) {

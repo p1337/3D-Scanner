@@ -102,6 +102,16 @@ private final class FittedView: SCNView {
     }
 }
 
+extension Placement {
+    // Scale and rotate on the GPU while dragging. The editable source and
+    // recorded cameras remain untouched until the copy is saved.
+    var sceneMatrix:simd_float4x4 {
+        let v=axes
+        return simd_float4x4(columns:(SIMD4<Float>(v.right*factor,0),SIMD4<Float>(v.up*factor,0),
+                                     SIMD4<Float>(v.back*factor,0),SIMD4<Float>(v.origin,1)))
+    }
+}
+
 struct Viewer: UIViewRepresentable {
     let points: [Point]
     let bounds: Bounds
@@ -121,6 +131,9 @@ struct Viewer: UIViewRepresentable {
     var showGrid = false
     var gridAxes = false
     var clip:ClipInteraction?
+    var placement:Placement?
+    var frameRequest:Int=0
+    private var frameBounds:Bounds {placement?.envelope(bounds) ?? bounds}
     private func cloudGeometry() -> SCNGeometry {
         let value=geometry(style.display(points,bounds:bounds),voxel:voxel*pointScale,
                            hideBacks:hideBacks,ortho:angle != .free)
@@ -219,7 +232,7 @@ struct Viewer: UIViewRepresentable {
         }
 
         @MainActor @objc func tap(_ gesture: UITapGestureRecognizer) {
-            guard let view = gesture.view as? SCNView, let camera = view.pointOfView else { return }
+            guard owner.placement == nil,let view = gesture.view as? SCNView, let camera = view.pointOfView else { return }
             let pos = gesture.location(in:view)
             if let clip=owner.clip,clip.region.kind == .brush {
                 if clip.brushEnabled {editing?.dot(at:pos)}
@@ -260,8 +273,9 @@ struct Viewer: UIViewRepresentable {
         v.backgroundColor = UIColor(white: 0.06, alpha: 1)
         let scene = SCNScene()
         v.scene = scene
-        if showGrid {scene.rootNode.addChildNode(SurveyGrid.make(bounds,axes:gridAxes))}
+        if showGrid {scene.rootNode.addChildNode(SurveyGrid.make(frameBounds,axes:gridAxes))}
         let content=SCNNode(geometry:model?.sceneGeometry() ?? cloudGeometry())
+        if let placement {content.simdTransform=placement.sceneMatrix}
         scene.rootNode.addChildNode(content)
         context.coordinator.cloudNode=content
         if model != nil {illuminate(scene)}
@@ -276,7 +290,7 @@ struct Viewer: UIViewRepresentable {
         scene.rootNode.addChildNode(camera)
         v.pointOfView = camera
         if fitView || angle != .free {
-            v.fitting = (bounds,angle)
+            v.fitting = (frameBounds,angle)
             v.didFit = { [weak delegate = context.coordinator] view in
                 guard let delegate,let marks=delegate.owner.references,!marks.isEmpty else {return}
                 delegate.current = []
@@ -294,6 +308,17 @@ struct Viewer: UIViewRepresentable {
     }
     func updateUIView(_ uiView: SCNView, context: Context) {
         let owner = context.coordinator.owner
+        if placement != owner.placement {
+            SCNTransaction.begin()
+            SCNTransaction.disableActions=true
+            context.coordinator.cloudNode?.simdTransform=placement?.sceneMatrix ?? matrix_identity_float4x4
+            SCNTransaction.commit()
+            uiView.setNeedsDisplay()
+        }
+        if frameRequest != owner.frameRequest,let fitted=uiView as? FittedView {
+            fitted.fitting=(frameBounds,angle)
+            fitted.setNeedsLayout()
+        }
         // A new surface or atlas replaces only the geometry. The camera,
         // orbit target, zoom and current measurements survive processing.
         if model !== owner.model {
@@ -312,9 +337,9 @@ struct Viewer: UIViewRepresentable {
             element.maximumPointScreenSpaceRadius = CGFloat(6*pointScale)
         }
         if let root=uiView.scene?.rootNode {
-            if owner.showGrid != showGrid || owner.gridAxes != gridAxes {
+            if owner.showGrid != showGrid || owner.gridAxes != gridAxes || frameRequest != owner.frameRequest {
                 root.childNode(withName:"survey-grid",recursively:false)?.removeFromParentNode()
-                if showGrid {root.addChildNode(SurveyGrid.make(bounds,axes:gridAxes))}
+                if showGrid {root.addChildNode(SurveyGrid.make(frameBounds,axes:gridAxes))}
             }
             if let region=clip?.region,region != owner.clip?.region {
                 SCNTransaction.begin()

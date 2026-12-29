@@ -70,7 +70,52 @@ struct OrientationCheck {
         let stand=Alignment.pick(data,pitch:0.02,hit:pose.move(V(0,0,-2.7)),ray: -pose.back,role:.base,extent:bounds)!
         near(stand.axes.rotate(pose.back),V(0,-1,0),eps:0.0002)
         precondition(abs(stand.axes.move(pose.move(V(0,0,-2.7))).y)<0.0002)
-        let automatic=doc.aligningNewRoom(data)
+        let up=V(0,1,0),east=V(1,0,0),north=V(0,0,-1)
+        near(Placement(turns:V(90,0,0)).image(north),up)
+        near(Placement(turns:V(0,90,0)).image(east),-up)
+        near(Placement(turns:V(0,0,90)).image(east),north)
+        let flight=SavedFlight(name:"Test",samples:[ScanAxes(),pose],lens:[1.1,1.3])
+        let freshRoom=doc
+        doc.flights=[flight]
+        doc.scanAxes=pose
+        doc.requestedVoxel=0.01
+        doc.meshRecipe=MeshRecipe(steps:[MeshEdit(smooth:2,keep:65)])
+        let edit=Placement(pivot:bounds.center,turns:V(0,0,-55),shift:V(0.7,-0.05,1.8),factor:1.75)
+        near(edit.image(bounds.center),bounds.center+V(0.7,1.8,0.05))
+        let placed=try doc.placed(edit,points:data)
+        folders.append(placed.folder)
+        let corrected=try placed.frame(1).header()
+        let correctedScale=corrected.metricScale(placed.scaleFromSensor!)
+        near(corrected.target!*correctedScale,edit.image(h.target!*scale))
+        for i in [3,65,123,254] {
+            near(corrected.point(at:i,z:1.35)!*correctedScale,edit.image(h.point(at:i,z:1.35)!*scale))
+        }
+        let measured=placed.measurements![0].marks
+        near(measured[0],edit.image(sample))
+        near(placed.target!,edit.image(doc.target!))
+        near(placed.flights![0].samples[1].origin,edit.image(pose.origin))
+        near(placed.scanAxes!.move(sample*edit.factor),edit.image(pose.move(sample)))
+        precondition(placed.flights![0].lens==flight.lens)
+        precondition(placed.meshRecipe==doc.meshRecipe)
+        let section=placed.sections![0]
+        precondition(abs(section.room!.floor-Double(edit.image(V(0,-1.45,0)).y))<0.0001)
+        precondition(abs(section.width-0.175)<0.0001)
+        let archive2=placed.folder.appendingPathComponent("moved.raumscan")
+        try ProjectBackup.write(placed,to:archive2)
+        let again=try ProjectBackup.readArchive(archive2)
+        folders.append(again.folder)
+        let result=try again.load()
+        for i in stride(from:0,to:result.count,by:977) {near(result[i].p,edit.image(data[i].p))}
+        let edited=try Placement(pivot:bounds.center,turns:V(15,35,27),shift:V(0,0,-0.5),factor:0.72)
+            .aligned(data,center:true,ground:true)
+        let tilted=try doc.placed(edited,points:data)
+        folders.append(tilted.folder)
+        near(V(tilted.extent.center.x,tilted.extent.low.y,tilted.extent.center.z),.zero)
+        precondition(tilted.sections?.isEmpty==true && tilted.groundAligned==true)
+        precondition(doc.sections?.count==1 && FileManager.default.fileExists(atPath:doc.folder.path))
+        precondition(!Placement(turns:V(0,.nan,0)).valid && !Placement(factor:0).valid)
+        print("Rotations, pivot, scale, translations, actual lowest point, sections, photo poses, custom flight, archive and originals OK")
+        let automatic=freshRoom.aligningNewRoom(data)
         folders.append(automatic.folder)
         precondition(automatic.id != doc.id && automatic.name==doc.name && !manager.fileExists(atPath:doc.folder.path))
         _=try automatic.frame(1).header()
