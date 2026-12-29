@@ -281,6 +281,39 @@ int32_t rsGrayPoints(RSDepth image,const float *toScan,void *output,int32_t capa
     return count;
 }
 
+RSPivotCheck rsPivotCheck(RSDepth reference,RSDepth current,const float *rotation) {
+    if(!rotation || !reference.owner || !current.owner) return {};
+    const auto& base=*static_cast<const Frame*>(reference.owner);
+    const auto& frame=*static_cast<const Frame*>(current.owner);
+    Pose pose(rotation);
+    if(!pose.sane() || pose.t.sq()>1.e-10f || !(std::abs(rotation[15]-1)<.0001f)) return {};
+    int eligible=0,pairs=0,inliers=0;
+    const int stride=std::max(1,frame.width/106);
+    for(int y=stride/2;y<frame.height;y+=stride) for(int x=stride/2;x<frame.width;x+=stride) {
+        V p=frame.points[y*frame.width+x];
+        if(p.z==0) continue;
+        eligible++;
+        V r=pose.apply(p);
+        if(r.z>-.08f) continue;
+        const float u=base.cx-base.fx*r.x/r.z;
+        const float v=base.cy+base.fy*r.y/r.z;
+        if(!(u>=0 && v>=0 && u<base.width-1 && v<base.height-1)) continue;
+        int i=int(u)+base.width*int(v);
+        float nearest=100;
+        // A ray between pixels may hit either side of a discontinuity.
+        for(int offset:{0,1,base.width,base.width+1}) {
+            float z=base.points[i+offset].z;
+            if(z!=0) nearest=std::min(nearest,std::abs(z-r.z));
+        }
+        if(nearest==100) continue;
+        pairs++;
+        if(nearest<std::clamp(-r.z*.021f,.034f,.078f)) inliers++;
+    }
+    const float overlap=eligible>0?float(pairs)/eligible:0;
+    const float agreement=pairs>0?float(inliers)/pairs:0;
+    return {pairs>=76 && overlap>=.22f && agreement>=.66f,pairs,overlap,agreement};
+}
+
 RSAlignment rsTrack(RSDepth reference,RSDepth current,const float *estimate,float *out,int32_t inertial) {
     if(!estimate || !out || !reference.owner || !current.owner) return {};
     auto& ref=*static_cast<Frame*>(reference.owner);

@@ -29,6 +29,13 @@ int32_t rsShadedDepth(RSDepth image,uint8_t *output,int32_t size);
 int32_t rsFramePixels(RSDepth image,const uint8_t *y,int32_t yRow,const uint8_t *uv,
                       int32_t uvRow,int32_t width,int32_t height,uint8_t *dest,int32_t size);
 int32_t rsGrayPoints(RSDepth image,const float *toScan,void *output,int32_t capacity);
+// Only for an explicitly fixed camera position. Compare measured depths after
+// applying an IMU rotation. This cannot observe translation along a flat wall.
+typedef struct RSPivotCheck {
+    int32_t accepted, pairs;
+    float overlap, agreement;
+} RSPivotCheck;
+RSPivotCheck rsPivotCheck(RSDepth reference,RSDepth current,const float *rotation);
 // Column-major transforms map current camera coords into the reference camera.
 RSAlignment rsTrack(RSDepth reference,RSDepth current,const float *estimate,float *out,int32_t inertial);
 #ifdef __cplusplus

@@ -143,6 +143,7 @@ extension Project {
         copy.date = Date()
         copy.extent = cloud.extent
         copy.crop = cloud.extent
+        copy.fixedStation = nil
         copy.count = cloud.points.count
         copy.voxelSize = cloud.voxel
         copy.requestedVoxel = cloud.voxel>spacing ? spacing:nil

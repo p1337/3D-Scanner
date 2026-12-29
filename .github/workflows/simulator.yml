@@ -85,6 +85,9 @@ jobs:
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'printing') }}
         run: bash Scripts/simulator.sh colorPrint
         timeout-minutes: 8
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'live') }}
+        run: bash Scripts/simulator.sh pivot
+        timeout-minutes: 10
       - if: always()
         id: first_upload
         continue-on-error: true

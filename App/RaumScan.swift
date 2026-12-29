@@ -77,6 +77,7 @@ struct Capture: View {
     @AppStorage("objectRadius") private var radius = 1.0
     @AppStorage("roomMode") private var room = false
     @State private var options = false
+    @State private var station = false
     @State private var discard = false
     @AppStorage("directLiDAR") private var direct = false
     @AppStorage("darkFallback") private var fallback = true
@@ -90,6 +91,15 @@ struct Capture: View {
     @AppStorage("lampLevel") private var level = 0.5
     @Environment(\.scenePhase) private var phase
 
+    private var fixed: Bool { scanner.direct && room && station }
+    private var ready: Bool { scanner.ready && (!fixed || scanner.health.orientation) }
+    private var prompt: String {
+        if fixed && !scanner.active && scanner.ready {
+            return scanner.health.orientation ? "Am selben Standort nur um die Kamera drehen":"Standscan · warte auf Bewegungsdaten"
+        }
+        return scanner.hint
+    }
+
     var body: some View {
         ZStack {
             Live(scanner: scanner).ignoresSafeArea()
@@ -101,9 +111,9 @@ struct Capture: View {
             }
             ViewfinderShade()
             ScanControls(active: scanner.active, paused: scanner.paused, pointsOnly: scanner.pointsOnly, depthOnly:scanner.grayscale,
-                         room: room, ready: scanner.active || scanner.ready,
+                         room: room, ready: scanner.active || ready,
                          title: scanner.name ?? "RaumScan",
-                         status: scanner.hint,
+                         status: prompt,
                          distance: scanner.active ? "\(scanner.count.formatted()) Punkte" : scanner.distance,
                          info: scanner.active ? scanner.performance : (scanner.grayscale ? "LiDAR S/W · 5 m" : "LiDAR · 5 m"),
                          primary: shutter, left: {
@@ -116,6 +126,17 @@ struct Capture: View {
                     scanner.close()
                     direct = !scanner.direct
                     switchSensor(false)
+                }
+                if room && scanner.direct && !scanner.active {
+                    HStack {
+                        Button { station.toggle() } label: {
+                            Label(station ? "Standscan · nur drehen":"Standscan",systemImage:station ? "checkmark.circle.fill":"arrow.triangle.2.circlepath.camera")
+                                .font(.subheadline.bold()).padding(.horizontal,13).frame(minHeight:40)
+                                .foregroundStyle(station ? Color.black:Color.white)
+                                .background(station ? Color.mint:Color.black.opacity(0.72),in:Capsule())
+                        }.accessibilityHint("Für ein festes Stativ. Beim Gehen ausschalten.")
+                        Spacer()
+                    }
                 }
                 if map, scanner.active, let guide = scanner.scanMap, !scanner.pointsOnly {
                     HStack { ScanGuide(map:guide); Spacer() }
@@ -161,6 +182,13 @@ struct Capture: View {
                         }.pickerStyle(.segmented)
                     } header: { Text("Objekt") } footer: {
                         Text("Der Radius beginnt am anvisierten Punkt. Wähle genug Platz für die Rückseite. Im Raummodus gilt nur die Reichweite von 5 m.")
+                    }
+                    if scanner.direct && room {
+                        Section {
+                            Toggle("Standscan",isOn:$station)
+                        } footer: {
+                            Text("Nur vom festen Standort, am besten auf einem Stativ. Die Kamera langsam um die eigene Achse drehen. Die App prüft überlappende Tiefenbilder. Seitliche Bewegung vor glatten Wänden kann sie nicht zuverlässig erkennen. Zum Gehen ausschalten.")
+                        }
                     }
                     Section("Licht und Aufnahme") {
                         Picker("Lichtstärke",selection:$level) {
@@ -243,7 +271,8 @@ struct Capture: View {
 
     private func shutter() {
         if !scanner.active {
-            scanner.start(radius:room ? nil : Float(radius),spacing:Float(spacing),vision:useVision,frequency:frequency,adaptive:adaptiveRoom)
+            guard ready else {return}
+            scanner.start(radius:room ? nil : Float(radius),spacing:Float(spacing),vision:useVision,frequency:frequency,adaptive:adaptiveRoom,station:fixed)
         } else if scanner.count == 0 {
             discard = true
         } else { scanner.save(done: completed) }
@@ -583,6 +612,10 @@ struct Editor: View {
                 if visible.count != project.count && !points.isEmpty {
                     Text("\(visible.count.formatted()) von \(project.count.formatted()) Punkten")
                         .font(.subheadline.monospacedDigit())
+                }
+                if project.fixedStation == true {
+                    Label("Standscan · fester Kameraursprung",systemImage:"arrow.triangle.2.circlepath.camera")
+                        .font(.footnote).foregroundStyle(.mint)
                 }
                 if let original = project.requestedVoxel, let actual = project.voxelSize {
                     Text("Raumraster von \(Int((original*1000).rounded())) auf \(Int((actual*1000).rounded())) mm angepasst")

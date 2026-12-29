@@ -282,7 +282,7 @@ final class DepthTracker {
         return best
     }
 
-    private static func leveled(_ pose: simd_float4x4) -> simd_float4x4 {
+    static func leveled(_ pose: simd_float4x4) -> simd_float4x4 {
         var back = V(pose[2].x,0,pose[2].z)
         if simd_length_squared(back)<0.0025 { back = V(pose[0].x,0,pose[0].z) }
         if simd_length_squared(back)<0.0025 { back = V(0,0,1) }

@@ -13,6 +13,7 @@ struct ScanMap {
     var span: Float = 2
     var target: SIMD2<Float>?
     var duration = 0
+    var sweep: UInt32?
 
     mutating func update(_ cloud: Cloud, transform: simd_float4x4, seconds: Double) {
         camera = SIMD2(transform[3].x,transform[3].z)
@@ -112,7 +113,15 @@ struct ScanGuide: View {
                 }.font(.caption.bold()).foregroundStyle(.white)
                 if !compact {
                     drawing.frame(width:112,height:110).clipped()
-                    if map.target != nil {
+                    if let sweep = map.sweep {
+                        HStack(spacing:1) {
+                            ForEach(0..<24,id:\.self) { i in
+                                let done = sweep & (UInt32(1)<<i) != 0
+                                Capsule().fill(done ? Color.mint:Color.white.opacity(0.24)).frame(width:3,height:6)
+                            }
+                        }
+                        Text("\(sweep.nonzeroBitCount) / 24 Richtungen").font(.caption2).foregroundStyle(.white)
+                    } else if map.target != nil {
                         VStack(spacing:3) {
                             ForEach(0..<3,id:\.self) { row in
                                 HStack(spacing:2) {

@@ -8,13 +8,14 @@ final class Draft {
     private var length: UInt64 = 0
     private var mustRewrite = false
 
-    init(radius: Float?, location: Fix?, voxel: Float = 0.01, date: Date = Date()) throws {
+    init(radius: Float?, location: Fix?, voxel: Float = 0.01, date: Date = Date(),fixedStation: Bool = false) throws {
         let start = Bounds(low: .zero, high: .zero)
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "de_DE")
         formatter.dateFormat = "dd.MM. HH:mm:ss"
         project = Project(name: "Scan " + formatter.string(from: date), date: date, location: location,
                           extent: start, crop: start, count: 0, radius: radius, voxelSize:voxel)
+        if fixedStation { project.fixedStation = true }
         let folder = project.folder
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         do {

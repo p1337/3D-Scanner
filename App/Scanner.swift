@@ -55,7 +55,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     init(forceDirect: Bool = false) {
         let explicit = UserDefaults.standard.bool(forKey:"directLiDAR")
         #if targetEnvironment(simulator) && DEBUG
-        direct = Fixture.mode == "depth" || Fixture.mode == "darkScan" || explicit || forceDirect
+        direct = Fixture.mode == "depth" || Fixture.mode == "darkScan" || Fixture.mode == "pivot" || explicit || forceDirect
         #else
         direct = explicit || forceDirect
         #endif
@@ -95,6 +95,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     // Single-owner scan state. ARKit and AVFoundation hand off at most one frame.
     private var cloud = Cloud()
     private let tracking = DepthTracker()
+    private var pivot: PivotTracker?
     private var signal = TrackingSignal()
     @Published var weakStructure = false
     @Published var trackingLost = false
@@ -173,6 +174,10 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         guard !visible else { return }
         visible = true
         #if targetEnvironment(simulator) && DEBUG
+        if Fixture.mode == "pivot" {
+            Task { @MainActor in await self.exercisePivotSession() }
+            return
+        }
         if Fixture.mode == "darkScan" {
             Task { @MainActor in await self.exerciseDepthSession() }
             return
@@ -325,10 +330,11 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             }
         }
     }
-    func start(radius: Float?, spacing: Float, vision: Bool, frequency: Int, adaptive: Bool) {
+    func start(radius: Float?, spacing: Float, vision: Bool, frequency: Int, adaptive: Bool,station: Bool = false) {
         guard !active, ready, !busy else { return }
+        let fixed = station && direct && radius == nil
         let newDraft: Draft
-        do { newDraft = try Draft(radius:radius,location:fix,voxel:spacing) }
+        do { newDraft = try Draft(radius:radius,location:fix,voxel:spacing,fixedStation:fixed) }
         catch { self.error = error.localizedDescription; return }
         active = true
         name = newDraft.project.name
@@ -342,6 +348,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         }
         queue.async {
             self.draft = newDraft
+            self.pivot = fixed ? PivotTracker():nil
             self.recorder = Recorder(project:newDraft.project,frequency:frequency) { [weak self] total,warning in
                 DispatchQueue.main.async {
                     self?.savedImages = total
@@ -567,14 +574,14 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                 self.message("Warte auf Tiefendaten")
                 return
             }
-            self.report(depth,time:time,dim:false,gray:true,tracking:"Tiefenabgleich",calibration:source)
+            self.report(depth,time:time,dim:false,gray:true,tracking:self.pivot != nil ? "Standscan":"Tiefenabgleich",calibration:source)
             self.show(depth,gray:true,dark:false,time:time)
             self.process(depth:depth,input:nil,ar:nil,reliable:false,time:time,hot:hot)
         }
     }
 
     private func process(depth: DepthSnapshot, input: FrameInput?, ar: simd_float4x4?,
-                         reliable: Bool, time: Double, hot: Bool, photo: CVPixelBuffer? = nil) {
+                         reliable: Bool, time: Double, hot: Bool, photo: CVPixelBuffer? = nil,orientation: MotionReading? = nil) {
         guard depth.value.count >= 80 else {
             message("Zu wenig Tiefe · 20 cm bis 5 m Abstand")
             return
@@ -597,10 +604,14 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             message("Objekt im Fadenkreuz erfassen")
             return
         }
-        guard let pose = tracking.next(depth:depth,time:time,ar:reliable ? ar : nil,motion:motion.reading(at:time)) else {
+        let device = orientation ?? motion.reading(at:time)
+        let measured: ScanPose?
+        if let pivot { measured=pivot.next(depth:depth,time:time,motion:device,collect:recording) }
+        else { measured=tracking.next(depth:depth,time:time,ar:reliable ? ar:nil,motion:device) }
+        guard let pose=measured else {
             recordTracking(time:time,valid:false)
-            message(tracking.lacksAnchor ? "Startfläche zu glatt · sichern und an einer Ecke neu starten" :
-                    "Zu wenig Struktur · zurück zur letzten Ecke")
+            message(pivot?.warning ?? (tracking.lacksAnchor ? "Startfläche zu glatt · an einer Ecke neu starten" :
+                    "Zu wenig Struktur · zurück zur letzten Ecke"))
             return
         }
         recordTracking(time:time,valid:true)
@@ -650,7 +661,8 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         } else {
             depth.merge(into:cloud,pose:transform,scratch:&scratch)
         }
-        if !pose.viaAR { method = "LiDAR · ICP" }
+        if pivot != nil { method = "Standscan" }
+        else if !pose.viaAR { method = "LiDAR · ICP" }
         if sampleTime == 0 { sampleTime = time }
         else { sampleCount += 1 }
         let window = time-sampleTime
@@ -675,6 +687,9 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         if n == 0 { message("Kein Messpunkt im Ausschnitt") }
         else if n >= Cloud.limit { message("Punktlimit erreicht · Einzelbilder prüfen") }
         else if hot { message("iPhone warm · Leistung angepasst") }
+        else if let pivot {
+            message("Nur drehen · "+String(Int((pivot.agreement*100).rounded()))+" % Tiefenübereinstimmung")
+        }
         else if let alignment = pose.alignment {
             let value = Int((alignment.overlap*100).rounded())
             message("LiDAR-Abgleich · \(value) % Überlappung")
@@ -690,6 +705,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         guard n > 0, replaced || before == 0 || time-lastRender >= 0.075 else { return }
         lastRender = time
         if time-lastMap>=0.25 && !hot {
+            guide.sweep = pivot?.coverage
             guide.update(cloud,transform:transform,seconds:time-(firstScanTime ?? time))
             lastMap = time
             let sample = guide
@@ -725,6 +741,60 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
 
 #if targetEnvironment(simulator) && DEBUG
 extension Scanner {
+    @MainActor
+    private func exercisePivotSession() async {
+        do {
+            try Fixture.testMotion()
+            view.scene?.rootNode.addChildNode(cloudRoot)
+            let (initial,_) = try Fixture.pivot(0)
+            show(initial,gray:true,dark:true,time:1)
+            process(depth:initial,input:nil,ar:nil,reliable:false,time:1,hot:false)
+            await withCheckedContinuation { wait in DispatchQueue.main.async { wait.resume() } }
+            guard ready else {throw ScanError.empty}
+            start(radius:nil,spacing:0.02,vision:false,frequency:2,adaptive:true,station:true)
+            for i in 0...24 {
+                let (frame,reading)=try Fixture.pivot(i)
+                await withCheckedContinuation { wait in
+                    queue.async {
+                        self.show(frame,gray:true,dark:true,time:reading.time)
+                        self.process(depth:frame,input:nil,ar:nil,reliable:false,time:reading.time,hot:false,orientation:reading)
+                        _ = self.recorder?.finish()
+                        DispatchQueue.main.async {wait.resume()}
+                    }
+                }
+            }
+            guard count>60000,savedImages==25,scanMap?.sweep?.nonzeroBitCount==24 else {
+                Fixture.report("Incomplete pivot · \(count) points · \(savedImages) frames · \(status)",error:true)
+                return
+            }
+            togglePoints()
+            save { project in
+                self.busy = false
+                do {
+                    let points=try project.load()
+                    let frames=try project.frames().map {try $0.header()}
+                    let allOnSurface=points.allSatisfy { item in
+                        let p=item.p
+                        let wall=min(abs(abs(p.x)-2.6),abs(abs(p.z)-1.8))
+                        let cap=min(abs(p.y-1.25),abs(p.y+1.45))
+                        return min(wall,cap)<0.0001 && simd_length(p)<5.0
+                    }
+                    guard project.fixedStation==true,allOnSurface,frames.allSatisfy({ frame in
+                        frame.gray && !frame.hasImage && frame.cameraToScan[12...14].allSatisfy {$0==0}
+                    }),abs(project.extent.high.x-2.6)<0.002,abs(project.extent.low.z+1.8)<0.002 else {
+                        throw RecordIssue.corrupt
+                    }
+                    var result=project
+                    result.name="Standscan · Simulation"
+                    let dir=Project.root.appendingPathComponent("export")
+                    try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+                    try ProjectBackup.write(result,to:dir.appendingPathComponent("Standscan.raumscan"))
+                    Fixture.report("Pivot 360° · all 24 headings · \(points.count) valid points · \(frames.count) PNG · origin fixed")
+                } catch {Fixture.report(String(describing:error),error:true)}
+            }
+        } catch {Fixture.report(String(describing:error),error:true)}
+    }
+
     /// Exercise the production recording path off-device, with real metric
     /// displacement, a pause, a manual depth image and a saved project.
     @MainActor

@@ -127,6 +127,7 @@ struct Project: Identifiable, Codable {
     var radius: Float?
     var voxelSize: Float?
     var requestedVoxel: Float?
+    var fixedStation: Bool?
     var frameCount: Int?
     var target: V?
     var scaleFromSensor: Float?
