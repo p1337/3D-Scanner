@@ -143,10 +143,14 @@ final class CaptureTouchTests:XCTestCase {
         expectChoice(closed,false)
         expectChoice(base,false)
         tapStand(true,at:0.18)
-        _=find("print.height")
+        // Orbit spans 363.7 mm. The first sheet must use the 180 mm
+        // proposal for this crop, not the 5 mm minimum for an empty one.
+        let height=find("print.height")
         capture("Round stand and closed volume")
+        XCTAssertEqual(height.value as? String,"180")
         tapStand(false,at:0.92)
         tapStand(true,at:0.5)
+        XCTAssertEqual(height.value as? String,"180")
         find("calculation.run").tap()
         XCTAssertTrue(find("print.3mf",150).isHittable)
         XCTAssertTrue(find("print.stl").isHittable)

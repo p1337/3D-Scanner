@@ -495,13 +495,21 @@ struct Editor: View {
     @State private var calculating=false
     @State private var committingModel=false
     @State private var calculationID=UUID()
-    @State private var calculationOptions=false
+    // Present all inputs together. A Boolean and separate state read only
+    // inside a sheet can deliver the previous crop or the initial 0 mm.
+    private struct CalculationRequest: Identifiable {
+        let id=UUID()
+        let height: Double
+        let plan: PrintSettings?
+        let quality: ModelQuality
+        let photos: Bool
+        let hasPhotos: Bool
+    }
+    @State private var calculationOptions:CalculationRequest?
     @State private var startAfterOptions=false
     @State private var solidPlan:PrintSettings?
-    @State private var initialPrint:PrintSettings?
     @State private var printJob:PrintJob?
     @State private var replayPrint:PrintRecord?
-    @State private var optionsHeight=0.0
     @State private var filmSheet=false
     @State private var isolating=false
     @State private var shareProject=false
@@ -954,16 +962,19 @@ struct Editor: View {
 
     private func configureModel(forPrint:Bool=false) {
         guard !visible.isEmpty else {return}
-        optionsHeight=PrintJob.height(visible)
-        initialPrint=solidPlan
-        if forPrint && solidPlan==nil {
-            var plan=project.prints?.last(where:{$0.crop==project.crop})?.settings ?? .suggested(for:optionsHeight)
-            if project.prints?.last(where:{$0.crop==project.crop})==nil {
-                plan.detail=max(1,quality.rawValue)
+        let height=PrintJob.height(visible)
+        var plan=solidPlan
+        if forPrint && plan==nil {
+            if let previous=project.prints?.last(where:{$0.crop==project.crop}) {
+                plan=previous.settings
+            } else {
+                var defaults=PrintSettings.suggested(for:height)
+                defaults.detail=max(1,quality.rawValue)
+                plan=defaults
             }
-            initialPrint=plan
         }
-        calculationOptions=true
+        calculationOptions=CalculationRequest(height:height,plan:plan,quality:quality,
+                                               photos:autoPhotoTexture,hasPhotos:project.usedFrameCount>0)
     }
     private func openPrint(_ plan:PrintSettings,crop:Bounds,palette:[UInt8]?=nil) {
         let input=crop==project.crop ? visible : points.filter {crop.contains($0.p)}
@@ -1512,11 +1523,11 @@ struct Editor: View {
         .fullScreenCover(isPresented:$filmSheet) {
             FilmStudio(project:$project,points:visible,surface:surface).environmentObject(storage)
         }
-        .sheet(isPresented:$calculationOptions,onDismiss:{
+        .sheet(item:$calculationOptions,onDismiss:{
             if startAfterOptions {startAfterOptions=false;calculateModel()}
-        }) {
-            CalculationOptions(quality:quality,photos:autoPhotoTexture,hasPhotos:project.usedFrameCount>0,
-                               originalHeight:optionsHeight,current:initialPrint) { level,paint,plan,run in
+        }) { request in
+            CalculationOptions(quality:request.quality,photos:request.photos,hasPhotos:request.hasPhotos,
+                               originalHeight:request.height,current:request.plan) { level,paint,plan,run in
                 quality=level
                 autoPhotoTexture=paint
                 solidPlan=plan
