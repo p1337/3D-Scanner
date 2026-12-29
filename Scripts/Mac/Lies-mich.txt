@@ -1,0 +1,41 @@
+RaumScan für dein iPhone
+
+Direkter Test mit Xcode
+
+1. Sichere wichtige Scans. Lass die vorhandene App auf dem iPhone.
+2. Öffne RaumScan.xcodeproj auf einem Mac mit aktuellem Xcode und iOS-SDK.
+   Verbinde das iPhone per Kabel und bestätige „Vertrauen“, falls nötig.
+3. Wähle dein iPhone oben als Ziel und drücke ▶. Beim ersten Mal ggf. in
+   Xcode → Settings → Accounts deinen Apple-Entwickleraccount anmelden.
+   Unter „Signing & Capabilities“ ist das bisherige Team voreingestellt.
+   Falls iOS es verlangt, aktiviere auf dem iPhone den Entwicklermodus
+   unter Einstellungen → Datenschutz & Sicherheit und starte neu.
+
+Bei einem Signaturkonflikt die vorhandene App behalten und keine Zertifikate
+widerrufen. Für ein Update müssen Team und App-ID übereinstimmen.
+Für die Kamera brauchst du ein reales iPhone mit LiDAR und mindestens iOS 17.
+Falls Xcode den Metal-Compiler vermisst, unter Settings → Components die
+Metal Toolchain installieren.
+
+Optionale IPA für die beiden bereits freigegebenen iPhones
+
+Wenn auf dem Mac der private Schlüssel zum Verteilungszertifikat vorhanden ist,
+erzeugt RaumScan-IPA.command eine signierte Ad-hoc-IPA im Ordner Downloads.
+Das Skript prüft zuerst die Dateien und den lokalen Schlüsselbund. Es lädt
+das Geräteprofil aus dem veröffentlichten Build 29 und prüft die Prüfsumme,
+das Team, die App-ID und das Zertifikat. Beim Signieren kann macOS um Zugriff
+auf den Schlüsselbund bitten. Das Skript exportiert keine Schlüssel und lädt
+keine Dateien hoch. Die fertige IPA enthält die registrierten Geräte-IDs.
+
+Fehlt der private Verteilungsschlüssel oder lässt macOS das Skript nicht
+öffnen, nutze den direkten Xcode-Test oben. Xcode kann über das passende
+Apple-Team für die Entwicklung signieren. Die .cer allein genügt für die
+Ad-hoc-IPA nicht. Es sind kein GitHub-Token und keine GitHub-Minuten nötig.
+
+Zum Testen in RaumScan
+
+Ein Projekt öffnen → Zahnrad neben „Berechnen“ → „Löcher schließen“.
+„Runder Sockel“ fügt 5 mm hinzu. Der Durchmesser ist das 1,5-Fache des
+kleinsten Kreises um den Schatten des bereinigten Modells. Die Maße unter
+dem Modell öffnen den Querschnitt. 3MF enthält die gewählten Farben,
+STL nur die Form. Die Messdaten bleiben separat erhalten.

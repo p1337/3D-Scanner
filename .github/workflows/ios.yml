@@ -13,6 +13,10 @@ name: iOS
   pull_request:
   workflow_dispatch:
     inputs:
+      mac_package:
+        type: boolean
+        description: Lokales Mac-Paket separat entpacken und ohne privaten Schlüssel mit Xcode testen
+        default: false
       publish:
         type: boolean
         description: Signierte IPA öffentlich im RaumScan Store bereitstellen (enthält Geräte-IDs im Profil)
@@ -61,6 +65,11 @@ jobs:
             Tests/
           if-no-files-found: error
           retention-days: 7
+      - name: Mac-Paket in frischem Ordner testen
+        if: github.event_name == 'workflow_dispatch' && inputs.mac_package
+        run: |
+          python3 Scripts/Mac/package.py . "$GITHUB_SHA" 32 "$RUNNER_TEMP/RaumScan-Mac.zip"
+          python3 Tests/mac_package.py "$RUNNER_TEMP/RaumScan-Mac.zip" --compile
   sign:
     needs: verify
     if: github.event_name == 'workflow_dispatch' && (inputs.sign || inputs.publish) && github.ref == 'refs/heads/main'
