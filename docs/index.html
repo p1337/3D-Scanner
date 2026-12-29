@@ -74,6 +74,8 @@
 <div><a href="demo/splats.png"><img src="demo/splats.png" loading="lazy" alt="Metal-Vorschau einer Vase aus 17.532 Gaußverteilungen"></a><figcaption>Gaussian Splatting</figcaption></div>
 <div><a href="demo/projects.png"><img src="demo/projects.png" loading="lazy" alt="Projektliste mit Suche und Sortierung"></a><figcaption>Projekte</figcaption></div>
 <div><a href="demo/photos.png"><img src="demo/photos.png" loading="lazy" alt="Drei auswählbare Einzelbilder"></a><figcaption>Einzelbilder</figcaption></div>
+<div><a href="demo/plan.png"><img src="demo/plan.png" loading="lazy" alt="Grundriss mit den erkannten Kanten, Fenster, Tür und Scanursprung"></a><figcaption>Grundriss</figcaption></div>
+<div><a href="demo/cleanup.png"><img src="demo/cleanup.png" loading="lazy" alt="Werkzeuge zum Freistellen und Radieren von Messpunkten"></a><figcaption>Punkte bearbeiten</figcaption></div>
 <div><a href="demo/print.png"><img src="demo/print.png" loading="lazy" alt="Geschlossene Vase auf rundem Sockel mit 3MF- und STL-Export"></a><figcaption>3D-Druck</figcaption></div>
 </figure>
 <p>Aufnahmen aus der App im iOS-Simulator mit künstlichen Testdaten. Die Helligkeit im Tiefenbild stellt die Entfernung dar.</p>
@@ -91,10 +93,16 @@
 </div>
 <h2>Neuigkeiten</h2>
 <p class="meta" id="build">Version 0.1.0 · In Vorbereitung</p>
+<p><b>Im Dunkeln starten.</b> „Auto“ und „LiDAR S/W“ stehen oben links nebeneinander. Wähle im Dunkeln „LiDAR S/W“ und richte das iPhone auf eine Ecke. Wenn die Position verloren geht, setzt der Scanner das Einfügen neuer Punkte aus. Gehe langsam zur letzten erkannten Stelle zurück.</p>
+<p><b>3D messen.</b> Vergrößere dein Modell auf den ganzen Bildschirm. Wechsle zwischen Perspektive, Draufsicht, Vorderansicht und rechter Seite. Messe Strecken, Winkel und geschlossene Flächen und exportiere sie als CSV oder DXF.</p>
+<p><b>Scans verbinden.</b> Tippe drei bis sechs gemeinsame Marken in zwei Projekten an. Prüfe die farbige Überlagerung und speichere eine neue Kopie. Sie behält den Ursprung des ersten Scans.</p>
+<p><b>Einzelbilder auf Knopfdruck.</b> Während des Scans kannst du über die Kamerataste zusätzliche Fotos mit Tiefe oder im S/W-Modus ein Tiefenbild festhalten. In der Galerie kannst du ähnliche Ansichten abwählen. Die Bilder bleiben im Originalprojekt.</p>
+<details><summary>Grundrisse, Fototexturen und Bearbeitung</summary>
 <p><b>Grundrisse und Schnitte.</b> Im Projekt kannst du eine Schnitthöhe wählen, Ecken antippen und Flächen messen. Exportiere einen A4-Plan, eine PNG-Datei oder eine DXF-Zeichnung in Metern. Mit „Übungsraum öffnen“ im Filtermenü kannst du das an einem 18,72 m² großen Raum testen.</p>
 <p><b>Punkte bearbeiten.</b> Entferne Boden oder Tisch, stelle ein Objekt frei oder radiere einzelne Stellen weg. Die bearbeitete Punktwolke wird als eigenes Projekt gespeichert.</p>
 <p><b>Oberflächen aus Fotos.</b> Nach der Tiefenfusion kannst du die gespeicherten Fotos auf das Modell übertragen. Mit passenden Aufnahmen bekommt das Modell eine Textur mit bis zu 4096 × 4096 Pixeln. Für den Austausch stehen jetzt auch GLB und OBJ zur Wahl.</p>
 <p><b>Lange Raumscans.</b> Bei Platzbedarf lässt sich der Punktabstand automatisch vergrößern. Die gespeicherten Tiefenbilder behalten ihre Auflösung.</p>
+</details>
 <details><summary>Dunkelheit, Tiefenfusion und Splats</summary>
 <p><b>Hilfe im Dunkeln.</b> Bleiben bei einem dunklen Bild die Tiefen aus oder stockt die Kamera vor dem Scan, probiert RaumScan direkten LiDAR-Zugriff. Unter „Optionen“ siehst du die Zahl der gültigen Messungen und kannst den Sensorstatus ohne Bilder oder Standort teilen.</p>
 <p><b>Tiefenfusion.</b> Aus mindestens zwei überlappenden Aufnahmen berechnest du eine gemeinsame Oberfläche. Die App übernimmt den Maßstab, deinen Ausschnitt und die Bildauswahl. Auch USDZ und Video verwenden die zuletzt berechnete Oberfläche.</p>
@@ -102,7 +110,7 @@
 <p><b>Maßstab und Karte.</b> Zwei bis drei Referenzpunkte oder Kugelmitten helfen, den Maßstab in einer Kopie zu korrigieren. Während des Scans zeigt eine Karte deinen Weg und beim Objekt die erfassten Blickrichtungen.</p>
 </details>
 <details><summary>Bilder, 3D-Druck und Sicherung</summary>
-<p><b>Fotos und Tiefendaten.</b> Neue Scans speichern standardmäßig bis zu zwei Einzelbilder pro Sekunde. Tippe im Projekt auf „Einzelbilder“, um ein Foto zu teilen, Bilder abzuwählen oder den Scan neu zu berechnen. Die neue Punktwolke wird als eigenes Projekt gespeichert.</p>
+<p><b>Fotos und Tiefendaten.</b> Neue Scans speichern standardmäßig bis zu zwei Einzelbilder pro Sekunde. Tippe im Projekt auf die Zeile „Einzelbilder“, um ein Foto zu teilen, Bilder abzuwählen oder den Scan neu zu berechnen. Die neue Punktwolke wird als eigenes Projekt gespeichert.</p>
 <p><b>3D-Druck.</b> Schneide den Boden und die Umgebung ab. Öffne „Exportieren“ → „3D-Druck“. Bestimme die Höhe in Millimetern und wähle auf Wunsch einen runden oder quadratischen Sockel. Drehe die Vorschau und prüfe das Ergebnis in deinem Slicer. Zur Auswahl stehen 3MF und STL.</p>
 <p><b>Lokale Erkennung.</b> Apple Vision erkennt auf Wunsch Motive, Beschriftungen und Barcodes in einem Kamerabild. Du kannst vorgeschlagene Suchbegriffe am Projekt speichern.</p>
 <p><b>Sicherung.</b> Die neuen Projektdateien enthalten auch die Bilder. Wenn du „Nach iCloud-Upload auslagern“ einschaltest, wartet RaumScan beim nächsten Öffnen der Übersicht auf den bestätigten Upload und prüft die Kopie vor dem Entfernen.</p>
@@ -116,7 +124,7 @@
 <p>Projekte lassen sich in einem gewählten iCloud-Drive-Ordner sichern. Zum Export stehen E57, PTS, RGB-PLY, USDZ, GLB, OBJ und MP4 zur Auswahl.</p>
 </details>
 <details><summary>Punktwolken in Revit verwenden</summary><p>Importiere die E57- oder PTS-Datei in Autodesk ReCap mit der Einheit Meter. Verknüpfe anschließend die indexierte RCP- oder RCS-Datei in Revit mit „Ursprung zu Ursprung“.</p></details>
-<details><summary>Datenschutz</summary><p>Die App speichert Projekte auf deinem Gerät. Standortangaben sind freiwillig. Projektsicherungen enthalten auch gespeicherte Standortdaten, unbeschnittene Bilder und Tiefen. Das Bildpaket und die Punktwolken enthalten keine GPS-Felder. Personen und Hintergrund bleiben in den Bildern sichtbar. Du kannst die Bildspeicherung vor dem Scan in den Optionen ausschalten.</p></details>
+<details><summary>Datenschutz</summary><p>Die App speichert Projekte auf deinem Gerät. Standortangaben sind freiwillig. Projektsicherungen enthalten auch gespeicherte Standortdaten, unbeschnittene Bilder und Tiefen. Das Bildpaket und die Punktwolken enthalten keine GPS-Felder. Personen und Hintergrund bleiben in den Bildern sichtbar. Wähle vor dem Scan unter „Einzelbilder“ die Einstellung „Manuell“, wenn keine Bilder automatisch gespeichert werden sollen.</p></details>
 <div id="beta"><h2 style="margin-top:28px">Installation</h2>
 <p id="status">Die signierte Beta ist noch nicht verfügbar. Für die Installation benötigst du ein registriertes iPhone mit LiDAR und iOS 17 oder neuer.</p></div>
 <footer><a href="https://github.com/p1337/3D-Scanner">Quellcode</a><a href="https://github.com/p1337/3D-Scanner/actions">Builds auf GitHub</a></footer>
