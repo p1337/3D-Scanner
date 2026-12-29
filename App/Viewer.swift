@@ -75,8 +75,12 @@ private final class FittedView: SCNView {
         if mode == .free,immersive,
            let fit=ProjectFit.choose(points:subjects,bounds:cloud,width:Float(bounds.width),height:Float(bounds.height)) {
             center=fit.target
-            node.simdPosition=fit.eye
-            node.simdLook(at:center)
+            // Preserve all three axes of the chosen frustum. Looking at a
+            // target alone can roll a steep room view and clip the corners.
+            node.simdTransform=simd_float4x4(columns:(
+                SIMD4<Float>(fit.right,0),SIMD4<Float>(fit.up,0),
+                SIMD4<Float>(fit.back,0),SIMD4<Float>(fit.eye,1)
+            ))
         } else if mode == .free {
             let tanHalf = tan(Float(53)*Float.pi/360)
             let tilt: Float = 0.17

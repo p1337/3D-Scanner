@@ -35,11 +35,9 @@ extension Project {
     /// A replay of the original RGB-D samples is a separate point cloud,
     /// never a destructive edit of the currently displayed scan.
     func rebuildOriginals(quality:ModelQuality,progress:(Double)->Void) throws -> Project {
-        let factor:Float
-        switch quality {case .standard:factor=1;case .fine:factor=0.65;case .maximum:factor=0.40}
         let initial=requestedVoxel ?? voxelSize ?? 0.01
         var settings=RebuildSettings()
-        settings.spacing=max(0.005,min(0.05,initial*factor))
+        settings.spacing=quality.replaySpacing(initial)
         settings.useCrop=true
         settings.align=true
         settings.adaptive=true

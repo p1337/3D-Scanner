@@ -598,7 +598,7 @@ struct Editor: View {
                         #if targetEnvironment(simulator) && DEBUG
                         if Fixture.mode=="firstModel" || Fixture.mode=="toolDrawer" || Fixture.mode=="refit" {
                             guard surface != nil,retained,project.meshRecipe==nil else {throw RecordIssue.corrupt}
-                            if Fixture.mode=="toolDrawer" {showTools=true}
+                            if Fixture.mode=="toolDrawer" {showTools=true;return}
                             Fixture.report("Fast surface · \(model.triangles) triangles · ready for primary action")
                         }
                         #endif
@@ -777,6 +777,7 @@ struct Editor: View {
                             return
                         }
                         history=true
+                        return
                     }
                     Fixture.report("One button · \(restored.fusedViews) depth views · \(restored.triangles) faces · \(restored.photoCount) photos · saved")
                 }
@@ -792,8 +793,16 @@ struct Editor: View {
         }
     }
 
-@MainActor private func restoreVersion(_ id:UUID) {
-        guard !busy,!loading,project.selectedVersion != id else {return}
+    @MainActor private func restoreVersion(_ id:UUID) {
+        guard !busy,!loading else {return}
+        if project.selectedVersion==id {
+            showQuality=false
+            showTools=false
+            if project.currentVersion?.stage == .points {viewingMesh=false}
+            else if surface != nil {viewingMesh=true}
+            else {export(.preview)}
+            return
+        }
         let input=project,data=points,token=UUID()
         calculationID=token
         busy=true
@@ -1259,6 +1268,11 @@ struct Editor: View {
             details.disabled(busy || storage.working)
         }.padding(.horizontal,8).frame(height:min(540,height*0.60))
             .background(.regularMaterial,in:RoundedRectangle(cornerRadius:21))
+            #if targetEnvironment(simulator) && DEBUG
+            .onAppear {
+                if Fixture.mode=="toolDrawer" {Fixture.report("Full size scene · drawer presented")}
+            }
+            #endif
     }
     private func controls(_ height:CGFloat) -> some View {
         VStack(spacing:8) {

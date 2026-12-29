@@ -15,7 +15,7 @@ struct VersionShelf:View {
         let current=project.selectedVersion==item.id
         return Button {
             dismiss()
-            if !current {select(item.id)}
+            select(item.id)
         } label:{
             HStack(spacing:12) {
                 Image(systemName:item.stage.symbol).frame(width:26)
@@ -80,6 +80,11 @@ struct VersionShelf:View {
             }
         }
         .task {
+            #if targetEnvironment(simulator) && DEBUG
+            if Fixture.mode=="timeline" {
+                Fixture.report("History presented · \(entries.count) steps · \(project.currentVersion?.stage.rawValue ?? "-")")
+            }
+            #endif
             let key=project.familyID,id=project.id
             family=(try? await Task.detached {
                 try Project.list().filter {$0.id != id && $0.familyID==key}

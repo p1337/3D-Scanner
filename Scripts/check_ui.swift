@@ -19,7 +19,7 @@ case "cleanup.png":viewportY=114...230
 case "flight.png","cutout.png":viewportY=78...218
 default:viewportY=234...390
 }
-var violet=0, lavender=0, blue=0, gaps=0
+var violet=0, lavender=0, blue=0, gaps=0, clipped=0
 var dark = 0, captions = 0, strong = 0, terrain = 0, gray = 0
 for y in 0..<h {
     for x in 0..<w {
@@ -32,6 +32,7 @@ for y in 0..<h {
             if b>r+65 && g>r+13 {blue+=1}
             if saturation<8 && r>32 && r<66 {gaps+=1}
         }
+        if (x<2 || x>w-3),y>80,y<390,r+g+b>210 {clipped+=1}
         if r+g+b < 255 { dark += 1 }
         if r+g+b > 560 { captions += 1 }
         if x>56, x<168, y>92, y<240, saturation<10, r>100 { gray += 1 }
@@ -46,6 +47,10 @@ if url.lastPathComponent=="coverMesh.png" {
     print("violet",violet,"lavender",lavender,"old blue",blue,"unobserved",gaps)
     guard dark>10000,terrain>4000,strong>20000,violet>15000,lavender>5000,blue<40,gaps>5000 else {exit(6)}
     exit(0)
+}
+if url.lastPathComponent=="refit.png" {
+    print("Room pixels on the side edges",clipped)
+    guard clipped<5,terrain>3600 else {exit(8)}
 }
 if url.lastPathComponent=="coverage.png" {
     guard violet>5000,lavender>4500,blue<40 else {exit(7)}

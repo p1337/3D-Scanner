@@ -179,6 +179,13 @@ enum ModelQuality:Int,Codable,CaseIterable {
         switch self {case .standard:return "HD";case .fine:return "Fein";case .maximum:return "Max"}
     }
     var next:Self {self == .standard ? .fine:.maximum}
+    /// Reprocessing can start with smaller cells than live acquisition.
+    /// Keep scans already below the 5 mm live slider limit at least as fine.
+    func replaySpacing(_ initial:Float)->Float {
+        let factor:Float
+        switch self {case .standard:factor=1;case .fine:factor=0.65;case .maximum:factor=0.40}
+        return max(0.002,min(0.05,initial*factor))
+    }
     var depthLimit:Int {
         switch self {case .standard:return 160;case .fine:return 240;case .maximum:return 320}
     }

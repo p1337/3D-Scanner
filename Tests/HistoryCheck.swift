@@ -2,6 +2,11 @@ import Foundation
 
 func testHistory(_ directory:URL) throws {
     let a=Point(p:V(-1,0,0),rgb:.zero),b=Point(p:V(0,0,0),rgb:.zero),c=Point(p:V(1,1,1),rgb:.zero)
+    for pitch:Float in [0.002,0.0035,0.005,0.01,0.05,0.07] {
+        let steps=ModelQuality.allCases.map {$0.replaySpacing(pitch)}
+        precondition(steps[0]<=pitch && steps[2]>=0.002 && steps[2]<=steps[1] && steps[1]<=steps[0])
+        if pitch>=0.0035 {precondition(steps[2]<steps[0])}
+    }
     let extent=Bounds(low:a.p,high:c.p)
     var doc=Project(name:"Versions",extent:extent,crop:Bounds(low:b.p,high:c.p),count:3,voxelSize:0.02)
     let fm=FileManager.default

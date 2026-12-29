@@ -177,7 +177,7 @@ struct Gallery: View {
         Form {
             Section {
                 LabeledContent("Punktabstand",value:String(Int((settings.spacing*1000).rounded()))+" mm")
-                Slider(value:Binding(get:{(settings.spacing*1000).rounded()},set:{settings.spacing=$0/1000}),in:3...80,step:1)
+                Slider(value:Binding(get:{(settings.spacing*1000).rounded()},set:{settings.spacing=$0/1000}),in:2...80,step:1)
                     .accessibilityLabel("Punktabstand in Millimetern")
                 Toggle("Raster bei Platzbedarf vergrößern",isOn:$settings.adaptive)
                 if project.fixedStation != true && (project.cameraCuts ?? []).isEmpty {
@@ -270,7 +270,7 @@ struct Gallery: View {
                     settings.highestConfidence = snapshot.highConfidenceOnly ?? false
                     settings.cleanEdges = snapshot.filterDepthEdges ?? false
                     let pitch = snapshot.voxelSize ?? 0.01
-                    settings.spacing=min(0.08,max(0.003,pitch))
+                    settings.spacing=min(0.08,max(0.002,pitch))
                     files = all
                 }
                 catch { note = error.localizedDescription }

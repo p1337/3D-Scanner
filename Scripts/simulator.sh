@@ -65,7 +65,7 @@ xcrun simctl launch --terminate-running-process "$device" "$bundle" "--rs-test-$
         exit 1
     fi
     # First-boot system banners can obscure the navigation title.
-    if [[ "$mode" == vision || "$mode" == flight ]]; then sleep 12; fi
+    if [[ "$mode" == vision || "$mode" == flight || "$mode" == timeline || "$mode" == toolDrawer || "$mode" == refit ]]; then sleep 12; fi
     for attempt in 1 2 3 4; do
         sleep "$((attempt*3))"
         xcrun simctl io "$device" screenshot "QA/$mode.png"
