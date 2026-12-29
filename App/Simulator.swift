@@ -125,7 +125,8 @@ struct SimulatorHarness: View {
             if Fixture.mode == "depth" { ScannerHome() }
             else if let test {
                 switch Fixture.mode {
-                case "cleanup": NavigationStack { CleanupStudio(project:.constant(test),points:points) }
+                case "cleanup": CleanupStudio(project:.constant(test),points:points)
+                case "plan": PlanStudio(project:.constant(test),points:points)
                 case "photoModel":
                     if let baked {
                         VStack(spacing:18) {
@@ -148,6 +149,7 @@ struct SimulatorHarness: View {
             do {
                 let project: Project
                 if Fixture.mode=="photos" { project = try Fixture.photos() }
+                else if Fixture.mode=="plan" { project = try PracticeRoom.create() }
                 else if ["practice","cleanup","movie","photoModel"].contains(Fixture.mode ?? "") { project = try await Practice.open(reusing:[]) }
                 else { project = try Fixture.project() }
                 let p = try project.load()
@@ -160,6 +162,22 @@ struct SimulatorHarness: View {
                     try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
                     try FileManager.default.copyItem(at:movie,to:directory.appendingPathComponent("Orbit.mp4"))
                     Fixture.report("H.264 native renderer · 48 frames")
+                } else if Fixture.mode == "plan" {
+                    let settings = CutSettings(project.crop,voxel:0.02)
+                    let sample = try PlanSection(p,settings:settings)
+                    var trace = PlanTrace()
+                    for point in [XY(-2.4,-0.9),XY(2.8,-0.9),XY(2.8,2.7),XY(-2.4,2.7)] {
+                        guard let hit = sample.snap(point,radius:0.12,edges:true),trace.add(hit) else { throw RecordIssue.corrupt }
+                    }
+                    guard trace.close(),abs((trace.area ?? 0)-18.72)<0.1 else { throw RecordIssue.corrupt }
+                    let printout = PlanDrawing(slice:sample,trace:trace,lines:true)
+                    let directory = Project.root.appendingPathComponent("export")
+                    try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
+                    for kind in [PlanDrawing.Format.pdf,.png,.flat,.world] {
+                        let file = try printout.export(kind,title:project.name)
+                        try FileManager.default.copyItem(at:file,to:directory.appendingPathComponent(file.lastPathComponent))
+                    }
+                    Fixture.report("Section · \(sample.lines.count) lines · \(trace.area ?? 0) m² · PDF, PNG, 2D and 3D DXF")
                 } else if Fixture.mode == "cleanup" {
                     var editor = CloudSelection(p)
                     let setup = CleanOptions(voxel:project.voxelSize ?? 0.01)

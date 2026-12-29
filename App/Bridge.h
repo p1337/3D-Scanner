@@ -8,3 +8,4 @@
 #include "Fusion.h"
 #include "Cleanup.h"
 #include "Paint.h"
+#include "Plan.h"

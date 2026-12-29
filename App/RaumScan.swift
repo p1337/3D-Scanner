@@ -408,6 +408,7 @@ struct Editor: View {
     @State private var pictures = false
     @State private var reference = false
     @State private var cleanup = false
+    @State private var plan = false
     @State private var loading = true
     @State private var operation: Task<Void,Never>?
     @State private var editingName = false
@@ -566,6 +567,7 @@ struct Editor: View {
             if (project.frameCount ?? 0) > 0 {
                 Button("Einzelbilder und Tiefen",systemImage:"photo.on.rectangle") { pictures = true }
             }
+            Button("Grundriss und Schnitt · PDF / DXF",systemImage:"square.split.2x2") { plan = true }
             Button("3D-Druck · 3MF und STL",systemImage:"printer.fill") { printSheet = true }
             Section("3D-Modell") {
                 Button("Gaussian Splatting · PLY / SPLAT",systemImage:"sparkles") { splats = true }
@@ -599,6 +601,15 @@ struct Editor: View {
                 Text(measurement).font(.footnote.monospacedDigit()).foregroundStyle(.mint)
                 if !note.isEmpty { Text(note).font(.footnote).foregroundStyle(.orange) }
                 if !visible.isEmpty {
+                    Button { plan = true } label: {
+                        HStack(spacing:8) {
+                            Image(systemName:"square.split.2x2")
+                            Text("Grundriss und Schnitt")
+                            Spacer()
+                            if let n = project.sections?.count, n>0 { Text("\(n)").monospacedDigit() }
+                            Image(systemName:"chevron.right").font(.caption)
+                        }.font(.subheadline)
+                    }.buttonStyle(.bordered)
                     Button { cleanup = true } label: {
                         HStack(spacing:8) {
                             Image(systemName:"eraser")
@@ -734,6 +745,9 @@ struct Editor: View {
         }
         .fullScreenCover(isPresented:$splats) {
             SplatStudio(points:visible,project:project)
+        }
+        .fullScreenCover(isPresented:$plan) {
+            PlanStudio(project:$project,points:visible).environmentObject(storage)
         }
         .fullScreenCover(isPresented:$cleanup) {
             CleanupStudio(project:$project,points:visible).environmentObject(storage)

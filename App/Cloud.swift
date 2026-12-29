@@ -25,6 +25,28 @@ struct Fix: Codable {
     let latitude, longitude, accuracy: Double
     let time: Date
 }
+struct SectionRecord: Identifiable, Codable {
+    var id = UUID()
+    var name: String
+    var axis: String
+    var level,width,minLength: Float
+    var marks: [SIMD2<Double>]
+    var closed: Bool
+    var lines: Bool
+    var valid: Bool {
+        name.utf8.count<=1024 && ["X","Y","Z"].contains(axis) &&
+        abs(level)<20000 && width>0 && width<1000 && minLength>0 && minLength<1000 &&
+        marks.count<=200 && marks.allSatisfy{ abs($0.x)<20000 && abs($0.y)<20000 }
+    }
+    func rescaled(_ factor: Float) -> SectionRecord {
+        var copy = self
+        copy.level *= factor
+        copy.width *= factor
+        copy.minLength *= factor
+        copy.marks = marks.map { $0*Double(factor) }
+        return copy
+    }
+}
 struct Project: Identifiable, Codable {
     var id = UUID()
     var name: String
@@ -50,6 +72,7 @@ struct Project: Identifiable, Codable {
     var highConfidenceOnly: Bool?
     var filterDepthEdges: Bool?
     var cleanedGeometry: Bool?
+    var sections: [SectionRecord]?
     var favorite: Bool?
     var labels: [String]?
     var folder: URL { Self.root.appendingPathComponent(id.uuidString) }

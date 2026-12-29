@@ -6,8 +6,9 @@ runtime=-lstdc++
 if [ "$(uname -s)" = Darwin ]; then runtime=-lc++; fi
 c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Archive.cpp -o "$out/Archive.o"
 c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Cleanup.cpp -o "$out/Cleanup.o"
-swiftc -O -import-objc-header App/Bridge.h App/{Cloud,Draft,FrameData,Backup,PhotoZip,Reference,FeedHealth,Cleanup,Orbit}.swift Tests/{NativeData,MarkerCheck,FeedCheck,CleanupCheck,OrbitCheck}.swift \
-    "$out/Archive.o" "$out/Cleanup.o" "$runtime" -lz -o "$out/check"
+c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Plan.cpp -o "$out/Plan.o"
+swiftc -O -import-objc-header App/Bridge.h App/{Cloud,Draft,FrameData,Backup,PhotoZip,Reference,FeedHealth,Cleanup,Orbit,Plan,PlanDXF,PracticeRoom}.swift Tests/{NativeData,MarkerCheck,FeedCheck,CleanupCheck,OrbitCheck,PlanCheck}.swift \
+    "$out/Archive.o" "$out/Cleanup.o" "$out/Plan.o" "$runtime" -lz -o "$out/check"
 "$out/check" "$out"
 python3 - "$out" <<'PY'
 from pathlib import Path
