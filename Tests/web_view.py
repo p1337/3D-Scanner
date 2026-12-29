@@ -57,7 +57,7 @@ def test(pw, url, width, height, output, lite=False):
     page.locator('#reset').click()
     page.locator('#info').click()
     page.locator('#close').click()
-    for key,n in [('dunkel','156.245'), ('raum','159.760'), ('stand','172.848'),('boden','46.565')]:
+    for key,n in [('dunkel','156.245'), ('raum','159.760'), ('stand','172.848'),('boden','46.565'),('kugeln','20.964')]:
         page.locator('[data-scan="'+key+'"]').click()
         expect(page.locator('#count')).to_contain_text(n,timeout=20000)
         page.evaluate('()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')

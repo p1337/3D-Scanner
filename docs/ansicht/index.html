@@ -8,8 +8,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Punktwolke · RaumScan</title>
 <link rel="icon" href="../icon.png">
-<link rel="stylesheet" href="viewer.css">
-<script src="viewer.js" defer></script>
+<link rel="stylesheet" href="viewer.css?v=2">
+<script src="viewer.js?v=2" defer></script>
 </head>
 <body>
 <main>
@@ -22,6 +22,11 @@
 <section class="stage">
 <canvas id="scene" role="img" aria-label="Drehbare Punktwolke. Mit einem Finger drehen, mit zwei Fingern zoomen und verschieben." tabindex="0"></canvas>
 <canvas id="overlay" aria-hidden="true"></canvas>
+<svg id="targets" aria-hidden="true">
+  <line/><line/><line/>
+  <text>800 mm</text><text>600 mm</text><text>1.000 mm</text>
+  <text>A</text><text>B</text><text>C</text>
+</svg>
 <svg id="ruler" aria-hidden="true">
   <line stroke="#061d24" stroke-width="5"/><line stroke="#65f3cf" stroke-width="2.5"/>
   <circle r="6"/><circle r="6"/>
@@ -38,7 +43,7 @@
 <section class="tools">
 <nav id="demos" aria-label="Testprojekt">
 <button data-scan="figur">Figur</button><button data-scan="dunkel">Nacht</button>
-<button data-scan="raum">Raum</button><button data-scan="stand">360°</button><button data-scan="boden">Gefälle</button>
+<button data-scan="raum">Raum</button><button data-scan="stand">360°</button><button data-scan="boden">Gefälle</button><button data-scan="kugeln">Kugeln</button>
 </nav>
 <div class="line"><div id="modes" role="group" aria-label="Darstellung">
 <button data-mode="0" aria-pressed="true">Farbe</button><button data-mode="1">Höhe</button><button data-mode="2">S/W</button></div>
@@ -50,7 +55,7 @@
 <dialog id="about">
 <h2>RaumScan im Browser</h2>
 <p>Öffne eine <b>.raumscan</b>-Datei ab Format 2. Die Ansicht liest die Projektbeschreibung und die Punktwolke direkt auf deinem Gerät. Deine Datei wird nicht hochgeladen. Die App auf dem iPhone wird für einen neuen Scan benötigt.</p>
-<p>„Nacht“ und „360°“ zeigen simulierte LiDAR-Daten. „Figur“, „Raum“ und „Gefälle“ sind ebenfalls Übungsprojekte. Ein Schnitt macht die Innenseiten geschlossener Räume sichtbar. Die Höhe bezieht sich auf den Scanstart.</p>
+<p>„Nacht“ und „360°“ zeigen simulierte LiDAR-Daten. „Figur“, „Raum“ und „Gefälle“ sind ebenfalls Übungsprojekte. Bei „Kugeln“ liegen die Mitten von Orange, Mint und Rosa 800, 600 und 1000 mm auseinander. In der App gibt es dafür „Maßstab prüfen“ und „Kugelmitten“. Ein Schnitt macht die Innenseiten geschlossener Räume sichtbar. Die Höhe bezieht sich auf den Scanstart.</p>
 <p>Das Lineal misst die räumliche Strecke zwischen sichtbaren Punkten. Zum genaueren Treffen heranzoomen. Ein erneuter Tipp startet eine neue Messung. Es wird nichts ins Original geschrieben.</p>
 <p>Am Computer kannst du auch mit der Maus drehen, mit gedrückter Umschalttaste verschieben und mit dem Mausrad zoomen. Mit den Pfeiltasten drehst du die Ansicht. R setzt sie zurück.</p>
 <button id="close">Verstanden</button>

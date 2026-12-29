@@ -10,6 +10,7 @@
     raum: ['Atelier', 'Atelier', -.50, .78, 64, 0],
     stand: ['Standscan', 'Standscan', -.53, .78, 77, 1],
     boden: ['Gefaelle', 'Gefälle', -.43, .81, 100, 1],
+    kugeln: ['Kugeln', 'Drei Referenzkugeln', 0, Math.atan2(.8,.6), 100, 0],
   };
   const decimal = (x, digits) => x.toLocaleString('de-DE',{minimumFractionDigits:digits,maximumFractionDigits:digits});
   const clamp = (x,a,b) => Math.min(b,Math.max(a,x));
@@ -98,7 +99,8 @@
     const v=Math.max(.001,Math.abs(up[0])*x+Math.abs(up[1])*y+Math.abs(up[2])*z);
     const base=active==='figur' ? Math.min((width-48)/basis,(height-112)/(y+.33*z)) :
         Math.min((width-38)/basis,(height-90)/Math.max(v,cloud.size*.53));
-    scale=Math.max(.01,base)*zoom;
+    const inset=active==='kugeln' && height<width*1.35 ? Math.min(1,(width-114)/(width-38)) : 1;
+    scale=Math.max(.01,base*inset)*zoom;
     diameter=clamp(cloud.step*scale*1.65,1.8,14)*Number($('size').value);
   }
   function buildGL(ctx) {
@@ -210,7 +212,31 @@
     }
     canvas2d.putImageData(frame,0,0);
   }
+  // Nominal distances of the generated demo only. Never infer a scale,
+  // position or measured distance on an imported project from these guides.
+  function targetGuide(){
+    const guide=$('targets');
+    const on=active==='kugeln' && !measuring && +$('clip').value===100;
+    if(guide.dataset.show!==String(on))guide.dataset.show=String(on);
+    if(!on)return;
+    const c=[[-.4,-.21,-1.2],[.4,-.21,-1.2],[-.4,.15,-1.68]].map(project);
+    const xy=(el,x,y,suffix='')=>{
+      el.setAttribute('x'+suffix,x);el.setAttribute('y'+suffix,y);
+    };
+    [[0,1],[0,2],[1,2]].forEach(([a,b],i)=>{
+      const [x,y]=c[a],[u,v]=c[b],length=Math.hypot(u-x,v-y);
+      const edge=guide.children[i],text=guide.children[3+i];
+      const available=length-Math.max(0,scale*.1);
+      const inset=Math.min(.5,(scale*.05+3)/Math.max(1,length));
+      xy(edge,x+(u-x)*inset,y+(v-y)*inset,1);
+      xy(edge,u-(u-x)*inset,v-(v-y)*inset,2);
+      xy(text,(x+u)/2,(y+v)/2);
+      text.setAttribute('visibility',available>80?'visible':'hidden');
+      xy(guide.children[6+i],...c[i]);
+    });
+  }
   function drawMarks(){
+    targetGuide();
     const coords=marks.map(project);
     ruler.dataset.count=String(coords.length);
     coords.forEach(([x,y],i)=>{
@@ -276,7 +302,7 @@
   function measure(value){
     measuring=value;marks=[];toggle('measure',value);
     scene.classList.toggle('picking',value);
-    message(value?'Ersten Punkt wählen':'');
+    message(value?(active==='kugeln'?'Ersten Oberflächenpunkt wählen':'Ersten Punkt wählen'):'');
     if(value)spin(false);redraw();
   }
   function colors(n){
@@ -322,7 +348,7 @@
       if(id!==token)return;
       cloud=result;active=key;
       $('subject').textContent=local?'Eigener Scan':presets[key][1];
-      $('count').textContent=decimal(cloud.used,0)+' Punkte · '+(local?'Lokal geöffnet':'Simulation');
+      $('count').textContent=decimal(cloud.used,0)+' Punkte · '+(local?'Lokal geöffnet':key==='kugeln'?'Simulation · Sollmaße':'Simulation');
       for(const el of document.querySelectorAll('[data-scan]'))
         el.setAttribute('aria-pressed',String(el.dataset.scan===key));
       reset();
