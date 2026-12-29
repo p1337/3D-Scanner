@@ -27,13 +27,13 @@
 <section>
 <img src="icon.png" alt="">
 <div><h1>RaumScan</h1><aside>3D-Scanner für Räume &amp; Objekte</aside>
-<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-17.plist">Installieren / Aktualisieren</a>
+<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-18.plist">Installieren / Aktualisieren</a>
 <small>Kostenlos · Freigegebene iPhones</small></div>
 </section>
 <nav aria-label="App-Informationen">
 <div><span>Kategorie</span><b>3D</b>Werkzeuge</div>
 <div><span>Gerät</span><b>iPhone</b>LiDAR</div>
-<div><span>Version</span><b id="version">0.9.0</b>Beta</div>
+<div><span>Version</span><b id="version">0.10.0</b>Beta</div>
 <div><span>Anbieter</span><b>p1337</b>Entwicklung</div>
 </nav>
 <div class="showcase" id="demo">
@@ -48,10 +48,42 @@
 <a href="demo/Orbit-115mm.3mf" download>3MF mit Sockel · 9,8 MB</a></div>
 </div>
 <p>Tippe in „Projekte“ auf das Filtermenü und dann auf „Übungsprojekt öffnen“. Bei leerer Liste genügt „Ohne Kamera ausprobieren“. Die Datei oben lässt sich auch über „Dateien“ → „Projekt aus Datei laden“ importieren. Die Testfigur ist 364 mm hoch. Das Druckbeispiel misst mit Sockel 115 mm. Mit einem Tipp auf das Bild kannst du das texturierte Modell direkt in Safari ansehen.</p>
+<details id="signal"><summary>Wenn das iPhone nur Schwarz zeigt</summary>
+<figure class="screens">
+<div><a href="demo/depth.png"><img src="demo/depth.png" loading="lazy" alt="Schwarz-Weiß-Bild mit LiDAR-Tiefen"></a><figcaption>Gültige Tiefe</figcaption></div>
+<div><a href="demo/help.png"><img src="demo/help.png" loading="lazy" alt="Sensorcheck im Simulator mit einer absichtlich zu weit entfernten Oberfläche"></a><figcaption>Hilfe zum Abstand</figcaption></div>
+</figure>
+<p>Richte die Rückkamera auf eine matte Zimmerecke in 1 bis 3 m Abstand. Wähle oben links „LiDAR S/W“. Die Taschenlampe findest du rechts oben. Tippe auf den abgedunkelten Startknopf, falls noch kein Scan möglich ist.</p>
+<p>Das rechte Bild zeigt absichtlich zu große Entfernungen im Simulator. Unter „Optionen“ und „Sensorcheck und Hilfe“ findest du die aktuellen Messwerte deines Geräts. Du kannst einen Text mit dem Sensorstatus teilen. Er enthält weder Fotos noch Standortdaten.</p>
+</details>
+<details id="live"><summary>3D-Vorschau · Farbe und LiDAR S/W</summary>
+<figure class="screens">
+<div><a href="demo/liveColor.png"><img src="demo/liveColor.png" loading="lazy" alt="Farbige Punktwolke des Astronauten mit drehbarer Übersicht während der Aufnahme"></a><figcaption>28 Farbfotos</figcaption></div>
+<div><a href="demo/pivot.png"><img src="demo/pivot.png" loading="lazy" alt="Erfasste Wände und Kameraposition im 3D-Fenster"></a><figcaption>25 Tiefenbilder</figcaption></div>
+</figure>
+<p>Diese beiden Aufnahmen stammen aus dem iOS-Simulator. Im kleinen Fenster kannst du die Punktwolke schon während der Aufnahme drehen. Die angezeigten 2 Hz ergeben sich aus dem zeitlichen Abstand der Testbilder.</p>
+<a href="demo/LiveColor.raumscan" download>Farbscan der Testfigur · 5,2 MB</a>
+<a href="demo/Standscan.raumscan" download>Standscan im Raum · 12,7 MB</a>
+</details>
+<details id="flaeche"><summary>Gefälle und Unebenheiten · Übungsfläche</summary>
+<figure class="screens">
+<div><a href="demo/inspection.png"><img src="demo/inspection.png" loading="lazy" alt="Ansicht der Messfelder bei waagerechtem Bezug"></a><figcaption>Gefälle von 2 %</figcaption></div>
+<div><a href="demo/Ausgleich.pdf"><img src="demo/Ausgleich.png" loading="lazy" style="aspect-ratio:595/842" alt="Einseitiger Prüfbericht mit Erhebung und Messlücke"></a><figcaption>Unebenheit nach Abzug der Neigung</figcaption></div>
+</figure>
+<p>Öffne über „Projekte“ und das Filtermenü die Übungsfläche. Wähle im Projekt „Fläche prüfen“. „Waagerecht“ zeigt den Anstieg von 2 cm pro Meter. Unter „Ausgleich“ tritt eine etwa 4 cm hohe Erhebung hervor. Die dunkle Stelle hat keine Messpunkte.</p>
+<p>Die Daten stammen aus einer Simulation. Die Millimeteranzeige beschreibt die Darstellung der Werte. Die tatsächliche Genauigkeit eines iPhone-Scans hängt unter anderem von Abstand, Material und Bewegung ab.</p>
+<a href="demo/Gefaelle.raumscan" download>Übungsfläche laden · 0,7 MB</a>
+<a href="demo/Gefaelle.pdf">Gefälle als PDF ansehen</a>
+<a href="demo/Ausgleich.pdf">Unebenheiten als PDF ansehen</a>
+<a href="demo/Gefaelle.e57" download>Gefälle in 3D · E57</a>
+<a href="demo/Gefaelle.csv" download>Gefälle · Messwerte als CSV</a>
+<a href="demo/Ausgleich.e57" download>Unebenheiten in 3D · E57</a>
+<a href="demo/Ausgleich.csv" download>Unebenheiten · Messwerte als CSV</a>
+</details>
 <details id="standscan"><summary>Standscan · 360° am festen Standort</summary>
 <figure class="screens">
 <div><a href="demo/depth.png"><img src="demo/depth.png" loading="lazy" alt="LiDAR-Tiefenbild im Simulator"></a><figcaption>Ansicht mit Tiefe</figcaption></div>
-<div><a href="demo/pivot.png"><img src="demo/pivot.png" loading="lazy" alt="Graue Punkte auf der Wand zum Ende einer simulierten Drehung"></a><figcaption>Standscan mit Punkten</figcaption></div>
+<div><a href="demo/pivot.png"><img src="demo/pivot.png" loading="lazy" alt="Ergebnis einer simulierten Drehung mit 3D-Übersicht"></a><figcaption>Standscan mit Punkten</figcaption></div>
 </figure>
 <p>In „LiDAR S/W“ zuerst „Raum“, dann „Standscan“ wählen. Halte die Kamera an derselben Stelle, während du das iPhone langsam drehst. Durch seitliche Bewegung vor glatten Wänden können Fehler entstehen. Zum Gehen den Standscan ausschalten.</p>
 <p>Die Simulation enthält 172.848 Punkte und 25 Tiefenbilder im Abstand von 15°. Der Raum ist 5,20 × 3,60 m groß. Die Kamera befindet sich in der Raummitte, 1,45 m über dem Boden. Die Bildrate im Beispiel ergibt sich aus den simulierten Zeitstempeln. Boden und Decke sind nur teilweise sichtbar.</p>
@@ -143,11 +175,16 @@
 </details>
 </div>
 <h2>Neuigkeiten</h2>
-<p class="meta" id="build">Version 0.9.0 · Build 17</p>
+<p class="meta" id="build">Version 0.10.0 · Build 18</p>
+<p><b>Schwarzes Bild oder dunkler Startknopf.</b> Tippe auf den abgedunkelten roten Knopf oder öffne „Optionen“ und dann „Sensorcheck und Hilfe“. Du siehst, ob das iPhone Tiefenwerte empfängt und wie viele davon brauchbar sind. Dazu gibt es Tipps zu Abstand, Kalibrierung und Licht.</p>
+<p><b>3D-Vorschau beim Scannen.</b> Wische im kleinen 3D-Fenster, um die Punktwolke von der Seite zu sehen. Ziehe mit zwei Fingern zum Zoomen. Ein Doppeltipp setzt die Ansicht zurück. Über die Uhr kannst du das Fenster ausblenden.</p>
+<p><b>Gefälle und Wände prüfen.</b> Vergleiche Boden, Decke oder eine durch drei Punkte bestimmte Fläche mit der Waagerechten, dem Lot oder einer angepassten Ebene. Exportiere die Farbkarte als PDF, die Messwerte als CSV oder die farbigen Punkte als E57.</p>
+<details><summary>Standscan und Farbdruck</summary>
 <p><b>Standscan im Dunkeln.</b> Oben „LiDAR S/W“ und unten „Raum“ wählen, dann „Standscan“ einschalten. Tippe auf den roten Knopf. Drehe das iPhone langsam um die Kamera, am besten auf einem Stativ. Die Anzeige zählt die erfassten Richtungen. Wenn du gehst, lass den Standscan ausgeschaltet.</p>
 <p><b>Nach einer Unterbrechung.</b> Bring das iPhone zurück zur letzten Position und richte es auf dieselbe Stelle. Sobald der Tiefenabgleich stabil ist, kannst du mit „Weiter“ fortsetzen. Alternativ den vorhandenen Scan sichern.</p>
 <p><b>Feinere Kanten.</b> Im Modus „LiDAR S/W“ findest du unter „Optionen“ die Glättung. „Ohne“ kann Kanten besser erhalten. Bei zu wenigen gültigen Tiefen versucht „Auto“ vor dem Start, die Glättung auszuschalten.</p>
 <p><b>3MF mit Farben.</b> Wähle im 3D-Druck bis zu acht Materialfarben aus der Punktwolke und passe sie an deine Filamente an. STL enthält nur die Form.</p>
+</details>
 <details><summary>Fotomessung, Suche und Datenschutz</summary>
 <p><b>Im Foto messen.</b> Tippe auf zwei Stellen, auch in verschiedenen Einzelbildern eines Projekts. Angezeigt wird die räumliche Strecke. Die Messpunkte lassen sich als Linie oder geschlossene Fläche sichern.</p>
 <p><b>Fotos lokal durchsuchen.</b> Wähle bis zu 64 Ansichten für die Motiv-, Text- und Codesuche. Wenn eine passende Tiefe vorliegt, kannst du einen Treffer im 3D-Scan markieren. Prüfe den Vorschlag im Bild.</p>
