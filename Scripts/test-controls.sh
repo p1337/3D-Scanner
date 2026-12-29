@@ -34,12 +34,22 @@ filter=()
 if [[ "${1:-}" == print ]]; then filter=(-only-testing:TouchTests/CaptureTouchTests/testPreparePrintInsideEditor); fi
 cd "$scratch"
 bash Scripts/generate.sh
+# Capture the in-app evidence before XCTest closes the synthetic session.
+# A screenshot taken after the test host exits only shows SpringBoard.
+collect_evidence() {
+    if [[ -d "$scratch/Tests.xcresult" ]]; then
+        mkdir -p "$evidence"
+        xcrun xcresulttool export attachments --path "$scratch/Tests.xcresult" \
+            --output-path "$evidence/print-controls" || true
+    fi
+}
 if ! xcodebuild test ${filter[@]+"${filter[@]}"} -scheme CameraControls -configuration Debug \
     -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
     -derivedDataPath "$RUNNER_TEMP/gesture-build" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO \
     -resultBundlePath "$scratch/Tests.xcresult" -quiet; then
     mkdir -p "$evidence"
-    xcrun simctl io "$device" screenshot "$evidence/last-test.png" || true
+    collect_evidence
     xcrun xcresulttool get test-results tests --path "$scratch/Tests.xcresult" || true
     exit 1
 fi
+if [[ "${1:-}" == print ]]; then collect_evidence; fi

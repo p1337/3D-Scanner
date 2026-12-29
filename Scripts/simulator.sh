@@ -19,6 +19,9 @@ for family in ["iPhone 15 Pro Max","iPhone 17 Pro Max","iPhone 16 Pro Max","iPho
 sys.exit("No iPhone runtime found")
 ')"
 echo "$device" > "$RUNNER_TEMP/device-id"
+# The focused interaction suite builds and installs its own app with
+# the UI test target. Do not compile the identical sources twice.
+if [[ "${RS_SIMULATOR_SUITE:-}" == printControls ]]; then exit 0; fi
 xcodebuild -quiet -scheme RaumScan -configuration Debug -destination "platform=iOS Simulator,id=$device" \
     -derivedDataPath "$RUNNER_TEMP/qa-build" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
 exit 0
@@ -32,6 +35,7 @@ if ! xcrun simctl bootstatus "$device" -b; then
     xcrun simctl shutdown "$device" || true
     xcrun simctl bootstatus "$device" -b
 fi
+if [[ "${RS_SIMULATOR_SUITE:-}" == printControls ]]; then exit 0; fi
 if ! xcrun simctl install "$device" "$app"; then
     xcrun simctl bootstatus "$device" -b
     xcrun simctl install "$device" "$app"

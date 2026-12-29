@@ -117,14 +117,37 @@ final class CaptureTouchTests:XCTestCase {
         let closed=app.switches["print.closed"].firstMatch
         let base=app.switches["print.stand"].firstMatch
         XCTAssertTrue(base.waitForExistence(timeout:24))
-        XCTAssertEqual(closed.value as? String,"0")
-        base.tap()
-        XCTAssertEqual(closed.value as? String,"1")
-        XCTAssertEqual(base.value as? String,"1")
-        base.tap()
-        XCTAssertEqual(closed.value as? String,"1")
-        XCTAssertEqual(base.value as? String,"0")
-        base.tap()
+        func capture(_ name:String) {
+            let item=XCTAttachment(screenshot:app.screenshot())
+            item.name=name
+            item.lifetime = .keepAlways
+            add(item)
+        }
+        func expectSwitch(_ control:XCUIElement,_ on:Bool) {
+            let expect=NSPredicate(format:"value == %@",on ? "1":"0")
+            let change=XCTNSPredicateExpectation(predicate:expect,object:control)
+            let result=XCTWaiter.wait(for:[change],timeout:15)
+            if result != .completed {
+                capture("Switch failure")
+                print(control.debugDescription)
+            }
+            XCTAssertEqual(result,.completed,control.identifier+" did not toggle")
+        }
+        func tapStand(_ turnOn:Bool) {
+            // SwiftUI can expose the entire Form row as a switch. Touch
+            // the trailing UISwitch, not the gap between text and thumb.
+            let fraction:CGFloat=base.frame.width>100 ? 0.88:0.5
+            base.coordinate(withNormalizedOffset:CGVector(dx:fraction,dy:0.5)).tap()
+            expectSwitch(base,turnOn)
+            expectSwitch(closed,true)
+        }
+        expectSwitch(closed,false)
+        expectSwitch(base,false)
+        tapStand(true)
+        _=find("print.height")
+        capture("Round stand and closed volume")
+        tapStand(false)
+        tapStand(true)
         find("calculation.run").tap()
         XCTAssertTrue(find("print.3mf",150).isHittable)
         XCTAssertTrue(find("print.stl").isHittable)
@@ -138,15 +161,21 @@ final class CaptureTouchTests:XCTestCase {
             XCTAssertEqual(XCTWaiter.wait(for:[wait],timeout:25),.completed)
         }
         checkCount(double)
+        capture("Contact section")
         find("section.base").tap()
         checkCount(single)
+        capture("Round base section")
         find("section.contact").tap()
         checkCount(double)
         find("section.done").tap()
+        XCTAssertTrue(value.waitForNonExistence(timeout:20))
+        capture("Print with pedestal")
         find("print.done").tap()
         XCTAssertTrue(find("model.quality").isHittable)
         find("model.history").tap()
-        find("history.print").tap()
+        let previous=find("history.print")
+        capture("Print history")
+        previous.tap()
         XCTAssertTrue(find("print.3mf",150).isHittable)
         XCTAssertTrue(find("print.stl").isHittable)
         app.terminate()

@@ -18,6 +18,8 @@ jobs:
   preview:
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 65
+    env:
+      RS_SIMULATOR_SUITE: ${{ inputs.suite }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
