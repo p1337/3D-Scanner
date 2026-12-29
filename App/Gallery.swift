@@ -1,0 +1,172 @@
+import SwiftUI
+
+struct Gallery: View {
+    @Binding var project: Project
+    @EnvironmentObject private var storage: Storage
+    @Environment(\.dismiss) private var dismiss
+    @State private var files = [FrameItem]()
+    @State private var settings = RebuildSettings()
+    @State private var share: SharedFile?
+    @State private var note: String?
+    @State private var operation: Task<Void,Never>?
+    @State private var progress = 0.0
+    @State private var activity = ""
+    @State private var mode = 0
+    private var selected: Int { files.count-settings.skip.count }
+    private var busy: Bool { operation != nil }
+
+    private func remember(_ labels: [String]) {
+        var changed = project
+        changed.labels = Array(Set(labels+(project.labels ?? []))).sorted()
+        do {
+            try changed.save()
+            project = changed
+            if storage.automatic { storage.backup(changed) }
+        } catch { note = error.localizedDescription }
+    }
+
+    private func process(rebuild: Bool,depth: Bool = false) {
+        guard !busy, selected>0 else { return }
+        let source = project, options = settings
+        activity = rebuild ? "Punktwolke neu berechnen" : "Bildpaket zusammenstellen"
+        progress = 0
+        operation = Task { @MainActor in
+            defer { operation = nil }
+            let update: (Double) -> Void = { value in
+                Task { @MainActor in if busy { progress = value } }
+            }
+            do {
+                if rebuild {
+                    let child = Task.detached(priority:.userInitiated) { try source.rebuild(options,progress:update) }
+                    let new = try await withTaskCancellationHandler(operation:{ try await child.value },onCancel:{ child.cancel() })
+                    project = new
+                    if storage.automatic { storage.backup(new) }
+                    dismiss()
+                } else {
+                    let child = Task.detached(priority:.userInitiated) {
+                        let url = try exportURL("zip")
+                        try source.exportImages(to:url,withDepth:depth,skipping:options.skip,progress:update)
+                        return url
+                    }
+                    let url = try await withTaskCancellationHandler(operation:{ try await child.value },onCancel:{ child.cancel() })
+                    try Task.checkCancellation()
+                    share = SharedFile(url:url)
+                }
+            } catch is CancellationError {} catch { note = error.localizedDescription }
+        }
+    }
+
+    private var grid: some View {
+        ScrollView {
+            VStack(alignment:.leading,spacing:14) {
+                HStack {
+                    Text("\(selected) von \(files.count) gewählt").font(.subheadline.monospacedDigit().bold())
+                    Spacer()
+                    Button("Alle wählen") { settings.skip = [] }.disabled(settings.skip.isEmpty)
+                }
+                Text("Bild öffnen, um es einzeln zu teilen, lokal zu analysieren oder von der Berechnung auszunehmen.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                LazyVGrid(columns:[GridItem(.adaptive(minimum:102),spacing:6)],spacing:6) {
+                    ForEach(files.indices,id:\.self) { index in
+                        let item = files[index]
+                        let use = !settings.skip.contains(item.id)
+                        ZStack(alignment:.topTrailing) {
+                            NavigationLink {
+                                ImageInspector(files:files,settings:$settings,remember:remember,index:index)
+                            } label: {
+                                Rectangle().fill(.quaternary).aspectRatio(0.75,contentMode:.fit)
+                                    .overlay { PhotoView(url:item.photo).scaledToFill() }
+                                    .overlay(alignment:.bottomLeading) {
+                                        Text(item.name).font(.caption2.monospacedDigit())
+                                            .foregroundStyle(.white).padding(5).background(.black.opacity(0.62),in:Capsule()).padding(6)
+                                    }.clipShape(RoundedRectangle(cornerRadius:12)).opacity(use ? 1 : 0.48)
+                            }.accessibilityLabel("Bild \(index+1)")
+                            Button {
+                                if use { settings.skip.insert(item.id) } else { settings.skip.remove(item.id) }
+                            } label: {
+                                Image(systemName:use ? "checkmark.circle.fill" : "circle")
+                                    .font(.title2).symbolRenderingMode(.palette)
+                                    .foregroundStyle(use ? .mint : .white,Color.black.opacity(0.6))
+                                    .frame(width:44,height:44)
+                            }.accessibilityLabel(use ? "Abwählen" : "Auswählen")
+                        }
+                    }
+                }
+            }.padding(.horizontal,16).padding(.bottom,16)
+        }
+    }
+
+    private var processing: some View {
+        Form {
+            Section {
+                Picker("Punktabstand",selection:$settings.spacing) {
+                    Text("5 mm").tag(Float(0.005))
+                    Text("10 mm").tag(Float(0.01))
+                    Text("20 mm").tag(Float(0.02))
+                }.pickerStyle(.segmented)
+                Toggle("Nur hohe Konfidenz",isOn:$settings.highestConfidence)
+                Toggle("Tiefensprünge filtern",isOn:$settings.cleanEdges)
+                if project.radius != nil { Toggle("Gespeicherte Objektmaske",isOn:$settings.objectMask) }
+                Toggle("Aktuellen Zuschnitt anwenden",isOn:$settings.useCrop)
+            } header: { Text("Aus \(selected) Tiefenbildern") } footer: {
+                Text("Hohe Konfidenz filtert unsichere Messungen von ARKit. Direkte LiDAR-Aufnahmen liefern keine Konfidenzwerte und bleiben erhalten. Der Kantenfilter kann feine Strukturen entfernen.")
+            }
+            Section {
+                Button("Als neues Projekt berechnen",systemImage:"cube.transparent") { process(rebuild:true) }
+                    .disabled(selected==0)
+            } footer: {
+                Text("Ausgewählte Tiefenbilder werden mit ihren ursprünglichen Kamerapositionen zusammengeführt. Das Ergebnis kann weniger Punkte als der Live-Scan enthalten. Das Original und alle Einzelbilder bleiben erhalten.")
+            }
+        }
+    }
+    private var exports: some View {
+        Form {
+            Section {
+                Button("Einzelbilder als ZIP",systemImage:"photo.stack") { process(rebuild:false) }
+                Button("Bilder, Tiefen und Kameras",systemImage:"archivebox") { process(rebuild:false,depth:true) }
+            } header: { Text("\(selected) Aufnahmen") } footer: {
+                Text("Das vollständige Paket enthält RGB-D-Raster, Kalibrierung, Kamerapositionen und bei Farbbildern eine transforms.json für Nerfstudio.")
+            }.disabled(selected==0)
+            Section {
+                Label("Bilder sind unbeschnitten",systemImage:"eye")
+                Text("Die Fotos können Personen und Hintergründe außerhalb des 3D-Zuschnitts zeigen. Der Bildexport enthält keine GPS-Daten.")
+            }.font(.footnote)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing:12) {
+                Picker("Bilder",selection:$mode) {
+                    Text("Auswahl").tag(0)
+                    Text("Berechnen").tag(1)
+                    Text("Export").tag(2)
+                }.pickerStyle(.segmented).padding(.horizontal)
+                if files.isEmpty { ContentUnavailableView("Keine Aufnahmen",systemImage:"photo.stack") }
+                else if mode == 0 { grid }
+                else if mode == 1 { processing }
+                else { exports }
+            }.navigationTitle("Einzelbilder").navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Fertig") { dismiss() } }
+            .disabled(busy)
+            .overlay {
+                if busy {
+                    VStack(spacing:16) {
+                        Text(activity).font(.subheadline.bold())
+                        ProgressView(value:progress).frame(width:220)
+                        Button("Abbrechen",role:.cancel) { operation?.cancel() }
+                    }.padding(24).background(.regularMaterial,in:RoundedRectangle(cornerRadius:18))
+                }
+            }
+            .alert("Einzelbilder",isPresented:Binding(get:{ note != nil },set:{ if !$0 { note = nil } })) {
+                Button("OK") { note = nil }
+            } message: { Text(note ?? "") }
+            .sheet(item:$share) { Share(url:$0.url) }
+            .task {
+                let snapshot = project
+                do { files = try await Task.detached(priority:.userInitiated) { try snapshot.frames() }.value }
+                catch { note = error.localizedDescription }
+            }
+        }.interactiveDismissDisabled(busy)
+    }
+}

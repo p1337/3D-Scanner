@@ -1,0 +1,173 @@
+import SwiftUI
+
+struct ProjectRow: View {
+    let project: Project
+    var body: some View {
+        HStack(spacing:14) {
+            ZStack {
+                LinearGradient(colors:[.indigo.opacity(0.34),.teal.opacity(0.18)],startPoint:.topLeading,endPoint:.bottomTrailing)
+                if (project.frameCount ?? 0)>0 {
+                    PhotoView(url:project.frame(1).photo).scaledToFill()
+                } else {
+                    Image(systemName:project.radius == nil ? "square.split.bottomrightquarter" : "cube.transparent")
+                        .font(.title2).foregroundStyle(.mint)
+                }
+            }.frame(width:64,height:74).clipShape(RoundedRectangle(cornerRadius:13))
+            VStack(alignment:.leading,spacing:5) {
+                HStack(spacing:6) {
+                    if project.favorite == true { Image(systemName:"star.fill").foregroundStyle(.yellow).font(.caption) }
+                    Text(project.name).font(.headline).lineLimit(2)
+                }
+                Text(project.date.formatted(date:.abbreviated,time:.shortened)).font(.caption).foregroundStyle(.secondary)
+                HStack(spacing:9) {
+                    Label(project.count.formatted(),systemImage:"cube.transparent")
+                    if let n = project.frameCount,n>0 { Label(n.formatted(),systemImage:"photo.stack") }
+                    if project.location != nil { Image(systemName:"location.fill") }
+                }.lineLimit(1).minimumScaleFactor(0.8).font(.caption.monospacedDigit()).foregroundStyle(.mint)
+                if let first = project.labels?.first { Label(first,systemImage:"tag").font(.caption).foregroundStyle(.secondary) }
+            }
+        }.padding(.vertical,4)
+    }
+}
+
+struct Library: View {
+    @EnvironmentObject var storage: Storage
+    @Environment(\.dismiss) var dismiss
+    @State private var settings = false
+    @State private var pending: Project?
+    @State private var removal: Project?
+    @State private var search = ""
+    @State private var projects = [Project]()
+    @State private var error: String?
+    @State private var favorites = false
+    @State private var order = 0
+
+    private var filtered: [Project] {
+        let list = projects.filter { p in
+            (!favorites || p.favorite == true) && (search.isEmpty || p.name.localizedCaseInsensitiveContains(search) ||
+                (p.labels ?? []).contains(where:{ $0.localizedCaseInsensitiveContains(search) }))
+        }
+        switch order {
+        case 1: return list.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        case 2: return list.sorted { $0.count > $1.count }
+        default: return list
+        }
+    }
+
+    private func refresh() {
+        do { projects = try Project.list(); error = nil } catch { self.error = error.localizedDescription }
+    }
+    private func toggle(_ item: Project) {
+        var changed = item
+        changed.favorite = !(item.favorite ?? false)
+        do {
+            try changed.save()
+            refresh()
+            if storage.automatic { storage.backup(changed) }
+        } catch { self.error = error.localizedDescription }
+    }
+    private func remove(_ item: Project) {
+        storage.perform {
+            try FileManager.default.removeItem(at:item.folder)
+            return "„\(item.name)“ vom iPhone entfernt"
+        }
+    }
+    @ViewBuilder private func row(_ project: Project) -> some View {
+        NavigationLink {
+            Editor(project:project).environmentObject(storage)
+        } label: { ProjectRow(project:project) }
+        .swipeActions(edge:.leading) {
+            Button { toggle(project) } label: {
+                Label("Favorit",systemImage:project.favorite == true ? "star.slash" : "star")
+            }.tint(.orange)
+        }
+        .swipeActions(edge:.trailing,allowsFullSwipe:false) {
+            Button("Löschen",systemImage:"trash",role:.destructive) { removal = project }
+            Button("Sichern",systemImage:"icloud.and.arrow.up") {
+                if storage.destination.isEmpty { settings = true } else { storage.backup(project) }
+            }.tint(.blue)
+        }
+        .contextMenu {
+            Button(project.favorite == true ? "Favorit entfernen" : "Als Favorit markieren",
+                   systemImage:project.favorite == true ? "star.slash" : "star") { toggle(project) }
+            Button("Kopie sichern",systemImage:"icloud.and.arrow.up") {
+                if storage.destination.isEmpty { settings = true } else { storage.backup(project) }
+            }
+            Button("Auslagern",systemImage:"externaldrive") {
+                if storage.destination.isEmpty { settings = true } else { pending = project }
+            }
+            Button("Lokal löschen",systemImage:"trash",role:.destructive) { removal = project }
+        }
+    }
+    private var summary: some View {
+        Section {
+            HStack(spacing:14) {
+                Image(systemName:"cube.transparent.fill").font(.largeTitle).foregroundStyle(.mint)
+                VStack(alignment:.leading,spacing:4) {
+                    Text("\(projects.count) Projekte").font(.headline)
+                    Text("\(projects.reduce(0) { $0 + $1.count }.formatted()) Punkte")
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button { settings = true } label: {
+                    Label(storage.automatic ? "Auto" : "Dateien",systemImage:"icloud")
+                }.buttonStyle(.bordered)
+            }
+            if storage.working { ProgressView(storage.status).font(.footnote) }
+            else if !storage.status.isEmpty { Text(storage.status).font(.footnote) }
+        }.listRowBackground(LinearGradient(colors:[.teal.opacity(0.27),.indigo.opacity(0.2)],startPoint:.leading,endPoint:.trailing))
+    }
+    var body: some View {
+        NavigationStack {
+            List {
+                summary
+                if let error { Text(error).foregroundStyle(.orange) }
+                if projects.isEmpty {
+                    ContentUnavailableView("Erster Scan",systemImage:"viewfinder.circle",
+                        description:Text("Objekt anvisieren und langsam umrunden. Die erste stabile Kameraposition wird zum Ursprung."))
+                } else if filtered.isEmpty {
+                    ContentUnavailableView("Keine Treffer",systemImage:"magnifyingglass",description:Text("Prüfe Suche und Favoritenfilter."))
+                } else {
+                    Section(favorites ? "Favoriten" : "Auf diesem iPhone") {
+                        ForEach(filtered) { item in row(item) }
+                    }
+                }
+            }
+            .disabled(storage.working)
+            .navigationTitle("Projekte")
+            .searchable(text:$search,prompt:"Name oder Suchbegriff")
+            .toolbar {
+                Button("Sicherungen",systemImage:"icloud") { settings = true }.disabled(storage.working)
+                Menu {
+                    Toggle("Nur Favoriten",isOn:$favorites)
+                    Picker("Sortieren",selection:$order) {
+                        Text("Neueste zuerst").tag(0)
+                        Text("Name").tag(1)
+                        Text("Punktanzahl").tag(2)
+                    }
+                } label: {
+                    Image(systemName:favorites ? "star.fill" : "line.3.horizontal.decrease.circle")
+                }.accessibilityLabel("Sortieren und filtern")
+            }
+            .sheet(isPresented:$settings) { BackupSettings(storage:storage) }
+            .onChange(of:storage.generation) { refresh() }
+            .confirmationDialog("Projekt auslagern?",isPresented:Binding(get:{ pending != nil },set:{ if !$0 { pending = nil } }),presenting:pending) { project in
+                Button("Sichern und lokal entfernen",role:.destructive) { storage.backup(project,offload:true) }
+            } message: { project in
+                Text("„\(project.name)“ wird im Ordner „\(storage.destination)“ gesichert und nach dem Datenabgleich lokal entfernt. Für iCloud Drive muss der Upload bestätigt sein. Bei anderen Diensten prüft die App nur die Datei vor Ort.")
+            }
+            .alert("Lokales Projekt löschen?",isPresented:Binding(get:{ removal != nil },set:{ if !$0 { removal = nil } }),presenting:removal) { item in
+                Button("Abbrechen",role:.cancel) {}
+                Button("Löschen",role:.destructive) { remove(item) }
+            } message: { item in
+                Text("„\(item.name)“ mit allen Messungen und Bildern wird vom iPhone entfernt. Externe Sicherungen bleiben erhalten.")
+            }
+            .onAppear { refresh(); storage.checkUploads() }
+            .safeAreaInset(edge:.bottom) {
+                Button { dismiss() } label: {
+                    Label("Zur Kamera",systemImage:"plus.viewfinder").frame(maxWidth:.infinity)
+                }.buttonStyle(.borderedProminent).controlSize(.large).padding().background(.bar)
+            }
+        }
+    }
+}

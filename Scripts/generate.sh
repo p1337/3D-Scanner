@@ -10,4 +10,12 @@ curl --proto '=https' --tlsv1.2 -fsSL --retry 3 --max-time 90 \
   echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c -
   unzip -q xcodegen.zip
 )
+if [[ "${CI:-}" == true ]]; then
+  # The hosted macOS image can briefly lose its mounted Metal compiler.
+  # Test the executable before letting the full build depend on it.
+  if ! xcrun --sdk iphoneos metal --version; then
+    xcodebuild -downloadComponent MetalToolchain
+    xcrun --sdk iphoneos metal --version
+  fi
+fi
 "$scratch/xcodegen/bin/xcodegen" generate

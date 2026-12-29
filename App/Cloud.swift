@@ -49,8 +49,10 @@ struct Project: Identifiable, Codable {
     static func list() throws -> [Project] {
         let dirs = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
         return dirs.compactMap { url -> Project? in
-            guard let data = try? Data(contentsOf: url.appendingPathComponent("project.json")) else { return nil }
-            return try? JSONDecoder().decode(Project.self, from: data)
+            guard let data = try? Data(contentsOf:url.appendingPathComponent("project.json")),
+                  let item = try? JSONDecoder().decode(Project.self,from:data),
+                  item.id.uuidString == url.lastPathComponent, (1...Cloud.limit).contains(item.count) else { return nil }
+            return item
         }.sorted { $0.date > $1.date }
     }
     static func encode(_ points: [Point]) -> Data {

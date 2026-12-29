@@ -1,84 +1,6 @@
 import SwiftUI
 import ARKit
 
-struct Library: View {
-    @EnvironmentObject var storage: Storage
-    @Environment(\.dismiss) var dismiss
-    @State private var settings = false
-    @State private var pending: Project?
-    @State private var search = ""
-    @State private var projects = [Project]()
-    @State private var error: String?
-    func refresh() {
-        do { projects = try Project.list() } catch { self.error = error.localizedDescription }
-    }
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    HStack {
-                        Image(systemName: "cube.transparent.fill").font(.largeTitle).foregroundStyle(.mint)
-                        VStack(alignment: .leading) {
-                            Text("\(projects.count) Projekte").font(.headline)
-                            Text("\(projects.reduce(0) { $0 + $1.count }.formatted()) Punkte").font(.caption.monospacedDigit())
-                        }
-                        Spacer()
-                        Button { settings = true } label: {
-                            Label(storage.automatic ? "Auto" : "Dateien", systemImage: "icloud")
-                        }.buttonStyle(.bordered)
-                    }
-                    if !storage.status.isEmpty { Text(storage.status).font(.footnote) }
-                }.listRowBackground(LinearGradient(colors: [.teal.opacity(0.27),.indigo.opacity(0.2)],startPoint:.leading,endPoint:.trailing))
-                if let error { Text(error).foregroundStyle(.orange) }
-                if projects.isEmpty {
-                    ContentUnavailableView("Erster Scan", systemImage: "viewfinder.circle",
-                        description: Text("Objekt anvisieren und langsam umrunden. Die erste stabile Kameraposition wird zum Ursprung."))
-                }
-                ForEach(projects.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }) { project in
-                    NavigationLink { Editor(project: project).environmentObject(storage) } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(project.name).font(.headline)
-                            Text(project.date.formatted()).font(.caption).foregroundStyle(.secondary)
-                            HStack {
-                                Label(project.count.formatted(), systemImage: "cube.transparent")
-                                if project.location != nil { Image(systemName: "location.fill") }
-                                Text(project.radius == nil ? "Raum" : "Objekt")
-                            }.font(.caption.monospacedDigit()).foregroundStyle(.mint)
-                        }.padding(.vertical, 6)
-                    }.contextMenu {
-                        Button("Kopie sichern", systemImage: "icloud.and.arrow.up") {
-                            if storage.destination.isEmpty { settings = true } else { storage.backup(project) }
-                        }
-                        Button("Auslagern", systemImage: "externaldrive") {
-                            if storage.destination.isEmpty { settings = true } else { pending = project }
-                        }
-                    }
-                }
-            }
-            .disabled(storage.working)
-            .navigationTitle("RaumScan")
-            .searchable(text: $search, prompt: "Projekt suchen")
-            .toolbar {
-                Button("Sicherungen", systemImage: "icloud") { settings = true }
-            }
-            .sheet(isPresented: $settings) { BackupSettings(storage: storage) }
-            .onChange(of: storage.generation) { refresh() }
-            .confirmationDialog("Projekt auslagern?", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), presenting: pending) { project in
-                Button("Sichern und lokal entfernen", role: .destructive) { storage.backup(project, offload: true) }
-            } message: { project in
-                Text("„\(project.name)“ wird im Ordner „\(storage.destination)“ gesichert und nach dem Datenabgleich lokal entfernt. Für iCloud Drive muss der Upload bestätigt sein. Bei anderen Diensten prüft die App nur die Datei vor Ort.")
-            }
-            .onAppear { refresh(); storage.checkUploads() }
-            .safeAreaInset(edge: .bottom) {
-                Button { dismiss() } label: {
-                    Label("Zur Kamera", systemImage: "plus.viewfinder").frame(maxWidth: .infinity)
-                }.buttonStyle(.borderedProminent).controlSize(.large).padding()
-            }
-
-        }
-    }
-}
-
 struct Live: UIViewRepresentable {
     let scanner: Scanner
     func makeUIView(context: Context) -> SCNView { scanner.view }
@@ -340,6 +262,8 @@ struct Editor: View {
     @State private var viewingMesh = false
     @State private var movieProgress: Double?
     @State private var printSheet = false
+    @State private var pictures = false
+    @State private var loading = true
     @State private var operation: Task<Void,Never>?
     @State private var editingName = false
     @State private var newName = ""
@@ -417,6 +341,9 @@ struct Editor: View {
 
     private var exportMenu: some View {
         Menu {
+            if (project.frameCount ?? 0) > 0 {
+                Button("Einzelbilder und Tiefen",systemImage:"photo.on.rectangle") { pictures = true }
+            }
             Button("3D-Druck · 3MF und STL",systemImage:"printer.fill") { printSheet = true }
             Section("3D-Modell") {
                 Button("USDZ · Apple AR",systemImage:"arkit") { export("USDZ") }
@@ -435,6 +362,7 @@ struct Editor: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
+                if loading { ProgressView("Projekt öffnen …").frame(height:340) }
                 if !visible.isEmpty {
                     displayMode
                     Viewer(points: visible, bounds: project.crop, model: viewingMesh ? surface : nil, measurement: $measurement).id(revision)
@@ -448,6 +376,26 @@ struct Editor: View {
                 Text("\(visible.count.formatted()) von \(project.count.formatted()) Punkten")
                     .font(.subheadline.monospacedDigit())
                 exportMenu
+                if let count = project.frameCount, count > 0 {
+                    Button { pictures = true } label: {
+                        HStack(spacing:12) {
+                            PhotoView(url:project.frame(1).photo).scaledToFill().frame(width:44,height:54)
+                                .clipShape(RoundedRectangle(cornerRadius:8))
+                            VStack(alignment:.leading,spacing:4) {
+                                Text("\(count) Einzelbilder").font(.subheadline.bold()).foregroundStyle(.primary)
+                                Text("Ansehen, neu berechnen oder teilen")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName:"chevron.right").font(.footnote)
+                        }.padding(12).background(.white.opacity(0.07),in:RoundedRectangle(cornerRadius:16))
+                    }.buttonStyle(.plain)
+                }
+                if let labels = project.labels, !labels.isEmpty {
+                    Label(labels.joined(separator:" · "),systemImage:"tag").font(.footnote).foregroundStyle(.mint)
+                }
+                if storage.working { ProgressView("Sicherung läuft …").font(.footnote) }
+                else if !storage.status.isEmpty { Text(storage.status).font(.caption).foregroundStyle(.secondary) }
                 if let fix = project.location {
                     Text(String(format: "%.5f°, %.5f°  ± %.0f m",fix.latitude,fix.longitude,fix.accuracy))
                         .font(.caption).foregroundStyle(.secondary)
@@ -524,8 +472,21 @@ struct Editor: View {
             }
         }
         .onDisappear { operation?.cancel() }
-        .task {
-            do { points = try project.load(); update() } catch { note = error.localizedDescription }
+        .task(id:project.id) {
+            let input = project
+            loading = true
+            visible = []
+            points = []
+            do {
+                let loaded = try await Task.detached(priority:.userInitiated) { try input.load() }.value
+                guard !Task.isCancelled, input.id == project.id else { return }
+                points = loaded
+                update()
+            } catch { note = error.localizedDescription }
+            loading = false
+        }
+        .sheet(isPresented:$pictures) {
+            Gallery(project:$project).environmentObject(storage)
         }
         .sheet(isPresented:$printSheet) {
             PrintStudio(points:visible,voxel:project.voxelSize ?? 0.01)
