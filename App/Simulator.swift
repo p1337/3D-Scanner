@@ -117,12 +117,24 @@ struct SimulatorHarness: View {
     @StateObject private var storage = Storage()
     @State private var test: Project?
     @State private var points = [Point]()
+    @State private var baked: ScanModel?
+    @State private var measurement = ""
     @State private var message = "Testdaten werden angelegt"
     var body: some View {
         Group {
             if Fixture.mode == "depth" { ScannerHome() }
             else if let test {
                 switch Fixture.mode {
+                case "cleanup": NavigationStack { CleanupStudio(project:.constant(test),points:points) }
+                case "photoModel":
+                    if let baked {
+                        VStack(spacing:18) {
+                            Text("Fototextur").font(.title.bold())
+                            Viewer(points:points,bounds:test.crop,model:baked,measurement:$measurement)
+                            Label("\(baked.photoCount) Fotos · \(baked.photoCoverage) % der Dreiecke",systemImage:"photo.stack.fill")
+                                .font(.subheadline.monospacedDigit()).foregroundStyle(.mint)
+                        }
+                    } else { ProgressView("Textur erstellen …") }
                 case "print": PrintStudio(points:points,voxel:0.004)
                 case "projects": Library()
                 case "splats": SplatStudio(points:points,project:test)
@@ -136,7 +148,7 @@ struct SimulatorHarness: View {
             do {
                 let project: Project
                 if Fixture.mode=="photos" { project = try Fixture.photos() }
-                else if Fixture.mode=="practice" || Fixture.mode=="movie" { project = try await Practice.open(reusing:[]) }
+                else if ["practice","cleanup","movie","photoModel"].contains(Fixture.mode ?? "") { project = try await Practice.open(reusing:[]) }
                 else { project = try Fixture.project() }
                 let p = try project.load()
                 points = p
@@ -148,6 +160,28 @@ struct SimulatorHarness: View {
                     try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
                     try FileManager.default.copyItem(at:movie,to:directory.appendingPathComponent("Orbit.mp4"))
                     Fixture.report("H.264 native renderer · 48 frames")
+                } else if Fixture.mode == "cleanup" {
+                    var editor = CloudSelection(p)
+                    let setup = CleanOptions(voxel:project.voxelSize ?? 0.01)
+                    try editor.apply(.erase,seed:p[p.count/2].p,options:setup)
+                    guard editor.removed>0 else { throw RecordIssue.corrupt }
+                    let clean = try editor.save(project)
+                    let reloaded = try clean.load()
+                    guard clean.frameCount==28 && reloaded.count<p.count else { throw RecordIssue.corrupt }
+                    editor.undo()
+                    guard editor.removed==0 else { throw RecordIssue.corrupt }
+                    Fixture.report("Eraser, undo, derived project with 28 views · \(reloaded.count) points")
+                } else if Fixture.mode == "photoModel" {
+                    let model = try ScanModel(fusing:p,project:project) { _ in }
+                    let painted = try await Task.detached { try ScanModel(painting:model,project:project) { _ in } }.value
+                    guard painted.photoCoverage>90, painted.photoCount>15 else { throw RecordIssue.corrupt }
+                    baked = painted
+                    let movie = try await Turntable.write(model:painted) { _ in }
+                    let directory = Project.root.appendingPathComponent("export")
+                    try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
+                    try FileManager.default.copyItem(at:movie,to:directory.appendingPathComponent("Textured.mp4"))
+                    try FileManager.default.copyItem(at:painted.glb(),to:directory.appendingPathComponent("Textured.glb"))
+                    Fixture.report("Photo projection · \(painted.photoCount) views · \(painted.photoCoverage) % · GLB and MP4")
                 } else if Fixture.mode == "practice" {
                     guard project.frameCount==28 && project.count==23_734 else { throw RecordIssue.corrupt }
                     let model = try ScanModel(fusing:p,project:project) { _ in }

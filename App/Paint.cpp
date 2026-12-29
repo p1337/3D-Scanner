@@ -236,3 +236,16 @@ int32_t rsExpandUV(RSSurface mesh,float *out,int32_t floats) {
     }
     return 1;
 }
+int32_t rsPhotoRows(RSSurface mesh,int32_t start,int32_t count,uint8_t *out,int32_t bytes) {
+    auto t=rsPhotoTexture(mesh);
+    if(!t.rgb || !out || start<0 || start>=t.side || count<1 || count>t.side-start ||
+       bytes<t.side*count*4)return 0;
+    const auto* src=t.rgb+start*t.side*3;
+    for(int i=0;i<t.side*count;i++) {
+        out[i*4]=src[i*3];
+        out[i*4+1]=src[i*3+1];
+        out[i*4+2]=src[i*3+2];
+        out[i*4+3]=255;
+    }
+    return 1;
+}

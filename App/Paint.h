@@ -21,6 +21,7 @@ typedef struct RSTexture {
     const uint8_t *rgb;
 } RSTexture;
 RSTexture rsPhotoTexture(RSSurface mesh);
+int32_t rsPhotoRows(RSSurface mesh,int32_t start,int32_t count,uint8_t *out,int32_t bytes);
 // Positions, normals and bottom-left UV coordinates, one record per face corner.
 int32_t rsExpandUV(RSSurface mesh,float *out,int32_t floats);
 

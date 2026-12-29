@@ -38,6 +38,10 @@ jobs:
         timeout-minutes: 3
       - run: bash Scripts/simulator.sh movie
         timeout-minutes: 5
+      - run: bash Scripts/simulator.sh cleanup
+        timeout-minutes: 3
+      - run: bash Scripts/simulator.sh photoModel
+        timeout-minutes: 5
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
