@@ -310,7 +310,7 @@
       const result=await parse(file);
       if(id!==token)return;
       cloud=result;active=key;
-      $('subject').textContent=local?(result.source?'Eigener Scan':'Diagnose'):presets[key][1];
+      $('subject').textContent=local?(result.source?'Eigener Scan':result.report.source==='points'?'Punktwolke':'Diagnose'):presets[key][1];
       $('count').textContent=decimal(cloud.used,0)+' Punkte · '+(local?'Lokal geöffnet':key==='kugeln'?'Simulation · Sollmaße':'Simulation');
       for(const el of document.querySelectorAll('[data-scan]'))
         el.setAttribute('aria-pressed',String(el.dataset.scan===key));
@@ -461,7 +461,8 @@
     $('measurements').scrollTop=0;
     const note=()=>{
       const f=report.frameSummary;
-      if(!f)info.textContent=project.source?'Keine einzelnen Bildwerte gespeichert.':'Im Paket liegen nur zusammengefasste Messwerte vor.';
+      if(report.source==='points')info.textContent='PLY und PTS enthalten nur Messpunkte und Farben.';
+      else if(!f)info.textContent=project.source?'Keine einzelnen Bildwerte gespeichert.':'Im Paket liegen nur zusammengefasste Messwerte vor.';
       else if(f.sampled<report.frameCount)info.textContent='Bildwerte aus einer gleichmäßig verteilten Stichprobe. Die Mittelwerte stehen im Protokoll.';
       else info.textContent='Bildwerte im Protokoll. Ohne Originalfotos oder Kamerapositionen.';
     };
