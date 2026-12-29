@@ -1,68 +1,93 @@
-# RaumScan · iOS 17+
+# RaumScan für iPhone mit LiDAR
 
-Nativer SwiftUI-Prototyp für iPhones mit LiDAR, vorgesehen für iPhone 15 Pro Max. Noch kein bestätigter Gerätebuild. Keine Server, keine App-Abos. Die App speichert lokal. iOS-Backups können die Dokumente enthalten.
+[**In Safari installieren**](https://p1337.github.io/3D-Scanner/) · [Übungsprojekt laden](https://p1337.github.io/3D-Scanner/demo/Orbit.raumscan) · [3MF mit Sockel](https://p1337.github.io/3D-Scanner/demo/Orbit-115mm.3mf)
 
-## Auf dem eigenen iPhone
+Kostenlose native iPhone-App ab iOS 17. Der Scan, die Bilderkennung, die Modellberechnung und der Export laufen auf dem Gerät. Die App hat kein Abo und keinen Scanserver. Für die Verteilung per Ad-hoc-Profil sind ein Apple-Entwicklerkonto und ein im Profil registriertes Gerät erforderlich. Der Store zeigt die derzeit signierte Version. Im Hauptzweig können bereits neuere Funktionen enthalten sein.
 
-Auf einem Mac mit Xcode und Homebrew im Projektordner `brew install xcodegen` und `xcodegen generate` ausführen. RaumScan.xcodeproj öffnen, unter Signing & Capabilities die registrierte Bundle-ID und das passende Team auswählen, das iPhone als Ziel wählen und Run drücken. Für diese lokale Variante reicht üblicherweise eine kostenlose Apple-ID. Entwicklermodus auf dem Gerät aktivieren. Kostenlose Profile müssen normalerweise nach sieben Tagen erneuert werden. Vor dem Löschen der App Scans exportieren.
+## Erster Test auf dem iPhone
 
-## GitHub Actions
+1. Den Store in Safari öffnen. **Installieren / Aktualisieren** antippen und die iOS-Abfrage bestätigen. Beim Aktualisieren die vorhandene App auf dem Gerät lassen. Vor dem Löschen der App wichtige Projekte sichern.
+2. Unter **Optionen → Sensoren** die installierte Version prüfen. Kamera erlauben. Die Standortfreigabe ist freiwillig.
+3. Ohne Kamera lässt sich das Beispiel über **Projekte → Filtermenü → Übungsprojekt öffnen** ausprobieren. Bei leerer Bibliothek gibt es dafür einen eigenen Knopf. Ab Build 11 kann man das oben verlinkte Projekt auch über **Projekte → Dateien → Projekt aus Datei laden** aus den Downloads importieren.
+4. Zum eigenen Test eine Zimmerecke mit einem Möbelstück anvisieren. **Raum** und dann den roten Knopf **Start Scan** wählen. Das erzeugt ein neues Projekt. Langsam seitwärts bewegen und in der Ansicht **Punkte** den Fortschritt prüfen. Mit **Stopp** speichern.
+5. Im Editor mit einem Finger drehen, mit zwei Fingern zoomen. Für einen Abstand zwei Punkte antippen. Die Messung trifft den vordersten erfassten Punkt in der Nähe des Sichtstrahls. Für eine bessere Auswahl hineinzoomen.
 
-Den **Inhalt** des Ordners einschließlich .github ins Repository übernehmen. Push oder Pull Request startet die Swift-Tests und den unsignierten Gerätebuild. Der erzeugte Build ohne Signatur ist nicht installierbar.
+**Orbit** ist ein selbst erzeugter, 364 mm hoher Spielzeugastronaut mit 23.734 Punkten und 28 simulierten RGB-D-Ansichten. An ihm lassen sich Kamerapositionen, Einzelbilder, Tiefenfusion, Splats und Druck unabhängig von Licht und Sensoren prüfen. Das Druckbeispiel hat 110 mm Motivhöhe und einen 5 mm hohen Sockel. Die Testdaten gelangen ausschließlich über das geöffnete Beispiel in die Projektliste.
 
-Für Ad-hoc-Verteilung über GitHub ist eine Apple-Developer-Program-Mitgliedschaft nötig. Unter Settings → Environments das Environment `apple-signing` auf main beschränken, nach Möglichkeit Freigabe aktivieren. Drei Environment-Secrets direkt in GitHub setzen, niemals im Chat oder Git ablegen.
+## Im Dunkeln scannen
 
-* P12_BASE64 — Apple-Distribution-Zertifikat mit privatem Schlüssel als passwortgeschützte .p12, auf dem Mac mit `base64 -i Datei.p12 | pbcopy` kopieren.
-* P12_PASSWORD — Passwort dieser Datei.
-* PROFILE_BASE64 — passendes Ad-hoc-Profil mit expliziter App-ID und registrierter Geräte-UDID, mit `base64 -i Datei.mobileprovision | pbcopy` kopieren.
+* Oben links **LiDAR S/W** wählen, rechts oben bei Bedarf die Taschenlampe einschalten. Nahe Flächen erscheinen hell, entfernte dunkel. Die Vorschau schattiert lokale Flächenneigungen. Der gespeicherte Tiefenwert bleibt metrisch.
+* Im Modus **Auto** wertet die App die Kamerahelligkeit aus. Bei schwachem Licht zeigt sie ein Tiefenbild. Bleibt die Tiefe bei Dunkelheit aus oder liefert die Kamera keine Bilder, kann sie vor Scanbeginn zum direkten LiDAR-Zugriff wechseln. **Auto** schaltet zurück zur Kamera mit Farbaufnahme.
+* Für einen stabilen geometrischen Abgleich langsam um eine Ecke oder ein Objekt mit mehreren Kanten gehen. Eine glatte Wand allein bestimmt die Bewegung längs der Wand nicht eindeutig. Bei zu wenig Struktur verwirft die App den neuen Standpunkt. Zum zuletzt erfassten Bereich zurückkehren.
+* Bleibt die Anzeige schwarz, den Abstand im Bereich von 20 cm bis 5 m prüfen. Stark reflektierende, transparente oder infrarotabsorbierende Oberflächen können unbrauchbare Tiefen liefern. Unter **Optionen → Sensoren** stehen Auflösung, gültige Messungen pro Bild, Kalibrierung und Bewegungsdaten. **Sensorstatus teilen** erstellt nur einen Text mit Betriebsdaten.
+* Ein Wechsel des Aufnahmesystems während eines Scans ist gesperrt. Bei Unterbrechungen den bisherigen Scan sichern. Die Glättung von Tiefenmessungen und die Bewegungsverfolgung ersetzen keine extern vermessenen Referenzen.
 
-Actions → iOS → Run workflow auf main mit sign. Die IPA aus dem Artefakt entpacken und über Apple Configurator auf dem registrierten Gerät installieren. Nur vertrauenswürdigen Code signieren. Actions-Minuten auf macOS können je nach Kontingent Kosten verursachen.
+## Maßstab, Ausrichtung und Reichweite
 
-## Aufnahme und Kontrolle
+Der erste verwertbare Kamerastand nach dem Start ist der Nullpunkt. Die Vertikale folgt der Schwerkraft, wenn eine Lage verfügbar ist. Im Punktwolkenexport zeigt X nach rechts, Y horizontal in Startrichtung und Z nach oben. Der Ursprung liegt in der Kamera, nicht am Boden. Die Ausrichtung ist lokal, ohne geodätischen Höhenbezug. Jede Beobachtung ist auf den radialen Abstand von 5 m zur jeweiligen Kamera begrenzt.
 
-1. Kamera erlauben. Standort ist optional. Bei Bedarf „Genauer Standort“ in iOS ausschalten. Der letzte frische Core-Location-Wert wird mit Zeit und horizontaler Unsicherheit in project.json gesichert. Er kann auch aus WLAN oder Mobilfunk stammen und fehlt bei nicht verfügbarer Ortung. Die Exporte enthalten keine GPS-Felder.
-2. Startposition wählen, Kamera möglichst waagerecht halten. Nach „Scan starten“ definiert das erste nutzbare Bild bei stabilem Tracking den Nullpunkt am Kamerazentrum. ARKit kombiniert Kamera und Inertialsensoren. Die metrische Skalierung kommt aus ARKit und LiDAR. Im Export zeigt X nach rechts, Y horizontal in Startrichtung und Z nach oben. Kein geografisches Nord oder vermessener Höhenbezug.
-3. Radius bezeichnet eine Kugel um den ersten LiDAR-Treffer in der Bildmitte auf der Oberfläche. Genug Platz für die Rückseite vorsehen. Raum deaktiviert nur diese Kugel. Maximal 5 m von der jeweiligen Kamera, nicht vom Ursprung. Langsam und mit Überlappung bewegen. Bei Unterbrechung bisherigen Scan sichern.
-4. Farbige Punkte erscheinen über dem Kamerabild. Pro 1-cm-Rasterzelle bleibt der erste gültige Punkt. Maximal 750.000 Punkte, keine garantierte Zentimetergenauigkeit. Spiegel, Glas, Bewegung, wechselndes Licht und Drift können Fehler verursachen.
-5. Projekt sichern und öffnen. Mit zwei Fingern zoomen und durch Ziehen drehen. Zum Prüfen drei markierte Oberflächenpunkte mit bekannten Abständen verwenden, die nicht auf einer Geraden liegen. Je zwei antippen und die drei Abstände vergleichen. Die Auswahl nimmt den vordersten Punkt nahe dem Sichtstrahl. Keine automatische Markerkennung, Neuskalierung oder Vermessungsfreigabe.
-6. Breite, Höhe und Tiefe mit den beiden Grenzen einstellen. Nach Loslassen wird die Ansicht neu aufgebaut. Sichern speichert die Grenzen. Zurücksetzen und Sichern hebt den Schnitt auf. Die Exporte verwenden die aktuellen Grenzen.
+Im **Objekt**-Modus setzt der erste Treffer im Fadenkreuz den Mittelpunkt einer Kugel mit 0,5 m, 1 m oder 2 m Radius. Genug Platz für die Rückseite vorsehen. Bei Licht kann Apple Vision das anvisierte Objekt zusätzlich freistellen. Im Modus **Raum** entfällt diese Kugel. Die optionale Karte zeigt den zurückgelegten Weg, den Ursprung und beim Objekt die besuchten Blickrichtungen. Die Sektoren sagen nichts über verdeckte Flächen aus.
 
-## Revit
+Die metrische Geometrie kommt von LiDAR und Kamerakalibrierung. **Maßstab prüfen** vergleicht zwei bis drei Referenzpunkte oder geschätzte Mittelpunkte gleich großer Kugeln. Für drei Referenzen ein möglichst großes Dreieck bilden, alle drei bekannten Strecken in Millimetern eintragen und den Restfehler prüfen. Alternativ eindeutige Würfelecken als Punkte auswählen. Eine Kopie erhält genau einen Skalierungsfaktor um den unveränderten Ursprung. Lokale Verformungen durch Drift bleiben bestehen. Die Rasterweite beschreibt die Speicherung und ist keine Genauigkeitsgarantie.
 
-PTS als ASCII mit Punktzahl in Zeile 1, danach X Y Z Intensität R G B. Intensität ist ein Platzhalter 0. In Autodesk ReCap als Meter importieren und Spalten sowie RGB prüfen, indexieren und als RCP mit zugehörigen RCS-Dateien speichern. In Revit über Einfügen → Punktwolke mit Ursprung zu Ursprung verknüpfen. Bei mehreren Scans muss für identische Ausrichtung auch die Startpose übereinstimmen. ReCap und Revit können eigene Lizenzen erfordern. Alternativ RGB-PLY etwa in CloudCompare öffnen.
+## Bilder und Nachberechnung
 
-## Grenzen und Tests
+In den Optionen 1, 2 oder 4 Aufnahmen je Sekunde als Obergrenze wählen oder die Aufzeichnung ausschalten. Bei Wärme oder ausgelastetem Bildencoder kann die tatsächliche Rate niedriger sein. Für den Live-Scan werden davon unabhängig mehr Tiefenbilder verarbeitet. Bis zu 750.000 Punkte sind im Arbeitsspeicher vorgesehen.
 
-Kein Gaussian Splatting, keine Speicherung von Trainingsbildern oder Kameraposen, kein RTK, keine WLAN-Rohdaten, kein direkter RCP-Writer. Eine PLY-Punktwolke ist kein trainiertes Splat-Modell.
+* **Einzelbilder** öffnet die Galerie. Ein Bild antippen, um es separat zu teilen und lokal Motive, Text oder Barcodes zu erkennen. Übernommene Begriffe sind in der Projektliste durchsuchbar.
+* **Berechnen** erzeugt eine eigene Punktwolke aus ausgewählten Aufnahmen. Punktabstand, Messqualität, Tiefenkanten, Objektmaske und Zuschnitt sind einstellbar. Neu berechnete Kopien behalten die ursprünglichen Bilder für weitere Bearbeitungen.
+* **3D-Modell** erstellt eine schnelle farbige Oberfläche aus den Punkten. **Tiefenfusion** integriert bis zu 160 zeitlich verteilte RGB-D-Bilder in ein Distanzfeld (TSDF). Jede rekonstruierte Stelle benötigt mindestens zwei Beobachtungen. Die zuletzt berechnete Oberfläche wird für den Modellexport verwendet. Bei wenig Überlappung die schnelle Oberfläche wählen.
+* **Splats** erzeugt aus der lokalen Oberflächengeometrie anisotrope 3D-Gaußverteilungen. Bei passenden Kamerabildern optimiert die App Farbe und Deckkraft anhand der Bildfehler. Positionen und Form bleiben in der Optimierung fest, Farben sind unabhängig vom Blickwinkel. Das Vorschaufenster rendert mit Metal. Die Regler für Größe und Hintergrund ändern nur die Anzeige.
+* **Breite, Höhe, Tiefe** begrenzen den sichtbaren Ausschnitt. Die zwei Regler legen je Achse Unter- und Obergrenze fest. **Sichern** merkt sich die Grenzen. **Zurücksetzen** und **Sichern** hebt den Zuschnitt wieder auf.
 
-`swiftc App/Cloud.swift Tests/main.swift -o /tmp/raumcheck && /tmp/raumcheck` prüft Auswahl, Raster, Ausschnitt, Speicherung, Achsen und Export auf dem Mac. Vor produktivem Einsatz am Gerät mit bekannten Farbfeldern, Objekt vor fernem Hintergrund, Referenzstrecke, verweigertem Standort, Projektneustart und ReCap-Import prüfen. Große Scans können beim Öffnen und Zuschneiden kurz blockieren.
+## Export für Revit und andere Programme
 
-## Apple und Sensoren
+| Ziel | Format und Bezug |
+| --- | --- |
+| Autodesk ReCap und Revit | E57 mit RGB oder ASCII-PTS mit XYZ, Intensitätsplatzhalter 0 und RGB. Meter, Z nach oben |
+| CloudCompare | RGB-PLY oder E57, Meter, Z nach oben |
+| Apple Quick Look und AR | USDZ mit Farbtextur, Meter, Y nach oben |
+| Video | MP4 mit H.264, 1080 × 1080, 30 Bilder/s, eine achtsekündige Kamerafahrt |
+| Gaussian Splatting | Binäre Gaussian-PLY mit Z nach oben oder SPLAT mit 32 Byte je Element. Die hohen SH-Koeffizienten der PLY sind null |
+| 3D-Druck | 3MF mit Millimeterangabe oder binäres STL mit Zahlenwerten in Millimetern, Z nach oben |
+| Eigene Nachberechnung | ZIP mit separaten Bildern, optional RGB-D-Rastern, Kalibrierung und Posen. Für Farbbilder zusätzlich transforms.json im Nerfstudio-Format |
 
-App ID als Explicit mit `de.p1337.raumscan` anlegen. Für diese Version keine zusätzlichen Capabilities auswählen. Kamera, ARKit, Core Location und der optionale Höhenmesser verwenden die normalen iOS-Freigaben. Der magnetische Gerätekurs bei Aufnahmebeginn und der Luftdruck mit relativer Höhenänderung sind Zusatzinformationen. Kompasswerte können in Gebäuden stark abweichen. Kein Zugriff auf WLAN-Rohdaten.
+**Revit** verknüpft indexierte Punktwolken. Zuerst E57 in Autodesk ReCap mit der Einheit Meter importieren und indexieren. Das RCP-Projekt und den Ordner mit den RCS-Dateien zusammen aufbewahren. Anschließend in Revit **Einfügen → Punktwolke → Ursprung zu Ursprung** verwenden. Bei mehreren Aufnahmen müssen die Koordinatensysteme vorher zueinander ausgerichtet werden. Die Autodesk-Produkte können eigene Lizenzen erfordern.
 
-## Sicherungen
+**3D-Druck** unter Exportieren öffnen. Vorher Unterlage und Umgebung wegschneiden. Die gewünschte Höhe in Millimetern eintragen und bei Bedarf einen runden oder quadratischen Sockel ergänzen. Die App rekonstruiert einen geschlossenen Körper, entfernt kleinere getrennte Teile und verbindet den Sockel mit dem Hauptkörper. Fehlende Messungen werden angenähert. Feine Strukturen und Öffnungen können sich dabei ändern. Vor dem Druck Maße, Standfestigkeit, Stützen und Überhänge im Slicer prüfen.
 
-Über die Wolke einen privaten Zielordner in Dateien wählen, zum Beispiel in iCloud Drive. Automatisch sichern aktualisiert bei jedem Speichern die Kopie mit identischer Projekt-ID. Bereits vorhandene Projekte über langes Drücken einzeln sichern. Die Option Auslagern liest die geschriebene Datei vor dem lokalen Entfernen zurück. Der tatsächliche Upload kann noch ausstehen. Zur Wiederherstellung eine .raumscan-Datei auswählen. Sie wird als neues Projekt geladen. Die Datei enthält Metadaten einschließlich verfügbarer Standortdaten, Zuschnitt und die vollständige Punktwolke. Exportdateien bei Bedarf neu erzeugen.
+## Projekte, iCloud Drive und Datenschutz
 
-## E57
+Projekte liegen im App-Speicher. **Projekte → Dateien** öffnet die Ordnerwahl. Ein privater Ordner in iCloud Drive ermöglicht Sicherungen ohne app-eigenen iCloud-Container. Ein Projekt lange drücken, um es einzeln zu sichern oder auszulagern. Automatische Sicherungen aktualisieren die Kopie unter der Projekt-ID. Das zusätzliche automatische Auslagern erfordert einen bestätigten iCloud-Upload und einen erfolgreichen Vergleich aller Daten beim nächsten Öffnen der Übersicht. Bei anderen Dateidiensten kann die App nur die lokale Datei vergleichen. Die Wiederherstellung erzeugt eine neue Projekt-ID. iOS-Gerätebackups können ebenfalls App-Dokumente enthalten.
 
-E57 direkt in der Projektansicht exportieren. Enthalten sind XYZ in Metern mit Z nach oben und RGB. In ReCap indexieren und die RCP/RCS-Datei in Revit verknüpfen. Der Writer lässt sich mit installiertem pye57 und C++17 über `python3 Tests/e57.py` testen.
+* Kamerabilder sind unbeschnittene JPEG-Dateien, im direkten Tiefenmodus entstehen Graustufen-PNGs. Personen und Hintergrund bleiben in den Bildern sichtbar, selbst nach einem 3D-Zuschnitt.
+* Standort ist optional und wird mit Genauigkeitsangabe lokal abgelegt. Das System kann GNSS, Mobilfunk und WLAN kombinieren. Die App misst keine WLAN-Laufzeiten oder Kanalzustände und bietet kein RTK.
+* Vollständige Sicherungen enthalten Metadaten einschließlich vorhandener Position, Kompass, Luftdruck, Höhenänderung, Messpunkten und aller Bilder. Punktwolken und Bildpaket enthalten keine separaten GPS-Felder.
+* Die normale Kamera verwendet ARKit mit LiDAR. Bei fehlender visueller Pose erfolgt ein geometrischer Punkt-zu-Ebene-Abgleich mit Bewegungsdaten. Metal berechnet die Farbprojektion. Mehrere CPU-Kerne bearbeiten das Raumraster. Die Objekterkennung bevorzugt die Neural Engine, wenn Vision diese Recheneinheit für die Anfrage freigibt. Die tatsächliche Zuteilung und thermischen Grenzen steuert iOS.
 
-## Store
+## Bauen und prüfen
 
-https://p1337.github.io/3D-Scanner/ wird zunächst vom Branch gh-pages bereitgestellt. Für den optionalen automatischen Store-Upload unter Settings → Pages die Quelle auf GitHub Actions umstellen und für das Environment github-pages den Release-Branch main zulassen. Der Schalter sign erzeugt nur das kurzlebige Build-Artefakt. publish signiert und veröffentlicht die IPA samt Manifest öffentlich. Die IPA enthält das eingebettete Profil mit den registrierten Geräte-IDs. Nur aktivieren, wenn die Veröffentlichung dieser Daten zulässig ist. Ad-hoc-Installation funktioniert nur auf Geräten im Profil.
+Auf einem Mac mit aktuellem Xcode im Repository `bash Scripts/generate.sh` ausführen und `RaumScan.xcodeproj` öffnen. Das Skript prüft den Hash der verwendeten XcodeGen-Version. Unter Signing & Capabilities das eigene Team und eine passende explizite App-ID auswählen. Für die hier registrierte App lautet sie `de.p1337.raumscan`. Kamera, Bewegung und Standort werden über die üblichen iOS-Berechtigungen angefragt.
 
-## Nur mit dem iPhone einrichten
+GitHub Actions **iOS** baut ein unsigniertes iPhone-Release und führt Swift-Tests aus. Der manuelle Workflow **iOS Simulator** prüft native Ansichten und Dateien mit synthetischen Testdaten. Die Testansichten sind nur in Debug-Builds für den Simulator nach einem expliziten Startargument zugänglich. Die optionale Übungsdatei bleibt über die Projektliste verfügbar. Ein erfolgreicher Gerätebuild bestätigt die Kompilierung, die tatsächlichen LiDAR-, iCloud- und Druckergebnisse müssen am Gerät geprüft werden.
 
-Falls bereits eine passende .p12 samt Passwort vorliegt, die vorhandene Identität wie oben nutzen. Ein .cer enthält ausschließlich das öffentliche Zertifikat.
+Ein Ad-hoc-Build braucht ein gültiges Profil und eine dazu passende Apple-Distribution-Identität samt privatem Schlüssel. Eine .cer-Datei allein reicht nicht aus. Für eine getrennte Einrichtung siehe [Signierung und Store](SIGNING.md). Zugriff auf Schlüsselmaterial auf vertrauenswürdige manuelle Releases beschränken. Die öffentliche IPA enthält das eingebettete Profil mit den freigeschalteten Geräte-IDs.
 
-Ohne private Schlüsselkopie zuerst bei Apple prüfen, ob eine weitere Apple-Distribution-Identität verfügbar ist. Keine bestehende Identität widerrufen. Auf [Apple-Einrichtung](https://p1337.github.io/3D-Scanner/apple.html) erzeugt Safari lokal eine PKCS#10-Anfrage und eine mit PBES2 verschlüsselte PKCS#8-Datei. Diese Seite nutzt Web Crypto, keine externen Skripte und keine Uploads. Schlüsseldatei und Passwort separat sichern. Der öffentliche Antrag (.certSigningRequest) gehört zu Apple. Für die neu ausgestellte Identität anschließend ein eigenes Ad-hoc-Profil mit der exakten App-ID und den gewünschten Geräten anlegen.
+### Lokale Regressionsprüfungen
 
-Drei Actions-Secrets im Scanner-Repository oder im geschützten Environment apple-signing hinterlegen:
+Swift, Python 3, C++17 und zlib werden vorausgesetzt. Für die externen Dateileser werden je nach Test NumPy, Pillow, pye57, usd-core, trimesh, lib3mf und plyfile benötigt.
 
-* RAUMSCAN_KEY_BASE64 enthält nur den Base64-Wert der verschlüsselten .p8.enc-Datei.
-* RAUMSCAN_KEY_PASSWORD enthält das eigens gewählte Exportpasswort.
-* PROFILE_BASE64 enthält das aktualisierte Geräteprofil.
-
-Bei gesetztem RAUMSCAN_KEY_BASE64 hat dieser Weg Vorrang. Beim Signieren prüft der Runner die Übereinstimmung des öffentlichen Schlüssels mit dem Zertifikat im Profil. Die temporäre Schlüsseldatei und der Schlüsselbund werden beim Beenden entfernt. Der Workflow „Apple-Profil prüfen“ benötigt kein Schlüsselmaterial und prüft die Anwesenheit der Secret-Namen sowie Typ und App-ID des Profils. Für einen End-to-End-Test in einer lokalen Entwicklungsumgebung mit Chromium, Playwright, Python und OpenSSL dient `python3 Tests/apple_setup.py`. Der Test benutzt ausschließlich Testschlüssel.
+```sh
+swiftc App/Cloud.swift App/Draft.swift Tests/main.swift -o /tmp/raumcheck
+/tmp/raumcheck
+bash Tests/data.sh
+bash Tests/replay.sh App/Assets.xcassets/Practice.dataset/Orbit.raumscan
+python3 Tests/odometry.py
+python3 Tests/frame_pixels.py
+python3 Tests/fusion.py
+python3 Tests/e57.py
+python3 Tests/surface.py
+python3 Tests/splats.py
+python3 Tests/print_mesh.py
+python3 Tests/practice.py
+```
