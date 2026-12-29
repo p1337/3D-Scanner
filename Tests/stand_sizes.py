@@ -21,13 +21,57 @@ class Info(c.Structure):
                 ('start', c.c_int32), ('fixed', c.c_int32)]
 
 
+class Fit(c.Structure):
+    _fields_ = [(name, c.c_float) for name in ('right', 'left', 'up', 'down', 'nearest')]
+
+
 def api(lib):
     print_sections.api(print_colors.api(lib))
     lib.rsPrintableFitted.argtypes = lib.rsPrintableRGB.argtypes + [c.c_float]
     lib.rsPrintableFitted.restype = print_mesh.Model
     lib.rsPrintStandInfo.argtypes = [print_mesh.Model]
     lib.rsPrintStandInfo.restype = Info
+    lib.rsPrintFit.argtypes = [print_mesh.Model, c.c_void_p, c.c_int32]
+    lib.rsPrintFit.restype = Fit
     return lib
+
+
+def check_view(lib, model, vertices, faces, thickness):
+    # Compare native layout with an independent projection in screen space.
+    # The editor should frame both slider extremes, and the final print
+    # should fit only the chosen dimensions.
+    meta = lib.rsPrintStandInfo(model)
+    back = np.array([.20, .28, 1.])
+    back /= np.linalg.norm(back)
+    right = np.cross([0, 1, 0], back)
+    right /= np.linalg.norm(right)
+    up = np.cross(back, right)
+    ty = math.tan(math.radians(43)/2) * .9
+    for editor in (0, 1):
+        points = vertices[:, :3].astype('f8')
+        if editor and meta.start:
+            points[meta.start:, (0, 2)] *= 2.5 * meta.shadow / model.baseWidth
+            points[meta.start::2, 1] = (thickness - 30) / 1000
+        for aspect in (.48, .85, 1.4):
+            axes = np.array([right/(ty*aspect), up/ty, back], dtype='f4')
+            fit = lib.rsPrintFit(model, axes.ctypes.data, editor)
+            actual = [fit.right, fit.left, fit.up, fit.down, fit.nearest]
+            x, y, z = (points @ axes.T).T
+            expected = [maxima.max() for maxima in (z+x, z-x, z+y, z-y, z)]
+            assert np.allclose(actual, expected, rtol=2e-6, atol=1e-6)
+    paint = lib.rsPrintColors(model)
+    if paint.count and meta.fixed:
+        # A partial per-colour element must never include a movable face.
+        ids = np.ctypeslib.as_array(paint.face, shape=(len(faces),))
+        end = meta.fixed // 3
+        assert np.all(ids[end:] == paint.base)
+        total = 0
+        for i in range(paint.count):
+            group = np.flatnonzero(ids == i)
+            fixed = len(group) - np.count_nonzero(ids[end:] == i)
+            assert np.array_equal(group[:fixed], np.flatnonzero(ids[:end] == i))
+            total += fixed
+        assert total == end
 
 
 def inspect_body(vertices, faces, diameter, thickness, height, volume):
@@ -124,6 +168,7 @@ def verify(lib, folder, web=None):
             assert 0 < meta.start < out.surface.vertexCount
             assert 0 < meta.fixed < out.surface.indexCount and meta.fixed % 3 == 0
             vs, faces = print_mesh.read(out)
+            check_view(lib, out, vs, faces, thickness)
             assert np.max(faces[:meta.fixed // 3]) < meta.start
             assert np.isfinite(vs).all() and np.max(faces) < len(vs)
             assert np.allclose(np.linalg.norm(vs[:, 3:6], axis=1), 1, atol=.001)

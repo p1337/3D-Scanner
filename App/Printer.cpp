@@ -794,6 +794,40 @@ RSStandInfo rsPrintStandInfo(RSPrint model) {
     if(!model.closed || !model.surface.owner || !(model.baseWidthMM>0))return {};
     return static_cast<const PrintMesh*>(model.surface.owner)->stand;
 }
+RSPrintFit rsPrintFit(RSPrint model,const float *axes,int32_t editing) {
+    const auto &s=model.surface;
+    if(!model.closed || !s.vertices || s.vertexCount<=0 || !axes)return {};
+    for(int i=0;i<9;++i)if(!std::isfinite(axes[i]))return {};
+    const Pt right{axes[0],axes[1],axes[2]},up{axes[3],axes[4],axes[5]},back{axes[6],axes[7],axes[8]};
+    const float low=std::numeric_limits<float>::lowest();
+    RSPrintFit result{low,low,low,low,low};
+    auto include=[&](Pt p) {
+        const float x=p.dot(right),y=p.dot(up),z=p.dot(back);
+        result.right=std::max(result.right,z+x);
+        result.left=std::max(result.left,z-x);
+        result.up=std::max(result.up,z+y);
+        result.down=std::max(result.down,z-y);
+        result.nearest=std::max(result.nearest,z);
+    };
+    const RSStandInfo stand=editing?rsPrintStandInfo(model):RSStandInfo{};
+    const int first=stand.rimStart>0 && stand.rimStart<s.vertexCount-1 && stand.shadowMM>0
+        ? stand.rimStart:s.vertexCount;
+    for(int i=0;i<first;++i) {
+        const auto &v=s.vertices[i];
+        include({v.x,v.y,v.z});
+    }
+    if(first<s.vertexCount) {
+        // The top surface stays put. Reserve the lowest possible underside
+        // and the widest disk so neither slider can move the camera.
+        const float scale=2.5f*stand.shadowMM/model.baseWidthMM;
+        const float bottom=s.vertices[first+1].y-.030f;
+        for(int i=first;i<s.vertexCount;++i) {
+            const auto &v=s.vertices[i];
+            include({v.x*scale,(i-first)%2?v.y:bottom,v.z*scale});
+        }
+    }
+    return result;
+}
 RSPrintColors rsPrintColors(RSPrint model) {
     if(!model.closed || !model.surface.owner) return {0,-1,nullptr,nullptr};
     return static_cast<const PrintMesh*>(model.surface.owner)->materials.read();

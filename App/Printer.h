@@ -34,6 +34,13 @@ typedef struct RSStandInfo {
     int32_t rimStart, fixedIndexCount;
 } RSStandInfo;
 RSStandInfo rsPrintStandInfo(RSPrint model);
+// Support distances for the five frustum planes. axes contains the
+// screen right/up vectors divided by their half-angle tangents, then back.
+// In the stand editor, reserve the entire movable rim's range in one fit.
+typedef struct RSPrintFit {
+    float right, left, up, down, nearest;
+} RSPrintFit;
+RSPrintFit rsPrintFit(RSPrint model, const float *axes, int32_t editing);
 // A fitted circular base. plan.baseHeightMM is independent of objectHeightMM.
 // Factor 1 means the smallest circle containing the top projection. Smaller
 // requests are limited by the actual contact patch, not by high overhangs.

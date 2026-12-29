@@ -192,7 +192,7 @@ private final class PrintScene: SCNView {
     override func layoutSubviews() {
         super.layoutSubviews()
         guard bounds.width>5,bounds.height>5,previous != bounds.size,
-              let mesh=model?.data.surface,let vertices=mesh.vertices,
+              let model,
               let node=pointOfView,let camera=node.camera else {return}
         previous=bounds.size
         camera.projectionDirection = .vertical
@@ -202,30 +202,13 @@ private final class PrintScene: SCNView {
         let up=simd_cross(back,right)
         let ty=tan(Float.pi*43/360)*0.90
         let tx=ty*Float(bounds.width/bounds.height)
-        var support=SIMD4<Float>(repeating:-.infinity)
-        var nearest = -Float.infinity
-        let stand=model?.standInfo
-        let first=Int(stand?.rimStart ?? 0)
-        let expansion=2.5*(stand?.shadowMM ?? 0)/max(0.001,model?.data.baseWidthMM ?? 0)
-        let underside=Float((model?.settings.thickness ?? 5)-30)*0.001
-        for i in 0..<Int(mesh.vertexCount) {
-            let v=vertices[i]
-            var p=V(v.x,v.y,v.z)
-            if strip != nil && i>=first {
-                // Frame the entire slider range once, without changing
-                // the user's camera or zoom each time a value moves.
-                p.x *= expansion
-                p.z *= expansion
-                if (i-first)%2==0 {p.y=underside}
-            }
-            let x=simd_dot(right,p)/tx,y=simd_dot(up,p)/ty,z=simd_dot(back,p)
-            support=simd_max(support,SIMD4<Float>(z+x,z-x,z+y,z-y))
-            nearest=max(nearest,z)
-        }
-        let d=max((support.x+support.y)*0.5,(support.z+support.w)*0.5,nearest+0.001)
-        let x=(support.x-support.y)*0.5*tx,y=(support.z-support.w)*0.5*ty
+        let rx=right/tx,uy=up/ty
+        let axes=[rx.x,rx.y,rx.z,uy.x,uy.y,uy.z,back.x,back.y,back.z]
+        let fit=rsPrintFit(model.data,axes,strip == nil ? 0:1)
+        let d=max((fit.right+fit.left)*0.5,(fit.up+fit.down)*0.5,fit.nearest+0.001)
+        let x=(fit.right-fit.left)*0.5*tx,y=(fit.up-fit.down)*0.5*ty
         let eye=right*x+up*y+back*d
-        let center=V(0,(model?.data.heightMM ?? 0)*0.0005,0)
+        let center=V(0,model.data.heightMM*0.0005,0)
         node.simdTransform=simd_float4x4(columns:(SIMD4<Float>(right,0),SIMD4<Float>(up,0),
                                                  SIMD4<Float>(back,0),SIMD4<Float>(eye,1)))
         defaultCameraController.target=SCNVector3(center.x,center.y,center.z)
@@ -242,18 +225,16 @@ struct PrintPreview: UIViewRepresentable {
         view.backgroundColor = .black
         let scene = SCNScene()
         view.scene = scene
-        var result=object.data
-        var pigments=object.materials
+        var surface=object.data.surface
         if let plan=tuning,object.standInfo.fixedIndexCount>0 {
             let strip=StandStrip(object,colors:colors)
             view.strip=strip
             strip.resize(diameter:Float(object.diameter(for:plan.factor)),thickness:Float(plan.thickness))
             scene.rootNode.addChildNode(strip.node)
             // Exclude the movable strip from the static index buffers.
-            result.surface.indexCount=object.standInfo.fixedIndexCount
-            pigments=PrintMaterials(result)
+            surface.indexCount=object.standInfo.fixedIndexCount
         }
-        let shape = pigments?.geometry(result.surface) ?? ScanModel.geometry(result.surface)
+        let shape = object.materials?.geometry(editing:view.strip != nil,colors:colors) ?? ScanModel.geometry(surface)
         let body = SCNNode(geometry:shape)
         body.name = "print"
         scene.rootNode.addChildNode(body)
@@ -273,6 +254,8 @@ struct PrintPreview: UIViewRepresentable {
     func updateUIView(_ uiView: SCNView,context: Context) {
         if let plan=tuning,let strip=(uiView as? PrintScene)?.strip {
             strip.resize(diameter:Float(object.diameter(for:plan.factor)),thickness:Float(plan.thickness))
+            // The editor freezes its palette when opened. Touch only the rim.
+            return
         }
         guard !colors.isEmpty,
               let materials=uiView.scene?.rootNode.childNode(withName:"print",recursively:false)?.geometry?.materials,

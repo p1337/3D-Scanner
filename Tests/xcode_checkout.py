@@ -32,6 +32,13 @@ def check(root):
     required = Counter(p.name for p in files)
     linked = Counter(re.findall(r"/\* (.+?) in Sources \*/", phase))
     assert linked == required, f"Missing {required - linked}, unexpected {linked - required}"
+    if "compilerFlags: [-O2]" in spec:
+        # A development install through Run must optimise the printing
+        # kernel without disabling interactive Swift debugging.
+        printer = next(line for line in pbx.splitlines()
+                       if "Printer.cpp in Sources" in line and "PBXBuildFile" in line)
+        assert re.search(r'COMPILER_FLAGS = "?-O2"?;', printer)
+        assert 'SWIFT_OPTIMIZATION_LEVEL = "-Onone";' in pbx
     assert pbx.count("Assets.xcassets in Resources") == 2 and (app / "Assets.xcassets").is_dir()
     assert pbx.count("libz.tbd in Frameworks") == 2
     assert (app / "DocumentTypes.plist").is_file() and (app / "Bridge.h").is_file()

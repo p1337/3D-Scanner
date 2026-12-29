@@ -6,13 +6,16 @@ import SceneKit
 struct PrintMaterials {
     let base: Int
     let original: [Color]
+    private let vertices: Data
     private let parts: [Data]
+    private let fixedTriangles: [Int]
 
     init?(_ model: RSPrint) {
         let map = rsPrintColors(model)
         let mesh = model.surface
         let n = Int(map.count)
-        guard (1...8).contains(n),let rgb = map.rgb,let ids = map.face,let indices = mesh.indices else {return nil}
+        guard (1...8).contains(n),let rgb = map.rgb,let ids = map.face,let indices = mesh.indices,
+              let positions = mesh.vertices,mesh.vertexCount>0,mesh.indexCount>0 else {return nil}
         base = Int(map.base)
         original = (0..<n).map { j in
             Color(.sRGB,red:Double(rgb[3*j])/255,green:Double(rgb[3*j+1])/255,blue:Double(rgb[3*j+2])/255)
@@ -25,6 +28,16 @@ struct PrintMaterials {
             sizes[id] += 3
         }
         guard !sizes.contains(0) else {return nil}
+        // The printer appends the moving rim after the fixed triangles.
+        // Grouping in face order preserves that boundary for every material.
+        // Do this on the print worker once, even if the editor is reopened.
+        let boundary = Int(rsPrintStandInfo(model).fixedIndexCount)
+        guard boundary >= 0,boundary <= Int(mesh.indexCount),boundary % 3 == 0 else {return nil}
+        var fixed = sizes.map {$0/3}
+        if boundary > 0 {
+            for f in (boundary/3)..<count {fixed[Int(ids[f])] -= 1}
+        }
+        fixedTriangles = fixed
         var buffers = sizes.map { size -> [UInt32] in
             var data = [UInt32]()
             data.reserveCapacity(size)
@@ -35,6 +48,7 @@ struct PrintMaterials {
             for i in 0..<3 { buffers[id].append(indices[f*3+i]) }
         }
         parts = buffers.map { group in group.withUnsafeBytes { Data($0) } }
+        vertices = Data(bytes:positions,count:Int(mesh.vertexCount)*MemoryLayout<RSVertex>.stride)
     }
 
     /// Convert extended sRGB or P3 picked by iOS to a 3MF display color.
@@ -52,21 +66,28 @@ struct PrintMaterials {
         return bytes
     }
 
-    func geometry(_ mesh: RSSurface) -> SCNGeometry {
-        let n = Int(mesh.vertexCount),stride = MemoryLayout<RSVertex>.stride
-        let data = Data(bytes:mesh.vertices!,count:n*stride)
+    func geometry(editing:Bool,colors:[Color]) -> SCNGeometry {
+        let stride = MemoryLayout<RSVertex>.stride
+        let n = vertices.count/stride
         func source(_ semantic: SCNGeometrySource.Semantic,_ offset: Int) -> SCNGeometrySource {
-            SCNGeometrySource(data:data,semantic:semantic,vectorCount:n,usesFloatComponents:true,
+            SCNGeometrySource(data:vertices,semantic:semantic,vectorCount:n,usesFloatComponents:true,
                               componentsPerVector:3,bytesPerComponent:4,dataOffset:offset,dataStride:stride)
         }
-        let groups = parts.map { SCNGeometryElement(data:$0,primitiveType:.triangles,primitiveCount:$0.count/12,bytesPerIndex:4) }
-        let shape = SCNGeometry(sources:[source(.vertex,0),source(.normal,12)],elements:groups)
-        shape.materials = original.map { color in
+        let palette=colors.count==original.count ? colors:original
+        var groups=[SCNGeometryElement](),paints=[SCNMaterial]()
+        for i in parts.indices {
+            let count=editing ? fixedTriangles[i]:parts[i].count/12
+            // A spool may be used only by the separately drawn strip.
+            guard count>0 else {continue}
+            groups.append(SCNGeometryElement(data:parts[i].prefix(count*12),primitiveType:.triangles,
+                                             primitiveCount:count,bytesPerIndex:4))
             let material = SCNMaterial()
             material.lightingModel = .lambert
-            material.diffuse.contents = UIColor(color)
-            return material
+            material.diffuse.contents = UIColor(palette[i])
+            paints.append(material)
         }
+        let shape = SCNGeometry(sources:[source(.vertex,0),source(.normal,12)],elements:groups)
+        shape.materials = paints
         return shape
     }
 }
