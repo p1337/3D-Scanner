@@ -81,7 +81,7 @@ details{scroll-margin:14px}
 <div><a href="demo/fullModel.png"><img src="demo/fullModel.png" loading="lazy" alt="Texturiertes Übungsobjekt im Vollbild"></a><figcaption>Fototextur</figcaption></div>
 </figure>
 <p>Tippe zum Sichern auf das rote Quadrat. Mit „3D-Modell berechnen“ verbindet RaumScan die Tiefenbilder, glättet die Oberfläche und legt passende Fotos darüber. Die Bilder zeigen das Übungsmodell mit 28 Aufnahmen.</p>
-<p>Wähle rechts am Knopf HD, Fein oder Max. Über „Neu berechnen“ entsteht ein weiterer Stand. Die Rastergröße ist keine Angabe zur Messgenauigkeit.</p>
+<p>Über das Zahnrad rechts am Knopf wählst du HD, Fein oder Max und bei Bedarf die Druckoptionen. Über „Neu berechnen“ entsteht ein weiterer Stand. Die Rastergröße ist keine Angabe zur Messgenauigkeit.</p>
 <figure class="screens">
 <div><a href="demo/refit.png"><img src="demo/refit.png" loading="lazy" alt="Eingepasster Übungsraum mit Fenster und Tür"></a><figcaption>Raum einpassen</figcaption></div>
 <div><a href="demo/timeline.png"><img src="demo/timeline.png" loading="lazy" alt="Auswahl der fünf gespeicherten Zustände"></a><figcaption>Verlauf</figcaption></div>
@@ -152,7 +152,7 @@ details{scroll-margin:14px}
 <a href="demo/Orbit.raumscan" download>Projekt laden · 4,9 MB</a>
 <a href="demo/Orbit.usdz">USDZ in 3D öffnen · 23,1 MB</a>
 <a href="demo/Orbit.glb" download>GLB laden · 20,7 MB</a>
-<a href="demo/Orbit-115mm.3mf" download>3MF mit Sockel · 9,8 MB</a></div>
+<a href="demo/Orbit-Rund.3mf?v=2" download>3MF mit rundem Sockel · 9,6 MB</a></div>
 </div>
 <p>Tippe in „Projekte“ auf das Filtermenü und dann auf „Übungsprojekt öffnen“. Bei leerer Liste genügt „Ohne Kamera ausprobieren“. Die Datei oben lässt sich auch über „Dateien“ → „Projekt aus Datei laden“ importieren. Die Testfigur ist 364 mm hoch. Das Druckbeispiel misst mit Sockel 115 mm. Mit einem Tipp auf das Bild kannst du das texturierte Modell direkt in Safari ansehen.</p>
 <details id="tiefe"><summary>Schwarzes Foto und Motiv freistellen</summary>
@@ -227,13 +227,15 @@ details{scroll-margin:14px}
 <p>Die Simulation enthält 172.848 Punkte und 25 Tiefenbilder im Abstand von 15°. Der Raum ist 5,20 × 3,60 m groß. Die Kamera befindet sich in der Raummitte, 1,45 m über dem Boden. Die Bildrate im Beispiel ergibt sich aus den simulierten Zeitstempeln. Boden und Decke sind nur teilweise sichtbar.</p>
 <a href="demo/Standscan.raumscan" download>360°-Projekt laden · 12,7 MB</a>
 </details>
-<details id="farbdruck"><summary>Orbit · Vierfarbiges 3MF mit Sockel</summary>
+<details id="farbdruck"><summary>Vom Scan zum Druckmodell</summary>
 <figure class="screens">
-<div><a href="demo/texture.png"><img src="demo/texture.png" loading="lazy" alt="Astronaut mit aus 28 Bildern berechneter Fototextur"></a><figcaption>Fotomodell</figcaption></div>
-<div><a href="demo/colorPrint.png"><img src="demo/colorPrint.png" loading="lazy" alt="Druckmodell und vier auswählbare Farben unter dem Sockel"></a><figcaption>3D-Druck mit Sockel</figcaption></div>
+<div><a href="demo/printOptions.png"><img src="demo/printOptions.png" loading="lazy" alt="Druckoptionen mit Löcher schließen, rundem Sockel und Motivhöhe"></a><figcaption>Zahnrad</figcaption></div>
+<div><a href="demo/printRound.png"><img src="demo/printRound.png" loading="lazy" alt="Geschlossenes Modell auf einer runden Scheibe mit getrennten Stiefeln"></a><figcaption>Mit Sockel</figcaption></div>
+<div><a href="demo/printBare.png"><img src="demo/printBare.png" loading="lazy" alt="Geschlossene Figur ohne Sockel, 110 mm hoch"></a><figcaption>Ohne Sockel</figcaption></div>
 </figure>
-<p>Öffne „Orbit“ und wähle „3D-Druck“. Unter „Farben für 3MF“ kannst du die Anzahl festlegen. Tippe nach der Berechnung auf eine Farbe, um sie zu ändern. Das Beispiel aus dem iOS-Simulator hat 738.096 Dreiecke und ist mit Sockel 115 mm hoch. Die geschlossene Oberfläche wurde mit lib3mf geprüft. Ob die Farben übernommen werden, hängt von deinem Slicer ab.</p>
-<a href="demo/Orbit-Farbe.3mf" download>Farbige 3MF-Datei laden · 10,1 MB</a>
+<p>Öffne „Orbit“ und tippe auf das Zahnrad bei „Berechnen“. Schalte „Löcher schließen“ ein. Wenn du „Runder Sockel“ einschaltest, wird die Form automatisch geschlossen. Die Motivhöhe bleibt beim Umschalten gleich.</p>
+<p>Tippe auf die Maßzeile für den Querschnitt. Die Farbkreise ändern die 3MF-Materialien. Über das Uhrsymbol kommst du zurück zu deinen Druckmodellen.</p>
+<a href="#druckmodell">Geprüfte 3MF- und STL-Dateien für Orbit laden</a>
 </details>
 <details id="foto"><summary>Im Foto messen · Beispiel mit Tiefenwerten</summary>
 <figure class="screens">
@@ -297,11 +299,11 @@ details{scroll-margin:14px}
 <div><a href="demo/roomModel.png"><img src="demo/roomModel.png" loading="lazy" alt="Drehbare IFC-Vorschau mit Tür, Fenster und Längeneingaben"></a><figcaption>Wände und Öffnungen</figcaption></div>
 <div><a href="demo/survey.png"><img src="demo/survey.png" loading="lazy" alt="Geschlossene Flächenmessung in der Draufsicht mit Höhenfarben"></a><figcaption>Flächen messen</figcaption></div>
 <div><a href="demo/cleanup.png"><img src="demo/cleanup.png" loading="lazy" alt="Werkzeuge zum Freistellen und Radieren von Messpunkten"></a><figcaption>Punkte bearbeiten</figcaption></div>
-<div><a href="demo/print.png"><img src="demo/print.png" loading="lazy" alt="Geschlossene Vase auf rundem Sockel mit 3MF- und STL-Export"></a><figcaption>3D-Druck</figcaption></div>
+<div><a href="demo/printRound.png"><img src="demo/printRound.png" loading="lazy" alt="Geschlossene Figur auf rundem Sockel mit 3MF- und STL-Export"></a><figcaption>3D-Druck</figcaption></div>
 </figure>
 <p>Aufnahmen aus der App im iOS-Simulator mit künstlichen Testdaten. Die Helligkeit im Tiefenbild stellt die Entfernung dar.</p>
 </details>
-<details id="druck"><summary>3D-Druck ausprobieren · 3MF &amp; STL</summary>
+<details id="druck"><summary>Weitere Testform · Vase</summary>
 <p>Die geschlossene Testfigur ist 115 mm hoch. Der runde Sockel ist 5 mm dick. In deinem Slicer kannst du prüfen, ob Fuß und Körper zusammenhängen. Das Modell dient der Formprüfung und fasst kein Wasser.</p>
 <a href="demo/Vase-115mm.3mf" download>3MF laden · 5,7 MB</a>
 <a href="demo/Vase-STL.zip" download>STL als ZIP laden · 7,5 MB</a>
@@ -379,7 +381,7 @@ details{scroll-margin:14px}
 </details>
 <details><summary>Bilder, 3D-Druck und Sicherung</summary>
 <p><b>Fotos und Tiefendaten.</b> Neue Scans speichern standardmäßig bis zu zwei Einzelbilder pro Sekunde. Tippe im Projekt auf die Zeile „Einzelbilder“, um ein Foto zu teilen, Bilder abzuwählen oder den Scan neu zu berechnen. Die neue Punktwolke wird als eigenes Projekt gespeichert.</p>
-<p><b>3D-Druck.</b> Schneide den Boden und die Umgebung ab. Öffne „Teilen“ → „3D-Druck“. Bestimme die Höhe in Millimetern und wähle auf Wunsch einen runden oder quadratischen Sockel. Drehe die Vorschau und prüfe das Ergebnis in deinem Slicer. Zur Auswahl stehen 3MF und STL.</p>
+<p><b>3D-Druck.</b> Schneide den Boden und die Umgebung ab. Tippe auf das Zahnrad neben „Berechnen“. Schalte „Löcher schließen“ ein und wähle, ob du den 5 mm hohen runden Sockel verwenden möchtest. Die Druckdatei erhältst du als 3MF oder STL.</p>
 <p><b>Lokale Erkennung.</b> Apple Vision erkennt auf Wunsch Motive, Beschriftungen und Barcodes in einem Kamerabild. Du kannst vorgeschlagene Suchbegriffe am Projekt speichern.</p>
 <p><b>Sicherung.</b> Die neuen Projektdateien enthalten auch die Bilder. Wenn du „Nach iCloud-Upload auslagern“ einschaltest, wartet RaumScan beim nächsten Öffnen der Übersicht auf den bestätigten Upload und prüft die Kopie vor dem Entfernen.</p>
 </details>
