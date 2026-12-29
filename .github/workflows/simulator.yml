@@ -7,6 +7,11 @@ name: iOS Simulator
         description: Hosted macOS image
         options: [macos-26-intel, macos-26, macos-15]
         default: macos-26-intel
+      suite:
+        type: choice
+        description: Test all views or focus on exports and editing
+        options: [all, editing]
+        default: all
 permissions:
   contents: read
 jobs:
@@ -20,29 +25,41 @@ jobs:
       - run: bash Scripts/generate.sh
       - run: bash Scripts/simulator.sh build
         timeout-minutes: 16
-      - run: bash Scripts/simulator.sh boot
+      - id: boot
+        run: bash Scripts/simulator.sh boot
         timeout-minutes: 16
-      - run: bash Scripts/simulator.sh depth
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite != 'editing' }}
+        run: bash Scripts/simulator.sh depth
         timeout-minutes: 3
-      - run: bash Scripts/simulator.sh editor
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite != 'editing' }}
+        run: bash Scripts/simulator.sh editor
         timeout-minutes: 3
-      - run: bash Scripts/simulator.sh print
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite != 'editing' }}
+        run: bash Scripts/simulator.sh print
         timeout-minutes: 3
-      - run: bash Scripts/simulator.sh projects
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite != 'editing' }}
+        run: bash Scripts/simulator.sh projects
         timeout-minutes: 3
-      - run: bash Scripts/simulator.sh photos
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite != 'editing' }}
+        run: bash Scripts/simulator.sh photos
         timeout-minutes: 3
-      - run: bash Scripts/simulator.sh splats
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite != 'editing' }}
+        run: bash Scripts/simulator.sh splats
         timeout-minutes: 3
-      - run: bash Scripts/simulator.sh practice
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite != 'editing' }}
+        run: bash Scripts/simulator.sh practice
         timeout-minutes: 3
-      - run: bash Scripts/simulator.sh movie
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' }}
+        run: bash Scripts/simulator.sh movie
         timeout-minutes: 5
-      - run: bash Scripts/simulator.sh cleanup
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' }}
+        run: bash Scripts/simulator.sh cleanup
         timeout-minutes: 3
-      - run: bash Scripts/simulator.sh photoModel
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' }}
+        run: bash Scripts/simulator.sh photoModel
         timeout-minutes: 5
-      - run: bash Scripts/simulator.sh plan
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' }}
+        run: bash Scripts/simulator.sh plan
         timeout-minutes: 3
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

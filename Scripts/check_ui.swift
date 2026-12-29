@@ -12,6 +12,8 @@ bytes.withUnsafeMutableBytes { raw in
         space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
     ctx.draw(image,in:CGRect(x:0,y:0,width:w,height:h))
 }
+// Compare the colored model inside its viewport. Cleanup has the tools beneath it.
+let viewportY = url.lastPathComponent == "cleanup.png" ? 114...230 : 234...390
 var dark = 0, captions = 0, strong = 0, terrain = 0
 for y in 0..<h {
     for x in 0..<w {
@@ -21,7 +23,7 @@ for y in 0..<h {
         if r+g+b < 255 { dark += 1 }
         if r+g+b > 560 { captions += 1 }
         if saturation > 70 { strong += 1 }
-        if x>35,x<188,y>234,y<390,saturation>62 { terrain += 1 }
+        if x>35,x<188,viewportY.contains(y),saturation>62 { terrain += 1 }
     }
 }
 print(url.lastPathComponent,"dark",dark,"text",captions,"color",strong,"scene",terrain)
