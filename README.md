@@ -1,6 +1,6 @@
 # RaumScan für iPhone mit LiDAR
 
-[**In Safari installieren**](https://p1337.github.io/3D-Scanner/) · [Übungsprojekt laden](https://p1337.github.io/3D-Scanner/demo/Orbit.raumscan) · [Orbit in 3D öffnen](https://p1337.github.io/3D-Scanner/demo/Orbit.usdz) · [Druckmodell berechnen](https://p1337.github.io/3D-Scanner/druck/?scan=orbit) · [3MF mit Sockel](https://p1337.github.io/3D-Scanner/demo/Orbit-Rund.3mf)
+[**In Safari installieren**](https://p1337.github.io/3D-Scanner/) · [In Xcode öffnen](#direkt-in-xcode) · [Übungsprojekt laden](https://p1337.github.io/3D-Scanner/demo/Orbit.raumscan) · [Orbit in 3D öffnen](https://p1337.github.io/3D-Scanner/demo/Orbit.usdz) · [Druckmodell berechnen](https://p1337.github.io/3D-Scanner/druck/?scan=orbit) · [3MF mit Sockel](https://p1337.github.io/3D-Scanner/demo/Orbit-Rund.3mf)
 
 Kostenlose native iPhone-App ab iOS 17. Der Scan, die Bilderkennung, die Modellberechnung und der Export laufen auf dem Gerät. Die App hat kein Abo und keinen Scanserver. Für die Verteilung per Ad-hoc-Profil sind ein Apple-Entwicklerkonto und ein im Profil registriertes Gerät erforderlich. Der Store zeigt die derzeit signierte Version. Im Hauptzweig können bereits neuere Funktionen enthalten sein.
 
@@ -195,7 +195,7 @@ In Safari genügt **Teilen → RaumScan-Projekt teilen → Nur sichtbare Punkte 
 
 **Querschnitt** zeigt waagerechte Schnitte direkt aus dem Druckmodell. In der App ab 0.29.0 die Maßzeile antippen. Im Web nach dem Antippen der Maße „Querschnitt“ wählen. „Sockel“ liegt auf 2,5 mm und „Kontakt“ auf 5,1 mm. Die gestrichelte Linie markiert den Rand des Sockels. Innenaussparungen zählen bei der Fläche negativ. Das Bild zeigt die Geometrie vor der Wahl von Wandstärke und Füllung im Slicer.
 
-Bei **Orbit** im Slicer **Stützmaterial** aktivieren. In PrusaSlicer 2.9.2 wurden beide 3MF und beide STL als jeweils ein geschlossener Körper erkannt. Mit 0,2 mm Schichthöhe und 0,4-mm-Düse warnt der Slicer bei deaktivierten Stützen vor langen Brücken und Überhängen. Die beiden 3MF mit automatischen Stützen liefen ohne diese Warnung. Es wurde kein physischer Testdruck durchgeführt.
+Bei **Orbit** im Slicer **Stützmaterial** aktivieren. In PrusaSlicer 2.9.2 wurden beide 3MF und beide STL als jeweils ein geschlossener Körper erkannt. Mit 0,2 mm Schichthöhe und 0,4-mm-Düse warnt der Slicer bei deaktivierten Stützen vor langen Brücken und Überhängen. Mit automatischen Stützen ergaben STL und 3MF die gleichen Schichthöhen, jeweils bis 110 mm ohne Sockel und 115 mm mit Sockel. Auch bei sechs weiteren LiDAR-Objekten ließen sich alle 24 Dateien mit automatischen Stützen ohne Warnung in Druckbahnen umwandeln. Für große Objekte wurde eine virtuelle Druckfläche von 640 × 640 mm verwendet. Es wurde kein physischer Testdruck durchgeführt.
 
 **Lückenschluss** ergänzt fehlende Flächen. Bei fehlenden Streifen versucht die App zuerst, nahe Teile zu verbinden. Für das Hauptmotiv bestimmt sie das Raster nach dem Entfernen entfernter Ausreißer erneut. Dadurch hängen Auflösung, Farben und Sockeldurchmesser vom verbleibenden Objekt ab. „Klein“ schont kleine Öffnungen. „Normal“ und „Stark“ prüfen zusätzlich, ob eine Vertiefung in mehreren Richtungen von Material umgeben ist. Fehlende Geometrie wird angenähert. Maße, Zwischenräume, Standfestigkeit und Stützbedarf im Slicer kontrollieren.
 
@@ -290,9 +290,24 @@ Projekte liegen im App-Speicher. **Projekte → Sicherungen** öffnet die Speich
 
 ## Bauen und prüfen
 
-**[Mac-Download für 0.29.1](https://p1337.github.io/3D-Scanner/RaumScan-Mac-0.29.1.zip?v=1)** enthält das fertige Xcode-Projekt und den Quellcode. In Xcode das angeschlossene iPhone auswählen und ▶ drücken. Das eigene Team unter „Signing & Capabilities“ prüfen. Eine vorhandene Installation vorab sichern. Für den direkten Gerätetest genügt eine passende Entwicklungssignatur. „RaumScan-IPA.command“ ist optional und benötigt für das enthaltene Team den passenden Verteilungsschlüssel im lokalen macOS-Schlüsselbund. Details stehen in „Lies-mich.txt“.
+### Direkt in Xcode
 
-Auf einem Mac mit aktuellem Xcode im Repository `bash Scripts/generate.sh` ausführen und `RaumScan.xcodeproj` öffnen. Das Skript prüft den Hash der verwendeten XcodeGen-Version. Unter Signing & Capabilities das eigene Team und eine passende explizite App-ID auswählen. Für die hier registrierte App lautet sie `de.p1337.raumscan`. Kamera, Bewegung und Standort werden über die üblichen iOS-Berechtigungen angefragt.
+1. In Xcode „Clone Git Repository“ wählen und `https://github.com/p1337/3D-Scanner.git` einfügen. Für RaumScan einen eigenen Ordner verwenden.
+2. `RaumScan.xcodeproj` öffnen und das angeschlossene iPhone als Ziel auswählen. Unter „Signing & Capabilities“ das passende Apple-Team prüfen. Für ein Update müssen Team und App-ID zur vorhandenen Installation passen.
+3. Scans sichern, die vorhandene App behalten und **⌘R** drücken. Das iPhone benötigt für den direkten Test gegebenenfalls den Entwicklermodus. Für Updates in Xcode **Pull** wählen und erneut **⌘R** drücken.
+
+**[Mac-Download für 0.29.2](https://p1337.github.io/3D-Scanner/RaumScan-Mac-0.29.2.zip?v=1)** enthält eine einzelne Version mit demselben Xcode-Projekt. Nach dem Entpacken bei Schritt 2 beginnen. Details zur [lokalen Signierung](SIGNING.md) stehen auch in „Lies-mich.txt“.
+
+Wer eine schlanke Arbeitskopie ohne Videobeispiele möchte, kann im Terminal Folgendes ausführen. Der Zielordner muss dafür frei sein.
+
+```sh
+git clone --filter=blob:none --single-branch --depth=1 --sparse https://github.com/p1337/3D-Scanner.git RaumScan &&
+  cd RaumScan &&
+  git sparse-checkout set App RaumScan.xcodeproj Scripts Tests &&
+  open RaumScan.xcodeproj
+```
+
+Das Projekt enthält das gemeinsame Schema und alle App-Quellen. Nach Änderungen an der Dateiliste oder an `project.yml` das Projekt mit `bash Scripts/generate.sh` neu erzeugen, prüfen und mit den Quellen einchecken. Das Skript prüft den Hash von XcodeGen. Persönliche Xcode-Einstellungen, private Schlüssel und Geräteprofile bleiben lokal.
 
 GitHub Actions **iOS** baut ein unsigniertes iPhone-Release und führt Swift-Tests aus. Der manuelle Workflow **iOS Simulator** prüft native Ansichten und Dateien mit synthetischen Testdaten. Die Testansichten sind nur in Debug-Builds für den Simulator nach einem expliziten Startargument zugänglich. Die optionale Übungsdatei bleibt über die Projektliste verfügbar. Ein erfolgreicher Gerätebuild bestätigt die Kompilierung, die tatsächlichen LiDAR-, iCloud- und Druckergebnisse müssen am Gerät geprüft werden.
 
@@ -318,6 +333,7 @@ Der Videotest braucht FFmpeg, FFprobe und NumPy. Für den RGB-D-Test sind OpenCV
 Swift, Python 3, C++17 und zlib werden vorausgesetzt. Für die externen Dateileser werden je nach Test NumPy, IfcOpenShell, Pillow, pye57, usd-core, trimesh, lib3mf, ezdxf und plyfile benötigt. Für die glTF-Prüfung dient das npm-Paket gltf-validator.
 
 ```sh
+python3 Tests/xcode_checkout.py
 swiftc App/Cloud.swift App/Draft.swift Tests/main.swift -o /tmp/raumcheck
 /tmp/raumcheck
 bash Tests/data.sh
@@ -338,7 +354,9 @@ python3 Tests/surface.py
 python3 Tests/splats.py
 python3 Tests/print_mesh.py
 python3 Tests/print_colors.py
-python3 Tests/round_stand.py
+python3 Tests/round_stand.py "$root/druck"
+# Optional mit PrusaSlicer 2.9.2, ausführbare Datei bei Bedarf über PSLICER angeben
+python3 Tests/print_slice.py "$root/druck"
 python3 Tests/print_sections.py
 python3 Tests/print_refit.py
 c++ -std=c++17 -O2 -IApp Tests/print_capacity.cpp App/Printer.cpp App/PrintFiles.cpp -lz -o "$root/print-capacity"
