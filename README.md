@@ -26,6 +26,15 @@ Ein [simulierter Tiefenscan](https://p1337.github.io/3D-Scanner/demo/Dunkel.raum
 * Bleibt die Anzeige schwarz, den Abstand im Bereich von 20 cm bis 5 m prüfen. Stark reflektierende, transparente oder infrarotabsorbierende Oberflächen können unbrauchbare Tiefen liefern. Unter **Optionen → Sensoren** stehen Auflösung, gültige Messungen pro Bild, Kalibrierung und Bewegungsdaten. **Sensorstatus teilen** erstellt nur einen Text mit Betriebsdaten.
 * Ein Wechsel des Aufnahmesystems während eines Scans ist gesperrt. Bei Unterbrechungen den bisherigen Scan sichern. Die Glättung von Tiefenmessungen und die Bewegungsverfolgung ersetzen keine extern vermessenen Referenzen.
 
+### Standscan ab Build 17
+
+1. **LiDAR S/W → Raum → Standscan** einschalten. Die Kamera möglichst über dem Drehpunkt eines Stativs positionieren und den roten Knopf drücken.
+2. Langsam am selben Ort drehen. Die Anzeige zählt 24 horizontale Richtungen. Zusätzlich höher und tiefer zielen, um Boden und Decke zu erfassen. Die 24 Richtungen sind keine Garantie für eine lückenlose Oberfläche.
+3. Der Ursprung bleibt fest. Das Gyroskop und die gravitationskorrigierte Lage liefern die Drehung. Stimmen überlappende Tiefenbilder nicht überein, wartet die App auf die letzte passende Ansicht. Seitliche Bewegung vor einer glatten Wand ist nicht immer erkennbar. Beim Gehen den Standscan ausschalten.
+4. Eine Kameratrennung oder der Wechsel in den Hintergrund pausiert den Scan. Vor **Weiter** zur letzten erfassten Position zurückkehren. Falls die Zuordnung ausbleibt, den bisherigen Scan sichern und später mit einem weiteren Projekt verbinden.
+
+Unter **Optionen → LiDAR-Glättung** sind **Auto**, **Glatt** und **Ohne** verfügbar. Glättung füllt einzelne Lücken, kann aber Kanten bei Bewegung verwischen. **Auto** versucht es vor dem Start bei dauerhaft zu wenigen gültigen Messpunkten mit dem ungeglätteten Signal.
+
 ## Maßstab, Ausrichtung und Reichweite
 
 Der erste verwertbare Kamerastand nach dem Start ist der Nullpunkt. Die Vertikale folgt der Schwerkraft, wenn eine Lage verfügbar ist. Im Punktwolkenexport zeigt X nach rechts, Y horizontal in Startrichtung und Z nach oben. Der Ursprung liegt in der Kamera, nicht am Boden. Die Ausrichtung ist lokal, ohne geodätischen Höhenbezug. Jede Beobachtung ist auf den radialen Abstand von 5 m zur jeweiligen Kamera begrenzt.
@@ -97,6 +106,8 @@ Mit **Grundriss und Schnitt** entsteht ein horizontales oder vertikales Schnittb
 **Revit** verknüpft indexierte Punktwolken. Zuerst E57 in Autodesk ReCap mit der Einheit Meter importieren und indexieren. Das RCP-Projekt und den Ordner mit den RCS-Dateien zusammen aufbewahren. Anschließend in Revit **Einfügen → Punktwolke → Ursprung zu Ursprung** verwenden. Bei mehreren Aufnahmen müssen die Koordinatensysteme vorher zueinander ausgerichtet werden. Die Autodesk-Produkte können eigene Lizenzen erfordern.
 
 **3D-Druck** unter Exportieren öffnen. Vorher Unterlage und Umgebung wegschneiden. Die gewünschte Höhe in Millimetern eintragen und bei Bedarf einen runden oder quadratischen Sockel ergänzen. Die App rekonstruiert einen geschlossenen Körper, entfernt kleinere getrennte Teile und verbindet den Sockel mit dem Hauptkörper. Fehlende Messungen werden angenähert. Feine Strukturen und Öffnungen können sich dabei ändern. Vor dem Druck Maße, Standfestigkeit, Stützen und Überhänge im Slicer prüfen.
+
+**Mehrfarbiges 3MF** kann die gemessenen Punktfarben auf bis zu acht Materialien reduzieren. Unter **Farben für 3MF** eine Obergrenze wählen. Die Vorschau zeigt dieselbe Zuordnung von Dreiecken zu Materialien wie der Export. Jeder Farbkreis ist editierbar, der Sockel übernimmt die dunkelste Ausgangsfarbe. Die Materialgruppen folgen der 3MF-Kernspezifikation. Manche Slicer importieren nur die Geometrie. Vor dem Druck die Filamente zuordnen und die Vorschau des Slicers prüfen. [115-mm-Beispiel mit vier Farben](https://p1337.github.io/3D-Scanner/demo/Orbit-Farbe.3mf)
 
 ## Projekte, iCloud Drive und Datenschutz
 
