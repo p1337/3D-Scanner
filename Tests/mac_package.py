@@ -1,8 +1,6 @@
 """Exercise the actual Mac download without a key or interactive macOS access."""
 import argparse
 import datetime
-import hashlib
-import json
 from pathlib import Path, PurePosixPath
 import plistlib
 import runpy
@@ -28,7 +26,9 @@ def check(archive, reference=None, compile_project=False):
             assert z.testzip() is None and len(names) == len(set(names))
             top = {PurePosixPath(f).parts[0] for f in names}
             assert len(top) == 1
-            base = Path(tmp) / top.pop()
+            # On macOS TMPDIR often starts at /var, an alias of /private/var.
+            # Match the canonical __file__ location used by the real command.
+            base = (Path(tmp) / top.pop()).resolve()
             for item in z.infolist():
                 path = PurePosixPath(item.filename)
                 mode = item.external_attr >> 16
