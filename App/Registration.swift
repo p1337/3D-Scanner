@@ -155,6 +155,11 @@ extension Project {
         copy.useFrameMasks = true
         copy.cleanedGeometry = cleanedGeometry == true || second.cleanedGeometry == true
         copy.frameCount = frameTotal
+        let firstCount=frameCount ?? 0
+        var starts=cameraCuts ?? []
+        if firstCount>0,firstCount<frameTotal {starts.append(firstCount+1)}
+        starts.append(contentsOf:(second.cameraCuts ?? []).map{firstCount+$0})
+        copy.cameraCuts=frameTotal==0 || starts.isEmpty ? nil:starts
         copy.excludedFrames = nil
         let tags = Set((labels ?? [])+(second.labels ?? [])+["Verbunden"])
         copy.labels = Array(tags.sorted().prefix(100))

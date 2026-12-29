@@ -9,12 +9,14 @@ final class OrbitRenderer {
     private let vertices: MTLBuffer
     private let indices: MTLBuffer?
     private let atlas: MTLTexture
-    private let size: Int
+    let width: Int
+    let height: Int
     private let count: Int
     private let orbit: Orbit
 
-    init(model: ScanModel, gpu: MTLDevice, size: Int) throws {
-        self.size = size
+    init(model: ScanModel, gpu: MTLDevice, width:Int,height:Int) throws {
+        self.width=width
+        self.height=height
         orbit = Orbit(bounds:model.extent,pitch:model.pitch)
         let mesh = model.mesh
         count = Int(mesh.indexCount)
@@ -29,7 +31,7 @@ final class OrbitRenderer {
         spec.depthAttachmentPixelFormat = .depth32Float
         pipeline = try gpu.makeRenderPipelineState(descriptor:spec)
         func target(_ format: MTLPixelFormat) throws -> MTLTexture {
-            let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat:format,width:size,height:size,mipmapped:false)
+            let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat:format,width:width,height:height,mipmapped:false)
             if sampleCount>1 { desc.textureType = .type2DMultisample }
             desc.sampleCount = sampleCount
             desc.storageMode = .private
@@ -82,7 +84,8 @@ final class OrbitRenderer {
         atlas = texture
     }
 
-    func render(into texture: MTLTexture, command: MTLCommandBuffer, fraction: Float) throws {
+    func render(into texture: MTLTexture, command: MTLCommandBuffer, fraction: Float,view:Orbit.Camera?=nil) throws {
+        guard texture.width==width && texture.height==height else {throw ModelError.movie}
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = samples ?? texture
         if samples != nil { pass.colorAttachments[0].resolveTexture = texture }
@@ -94,11 +97,14 @@ final class OrbitRenderer {
         pass.depthAttachment.storeAction = .dontCare
         pass.depthAttachment.clearDepth = 1
         guard let encoder = command.makeRenderCommandEncoder(descriptor:pass) else { throw ModelError.movie }
-        var camera = orbit.camera(fraction:fraction,textured:indices==nil)
+        var camera = view ?? orbit.camera(fraction:fraction,textured:indices==nil)
+        // The shader chooses the vertex layout from this flag. It always
+        // belongs to the mesh and cannot be changed by a camera path.
+        camera.up.w = indices==nil ? 1:0
         encoder.setRenderPipelineState(pipeline)
         encoder.setDepthStencilState(depthState)
         encoder.setCullMode(.none)
-        encoder.setViewport(MTLViewport(originX:0,originY:0,width:Double(size),height:Double(size),znear:0,zfar:1))
+        encoder.setViewport(MTLViewport(originX:0,originY:0,width:Double(width),height:Double(height),znear:0,zfar:1))
         encoder.setVertexBuffer(vertices,offset:0,index:0)
         encoder.setVertexBytes(&camera,length:MemoryLayout<Orbit.Camera>.stride,index:1)
         encoder.setFragmentTexture(atlas,index:0)

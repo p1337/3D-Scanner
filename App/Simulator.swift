@@ -257,6 +257,9 @@ struct SimulatorHarness: View {
                 case "survey":
                     SurveyStudio(project:.constant(test),points:points,model:nil,initial:test.measurements?.first,
                                  angle:.top,style:.elevation)
+                case "flight":
+                    if let baked { FilmStudio(project:test,points:points,surface:baked) }
+                    else { ProgressView("Kamerafahrt wird berechnet") }
                 case "photoModel","movieFull":
                     if let baked {
                         VStack(spacing:18) {
@@ -310,7 +313,7 @@ struct SimulatorHarness: View {
                     try room.save()
                     project = room
                 }
-                else if ["practice","cleanup","movie","photoModel","movieFull","photoMeasure","colorPrint"].contains(Fixture.mode ?? "") { project = try await Practice.open(reusing:[]) }
+                else if ["practice","cleanup","movie","photoModel","movieFull","photoMeasure","colorPrint","flight"].contains(Fixture.mode ?? "") { project = try await Practice.open(reusing:[]) }
                 else { project = try Fixture.project() }
                 let p = try project.load()
                 points = p
@@ -399,6 +402,10 @@ struct SimulatorHarness: View {
                     editor.undo()
                     guard editor.removed==0 else { throw RecordIssue.corrupt }
                     Fixture.report("Eraser, undo, derived project with 28 views · \(reloaded.count) points")
+                } else if Fixture.mode == "flight" {
+                    let result=try await Fixture.flight(project,p)
+                    baked=result
+                    Fixture.report("Camera path · 28 real transforms · 240 frames 1080x1440 · 60 reverse-trim frames 640x360 · \(result.triangles) faces")
                 } else if Fixture.mode == "photoModel" || Fixture.mode == "movieFull" {
                     let model = try ScanModel(fusing:p,project:project) { _ in }
                     let painted = try await Task.detached {

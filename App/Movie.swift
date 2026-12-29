@@ -2,7 +2,21 @@ import AVFoundation
 import Metal
 import UIKit
 
-/// Render a full orbit directly into the H.264 writer's Metal-compatible pool.
+/// Preview and export share the immutable geometry, texture atlas and command
+/// queue. Reuse the same render targets in submission order on that queue.
+final class FilmScene {
+    let queue:MTLCommandQueue
+    let gpu:MTLDevice
+    let renderer:OrbitRenderer
+    init(model:ScanModel,width:Int,height:Int) throws {
+        guard let device=MTLCreateSystemDefaultDevice(),let commands=device.makeCommandQueue() else {throw ModelError.movie}
+        gpu=device
+        queue=commands
+        renderer=try OrbitRenderer(model:model,gpu:device,width:width,height:height)
+    }
+}
+
+/// Render directly into the H.264 writer's Metal-compatible pool.
 /// The session uses one reusable depth texture and no array of frames.
 enum Turntable {
     static func write(model: ScanModel, progress: @escaping (Double) -> Void) async throws -> URL {
@@ -14,25 +28,32 @@ enum Turntable {
         let size = 1080
         let frames = 240
         #endif
+        let scene=try FilmScene(model:model,width:size,height:size)
+        return try await write(scene:scene,frames:frames,view:nil,progress:progress)
+    }
+
+    static func write(scene:FilmScene,frames:Int,view:((Double)->Orbit.Camera)?,
+                      progress:@escaping (Double)->Void) async throws -> URL {
+        let renderer=scene.renderer,gpu=scene.gpu,queue=scene.queue
+        let width=renderer.width,height=renderer.height
+        guard frames>1 && frames<=1800 else {throw ModelError.movie}
         let url = try exportURL("mp4")
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let settings: [String:Any] = [
-            AVVideoCodecKey:AVVideoCodecType.h264, AVVideoWidthKey:size, AVVideoHeightKey:size,
-            AVVideoCompressionPropertiesKey:[AVVideoAverageBitRateKey:8_000_000,AVVideoMaxKeyFrameIntervalKey:60]
+            AVVideoCodecKey:AVVideoCodecType.h264, AVVideoWidthKey:width, AVVideoHeightKey:height,
+            AVVideoCompressionPropertiesKey:[AVVideoAverageBitRateKey:width*height>1350000 ? 12_000_000:8_000_000,AVVideoMaxKeyFrameIntervalKey:60]
         ]
         let input = AVAssetWriterInput(mediaType:.video,outputSettings:settings)
         let attrs: [String:Any] = [
             kCVPixelBufferPixelFormatTypeKey as String:Int(kCVPixelFormatType_32BGRA),
-            kCVPixelBufferWidthKey as String:size,kCVPixelBufferHeightKey as String:size,
+            kCVPixelBufferWidthKey as String:width,kCVPixelBufferHeightKey as String:height,
             kCVPixelBufferMetalCompatibilityKey as String:true,
             kCVPixelBufferIOSurfacePropertiesKey as String:[String:Any]()
         ]
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput:input,sourcePixelBufferAttributes:attrs)
-        guard writer.canAdd(input), let gpu = MTLCreateSystemDefaultDevice(),
-              let queue = gpu.makeCommandQueue() else { throw ModelError.movie }
+        guard writer.canAdd(input) else { throw ModelError.movie }
         var cache: CVMetalTextureCache?
         guard CVMetalTextureCacheCreate(nil,nil,gpu,nil,&cache) == kCVReturnSuccess, let cache else { throw ModelError.movie }
-        let renderer = try OrbitRenderer(model:model,gpu:gpu,size:size)
         writer.add(input)
         guard writer.startWriting() else { throw writer.error ?? ModelError.movie }
         var finished = false
@@ -58,10 +79,11 @@ enum Turntable {
                 guard CVPixelBufferPoolCreatePixelBuffer(nil,pool,&pixel) == kCVReturnSuccess,
                       let pixel else { throw ModelError.movie }
                 var surface: CVMetalTexture?
-                let rc = CVMetalTextureCacheCreateTextureFromImage(nil,cache,pixel,nil,.bgra8Unorm,size,size,0,&surface)
+                let rc = CVMetalTextureCacheCreateTextureFromImage(nil,cache,pixel,nil,.bgra8Unorm,width,height,0,&surface)
                 guard rc == kCVReturnSuccess, let surface, let target = CVMetalTextureGetTexture(surface),
                       let command = queue.makeCommandBuffer() else { throw ModelError.movie }
-                try renderer.render(into:target,command:command,fraction:Float(i)/Float(frames))
+                let pose=view?(Double(i)/Double(frames-1))
+                try renderer.render(into:target,command:command,fraction:Float(i)/Float(frames),view:pose)
                 command.commit()
                 withExtendedLifetime(surface) { command.waitUntilCompleted() }
                 guard command.status == .completed else { throw ModelError.interrupted }

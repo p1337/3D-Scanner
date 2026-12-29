@@ -134,6 +134,8 @@ struct Project: Identifiable, Codable {
     // Applied to a reprocessed copy only. Its complete source images are kept
     // for recovery, but later mesh and splat fitting respect this selection.
     var excludedFrames: [Int]?
+    // One-based first frame of a new scan after registration.
+    var cameraCuts: [Int]?
     var useFrameMasks: Bool?
     var highConfidenceOnly: Bool?
     var filterDepthEdges: Bool?

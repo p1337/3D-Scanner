@@ -45,7 +45,9 @@ struct FeedHealth {
     var dimensions: String { width>0 ? "\(width) × \(height)" : "Wartet" }
     var samples: String {
         if width<=0 || height<=0 { return "Keine" }
-        return "\(valid.formatted()) · \(valid*100/(width*height)) %"
+        let percent=valid*100/(width*height)
+        let text=(valid>0 && percent==0) ? "< 1":String(percent)
+        return "\(valid.formatted()) · \(text) %"
     }
     var source: String { lastFrame == nil ? "Wartet" : grayscale ? "Tiefenbild" : "Kamera + Tiefe" }
 

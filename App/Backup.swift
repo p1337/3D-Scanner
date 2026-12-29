@@ -62,6 +62,11 @@ enum ProjectBackup {
             guard sections.count<=48, sections.allSatisfy(\.valid),
                   Set(sections.map(\.id)).count == sections.count else { throw RecordIssue.corrupt }
         }
+        if let starts=p.cameraCuts {
+            let total=p.frameCount ?? 0
+            guard starts.count<=total,Set(starts).count==starts.count,
+                  starts.allSatisfy({$0>1 && $0<=total}) else {throw RecordIssue.corrupt}
+        }
         if let excluded = p.excludedFrames, !excluded.isEmpty {
             let count = p.frameCount ?? 0
             guard excluded.count < count, Set(excluded).count == excluded.count,

@@ -75,6 +75,12 @@ func testRegistration(_ directory: URL) throws {
     try ProjectBackup.write(output,to:backup)
     let copy = try ProjectBackup.readArchive(backup)
     defer { try? fm.removeItem(at:copy.folder) }
+    precondition(output.cameraCuts==[3] && copy.cameraCuts==[3] && noPictures.cameraCuts==nil)
+    let path=try CameraPath.load(copy)
+    precondition(path.cuts==1 && path.count==2)
+    let first=path.camera(fraction:0.49,aspect:1)
+    let second=path.camera(fraction:0.51,aspect:1)
+    precondition(abs(first.eye.x-0.1*fixedScale)<1e-5 && abs(second.eye.x-(2+0.3*movingScale))<1e-5)
     try fm.removeItem(at:reference.folder)
     try fm.removeItem(at:moving.folder)
     let raw = try Data(contentsOf:output.frame(4).photo)

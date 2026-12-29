@@ -19,7 +19,7 @@ vertex OrbitVertex orbitVertex(uint index [[vertex_id]],
     const float3 x=camera.right.xyz,y=camera.up.xyz,z=camera.forward.xyz;
     float depth=dot(relative,z);
     OrbitVertex out;
-    out.position=float4(camera.right.w*dot(relative,x),camera.right.w*dot(relative,y),
+    out.position=float4(camera.right.w*dot(relative,x),camera.right.w*camera.eye.w*dot(relative,y),
                         depth-camera.forward.w,depth);
     out.normal=float3(dot(normal,x),dot(normal,y),-dot(normal,z));
     out.photograph=photo?1.0f:0.0f;

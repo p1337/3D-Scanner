@@ -43,14 +43,14 @@ xcrun simctl launch --terminate-running-process "$device" "$bundle" "--rs-test-$
     attempts=75
     if [[ "$mode" == movie || "$mode" == photoModel ]]; then attempts=180; fi
     if [[ "$mode" == darkScan || "$mode" == vision || "$mode" == privacy || "$mode" == colorPrint || "$mode" == pivot || "$mode" == liveColor ]]; then attempts=305; fi
-    if [[ "$mode" == movieFull ]]; then attempts=1140; fi
+    if [[ "$mode" == movieFull || "$mode" == flight ]]; then attempts=1140; fi
     for ((poll=0;poll<attempts;poll++)); do
         if test -f "$root/$mode.ready" || test -f "$root/error.txt"; then break; fi
         sleep 1
     done
     if test -f "$root/error.txt"; then cat "$root/error.txt"; exit 1; fi
     # First-boot system banners can obscure the navigation title.
-    if [[ "$mode" == vision ]]; then sleep 12; fi
+    if [[ "$mode" == vision || "$mode" == flight ]]; then sleep 12; fi
     for attempt in 1 2 3 4; do
         sleep "$((attempt*3))"
         xcrun simctl io "$device" screenshot "QA/$mode.png"

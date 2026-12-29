@@ -391,6 +391,7 @@ struct Editor: View {
     @State private var viewingMesh = false
     @State private var movieProgress: Double?
     @State private var printSheet = false
+    @State private var filmSheet=false
     @State private var shareProject=false
     @State private var transientArchive:URL?
     @State private var splats = false
@@ -622,6 +623,9 @@ struct Editor: View {
                 Button("GLB · glTF 2.0",systemImage:"cube.fill") { export(.glb) }
                 Button("IFC4 · 3D-Referenz für BIM",systemImage:"building.2") { export(.ifc) }
                 Button("OBJ · ZIP mit Textur",systemImage:"archivebox") { export(.obj) }
+                if project.usedFrameCount>=2 {
+                    Button("MP4 · Kamerafahrt",systemImage:"film") {filmSheet=true}
+                }
                 Button("MP4 · 360°-Video", systemImage:"video") { export(.video) }
             }
             Section("Punktwolke") {
@@ -870,6 +874,9 @@ struct Editor: View {
         }
         .sheet(isPresented:$pictures) {
             Gallery(project:$project).environmentObject(storage)
+        }
+        .fullScreenCover(isPresented:$filmSheet) {
+            FilmStudio(project:project,points:visible,surface:surface)
         }
         .sheet(isPresented:$printSheet) {
             PrintStudio(points:visible,voxel:project.voxelSize ?? 0.01)

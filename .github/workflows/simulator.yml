@@ -10,7 +10,7 @@ name: iOS Simulator
       suite:
         type: choice
         description: Test all views or focus on exports and editing
-        options: [all, editing, controls, fullVideo, live, vision, printing, inspection, overview, diagnostics, documents]
+        options: [all, editing, controls, fullVideo, live, vision, printing, inspection, overview, diagnostics, documents, flight]
         default: all
 permissions:
   contents: read
@@ -49,7 +49,7 @@ jobs:
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite == 'all' }}
         run: bash Scripts/simulator.sh practice
         timeout-minutes: 5
-      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'editing') }}
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'editing' || inputs.suite == 'flight') }}
         run: bash Scripts/simulator.sh movie
         timeout-minutes: 8
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'editing') }}
@@ -100,6 +100,9 @@ jobs:
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'documents') }}
         run: bash Scripts/simulator.sh shelf
         timeout-minutes: 5
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite == 'flight' }}
+        run: bash Scripts/simulator.sh flight
+        timeout-minutes: 24
       - if: always()
         id: first_upload
         continue-on-error: true

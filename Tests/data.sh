@@ -8,7 +8,7 @@ c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Archive.cpp -o "$out/Archive.o"
 c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Cleanup.cpp -o "$out/Cleanup.o"
 c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Plan.cpp -o "$out/Plan.o"
 c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Register.cpp -o "$out/Register.o"
-swiftc -O -whole-module-optimization -num-threads 3 -import-objc-header App/Bridge.h App/{Cloud,Draft,FrameData,FrameChoice,Backup,BackupShelf,PhotoZip,Reference,FeedHealth,Cleanup,Orbit,Plan,PlanDXF,PracticeRoom,Registration,Survey,PhotoDepth,PhotoIndex}.swift Tests/{NativeData,MarkerCheck,FeedCheck,CleanupCheck,OrbitCheck,PlanCheck,RegistrationCheck,FrameChoiceCheck,SurveyCheck,PhotoDepthCheck}.swift \
+swiftc -O -whole-module-optimization -num-threads 3 -import-objc-header App/Bridge.h App/{Cloud,Draft,FrameData,FrameChoice,Backup,BackupShelf,PhotoZip,Reference,FeedHealth,Cleanup,Orbit,CameraPath,Plan,PlanDXF,PracticeRoom,Registration,Survey,PhotoDepth,PhotoIndex}.swift Tests/{NativeData,MarkerCheck,FeedCheck,CleanupCheck,OrbitCheck,PathCheck,PlanCheck,RegistrationCheck,FrameChoiceCheck,SurveyCheck,PhotoDepthCheck}.swift \
     "$out/Archive.o" "$out/Cleanup.o" "$out/Plan.o" "$out/Register.o" "$runtime" -lz -o "$out/check"
 "$out/check" "$out"
 python3 - "$out" <<'PY'

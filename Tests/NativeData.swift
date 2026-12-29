@@ -9,6 +9,7 @@ struct DataCheck {
         try testMarkers()
         try testCleaning()
         testOrbit()
+        try testCameraPath()
         try testPlan(directory)
         try testRegistration(directory)
         try testChoice(directory)

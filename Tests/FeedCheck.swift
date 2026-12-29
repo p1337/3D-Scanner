@@ -31,6 +31,9 @@ func testFeed() {
         testFeed.receive(at:time,width:33,height:37,valid:probe.accepted,dim:false,grayscale:false,
                          tracking:"Test",inertial:true,calibration:"ARKit",probe:probe)
     }
+    var sparse=FeedHealth(started:0)
+    sparse.receive(at:0,width:256,height:192,valid:32,dim:true,grayscale:true,tracking:"Sucht",inertial:false,calibration:"LiDAR")
+    precondition(sparse.samples.hasSuffix("< 1 %"))
     send(6,near)
     send(11,near)
     precondition(advice(11)==SensorAdvice.near && !testFeed.tryDirect(at:11,direct:false,recording:false))
