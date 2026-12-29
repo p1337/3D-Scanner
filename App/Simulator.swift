@@ -149,6 +149,9 @@ struct SimulatorHarness: View {
                 switch Fixture.mode {
                 case "cleanup": CleanupStudio(project:.constant(test),points:points)
                 case "plan": PlanStudio(project:.constant(test),points:points)
+                case "survey":
+                    SurveyStudio(project:.constant(test),points:points,model:nil,initial:test.measurements?.first,
+                                 angle:.top,style:.elevation)
                 case "photoModel":
                     if let baked {
                         VStack(spacing:18) {
@@ -172,6 +175,13 @@ struct SimulatorHarness: View {
                 let project: Project
                 if Fixture.mode=="photos" { project = try Fixture.photos() }
                 else if Fixture.mode=="plan" { project = try PracticeRoom.create() }
+                else if Fixture.mode=="survey" {
+                    var room = try PracticeRoom.create()
+                    let marks = [V(-2.4,-1.45,0.9),V(2.8,-1.45,0.9),V(2.8,-1.45,-2.7),V(-2.4,-1.45,-2.7)]
+                    room.measurements = [MeasureRecord(name:"Atelier",marks:marks,closed:true)]
+                    try room.save()
+                    project = room
+                }
                 else if ["practice","cleanup","movie","photoModel"].contains(Fixture.mode ?? "") { project = try await Practice.open(reusing:[]) }
                 else { project = try Fixture.project() }
                 let p = try project.load()
@@ -184,6 +194,14 @@ struct SimulatorHarness: View {
                     try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
                     try FileManager.default.copyItem(at:movie,to:directory.appendingPathComponent("Orbit.mp4"))
                     Fixture.report("H.264 native renderer · 48 frames")
+                } else if Fixture.mode == "survey" {
+                    guard let records = project.measurements,let record = records.first,
+                          let area = Survey(record).face,abs(area.area-18.72)<0.001 else { throw RecordIssue.corrupt }
+                    let directory = Project.root.appendingPathComponent("export")
+                    try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
+                    try Survey.csv(records).write(to:directory.appendingPathComponent("Atelier.csv"))
+                    try Survey.dxf(records).write(to:directory.appendingPathComponent("Atelier.dxf"))
+                    Fixture.report("Survey · top orthographic · 18.72 square metres · CSV and DXF")
                 } else if Fixture.mode == "plan" {
                     let settings = CutSettings(project.crop,voxel:0.02)
                     let sample = try PlanSection(p,settings:settings)

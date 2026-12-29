@@ -1,5 +1,6 @@
 import SwiftUI
 import ARKit
+import QuickLook
 
 struct Live: UIViewRepresentable {
     let scanner: Scanner
@@ -249,126 +250,6 @@ struct Capture: View {
     }
 }
 
-struct Viewer: UIViewRepresentable {
-    let points: [Point]
-    let bounds: Bounds
-    let model: ScanModel?
-    @Binding var measurement: String
-    var voxel: Float = 0.01
-    var references: [V]?
-    var onReference: ((V,V) -> Void)?
-    var selectionID: UUID?
-    func makeCoordinator() -> PickerDelegate { PickerDelegate(self) }
-    final class PickerDelegate: NSObject {
-        var owner: Viewer
-        weak var cloudNode: SCNNode?
-        var first: V?
-        var dots = [SCNNode]()
-        var current = [V]()
-        init(_ viewer: Viewer) { owner = viewer }
-
-        func draw(_ marks: [V],in view: SCNView) {
-            guard marks != current else { return }
-            current = marks
-            dots.forEach { $0.removeFromParentNode() }
-            dots.removeAll()
-            guard let camera = view.pointOfView, let scene = view.scene, !marks.isEmpty else { return }
-            let eye = camera.presentation.simdWorldPosition
-            let colors: [UIColor] = [.systemOrange,.systemMint,.systemPink,.systemCyan,.systemYellow,.systemPurple]
-            let radius = max(0.001,simd_distance(eye,marks[0])*0.008)
-            func mark(_ shape: SCNGeometry,_ p: V,_ color: UIColor) -> SCNNode {
-                let m = SCNMaterial()
-                m.lightingModel = .constant
-                m.diffuse.contents = color
-                m.readsFromDepthBuffer = false
-                m.writesToDepthBuffer = false
-                shape.materials = [m]
-                let node = SCNNode(geometry:shape)
-                node.renderingOrder = 20
-                node.simdPosition = p
-                scene.rootNode.addChildNode(node)
-                dots.append(node)
-                return node
-            }
-            for (i,p) in marks.enumerated() {
-                let sphere = SCNSphere(radius:CGFloat(radius))
-                _ = mark(sphere,p,colors[i%colors.count])
-            }
-            let edges = marks.count==3 ? [(0,1),(0,2),(1,2)] : [(0,1)]
-            for (i,j) in edges where j<marks.count {
-                let a = marks[i], b = marks[j]
-                let length = simd_distance(a,b)
-                guard length>0.0001 else { continue }
-                let line = SCNCylinder(radius:CGFloat(radius*0.25),height:CGFloat(length))
-                line.radialSegmentCount = 8
-                let node = mark(line,(a+b)*0.5,.white)
-                node.renderingOrder = 18
-                node.simdOrientation = simd_quatf(from:V(0,1,0),to:(b-a)/length)
-            }
-        }
-
-        @objc func tap(_ gesture: UITapGestureRecognizer) {
-            guard let view = gesture.view as? SCNView, let camera = view.pointOfView else { return }
-            let pos = gesture.location(in:view)
-            let near = view.unprojectPoint(SCNVector3(Float(pos.x),Float(pos.y),0))
-            let start = V(near.x,near.y,near.z)
-            let ray = simd_normalize(start-camera.presentation.simdWorldPosition)
-            guard let p = closestPoint(owner.points,start:start,direction:ray,
-                                       tolerance:4/Float(max(1,view.bounds.height))) else {
-                owner.measurement = "Kein Treffer · näher heranzoomen"
-                return
-            }
-            if let choose = owner.onReference { choose(p,ray); return }
-            if let a = first {
-                draw([a,p],in:view)
-                let length = simd_distance(a,p)*1000, height = abs(a.y-p.y)*1000
-                owner.measurement = String(format:"≈ %.0f mm · Höhenunterschied %.0f mm",length,height)
-                first = nil
-            } else {
-                draw([p],in:view)
-                first = p
-                owner.measurement = "Zweiten Punkt antippen"
-            }
-        }
-    }
-    func makeUIView(context: Context) -> SCNView {
-        let v = SCNView()
-        v.backgroundColor = UIColor(white: 0.06, alpha: 1)
-        let scene = SCNScene()
-        v.scene = scene
-        if let model {
-            scene.rootNode.addChildNode(SCNNode(geometry: model.sceneGeometry()))
-            illuminate(scene)
-        } else {
-            let node = SCNNode(geometry:geometry(points,voxel:voxel))
-            scene.rootNode.addChildNode(node)
-            context.coordinator.cloudNode = node
-        }
-        let camera = SCNNode()
-        camera.camera = SCNCamera()
-        camera.camera?.zNear = 0.005
-        camera.camera?.zFar = 500
-        camera.camera?.fieldOfView = 53
-        let distance = max(0.05,simd_length(bounds.high - bounds.low)*1.13)
-        camera.simdPosition = bounds.center + V(0,distance*0.17,distance)
-        camera.simdLook(at: bounds.center)
-        scene.rootNode.addChildNode(camera)
-        v.pointOfView = camera
-        v.allowsCameraControl = true
-        v.defaultCameraController.target = SCNVector3(bounds.center.x,bounds.center.y,bounds.center.z)
-        v.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(PickerDelegate.tap(_:))))
-        return v
-    }
-    func updateUIView(_ uiView: SCNView, context: Context) {
-        if selectionID != context.coordinator.owner.selectionID {
-            context.coordinator.cloudNode?.geometry = geometry(points,voxel:voxel)
-            uiView.setNeedsDisplay()
-        }
-        context.coordinator.owner = self
-        if let references { context.coordinator.draw(references,in:uiView) }
-    }
-}
-
 struct SharedFile: Identifiable {
     let url: URL
     var id: URL { url }
@@ -382,7 +263,7 @@ struct Share: UIViewControllerRepresentable {
 }
 
 enum ScanExport: String {
-    case preview, usdz = "USDZ", glb = "GLB", obj = "OBJ", video = "MP4"
+    case preview, ar = "AR", usdz = "USDZ", glb = "GLB", obj = "OBJ", video = "MP4"
     case e57 = "E57", ply = "PLY", pts = "PTS"
     var requiresSurface: Bool {
         switch self {
@@ -410,6 +291,8 @@ struct Editor: View {
     @State private var pictures = false
     @State private var reference = false
     @State private var cleanup = false
+    @State private var surveying = false
+    @State private var arURL: URL?
     @State private var register = false
     @State private var plan = false
     @State private var loading = true
@@ -466,7 +349,7 @@ struct Editor: View {
                         activity = format.rawValue+" wird geschrieben"
                         url = try await Task.detached(priority:.userInitiated) {
                             switch format {
-                            case .usdz: return try model.usdz()
+                            case .usdz,.ar: return try model.usdz()
                             case .glb: return try model.glb()
                             case .obj: return try model.obj()
                             default: throw ModelError.modelFile
@@ -480,7 +363,7 @@ struct Editor: View {
                         }
                     }
                     try Task.checkCancellation()
-                    file = SharedFile(url:url)
+                    if format == .ar { arURL = url } else { file = SharedFile(url:url) }
                 } else {
                     let url = try await Task.detached(priority:.userInitiated) {
                         if format == .e57 { return try snapshot.e57(data) }
@@ -570,6 +453,7 @@ struct Editor: View {
             if (project.frameCount ?? 0) > 0 {
                 Button("Einzelbilder und Tiefen",systemImage:"photo.on.rectangle") { pictures = true }
             }
+            Button("Messketten · CSV / DXF",systemImage:"ruler") { surveying = true }
             Button("Grundriss und Schnitt · PDF / DXF",systemImage:"square.split.2x2") { plan = true }
             Button("3D-Druck · 3MF und STL",systemImage:"printer.fill") { printSheet = true }
             Section("3D-Modell") {
@@ -589,63 +473,88 @@ struct Editor: View {
         }.buttonStyle(.borderedProminent).controlSize(.large).disabled(visible.isEmpty)
     }
 
+    private func tool(_ title: String,_ symbol: String,_ detail: String,_ action: @escaping () -> Void) -> some View {
+        Button(action:action) {
+            VStack(alignment:.leading,spacing:6) {
+                HStack {
+                    Image(systemName:symbol).font(.system(size:18,weight:.medium)).foregroundStyle(.mint)
+                    Spacer()
+                    Image(systemName:"chevron.right").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+                }.frame(height:22)
+                Text(title).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.75)
+                Text(detail).font(.caption).lineLimit(2).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            }.frame(maxWidth:.infinity,minHeight:72,alignment:.topLeading)
+                .padding(12).background(.white.opacity(0.07),in:RoundedRectangle(cornerRadius:16))
+        }.buttonStyle(.plain)
+    }
+
+    private var toolbox: some View {
+        LazyVGrid(columns:[GridItem(.adaptive(minimum:135),spacing:9)],spacing:9) {
+            let measures = project.measurements?.count ?? 0
+            let slices = project.sections?.count ?? 0
+            tool("3D messen","ruler",measures>0 ? "\(measures) gesichert":"Strecke und Fläche") { surveying = true }
+            tool("Grundriss & Schnitt","square.split.2x2",slices>0 ? "\(slices) gesichert":"A4, PNG, DXF") { plan = true }
+            tool("Punkte bearbeiten","eraser","Freistellen und filtern") { cleanup = true }
+            tool("3D-Druck","printer","3MF, STL und Sockel") { printSheet = true }
+            tool("Scans verbinden","square.on.square","Gemeinsame Marken") { register = true }
+            tool("Maßstab prüfen","scope",String(format:"Faktor %.4f",project.scaleFromSensor ?? 1)) { reference = true }
+        }
+    }
+
+    private var sceneCard: some View {
+        Viewer(points:visible,bounds:project.crop,model:viewingMesh ? surface:nil,
+               measurement:$measurement,voxel:project.voxelSize ?? 0.01,fitView:true)
+            .id(revision)
+            .frame(height:342).clipShape(RoundedRectangle(cornerRadius:20))
+            .overlay(alignment:.topTrailing) {
+                Button { surveying = true } label: {
+                    Image(systemName:"arrow.up.left.and.arrow.down.right").font(.subheadline.bold())
+                        .frame(width:44,height:44).background(.black.opacity(0.58),in:Circle())
+                }.foregroundStyle(.white).padding(10).accessibilityLabel("Vollbild und 3D-Messung")
+            }
+            .overlay(alignment:.bottomLeading) {
+                Text("\(visible.count.formatted()) Punkte")
+                    .font(.caption.monospacedDigit().weight(.medium))
+                    .padding(.horizontal,11).padding(.vertical,7)
+                    .background(.black.opacity(0.62),in:Capsule()).padding(10).allowsHitTesting(false)
+            }
+    }
+
+    private var primaryActions: some View {
+        HStack(spacing:10) {
+            exportMenu
+            Button { export(.ar) } label: {
+                Label("AR",systemImage:"arkit")
+            }.buttonStyle(.bordered).controlSize(.large).accessibilityLabel("USDZ in Quick Look öffnen")
+        }
+    }
+
     var body: some View {
         ScrollView {
-            VStack(spacing: 14) {
+            VStack(spacing:14) {
                 if loading { ProgressView("Projekt öffnen …").frame(height:340) }
                 if !visible.isEmpty {
                     displayMode
-                    Viewer(points:visible,bounds:project.crop,model:viewingMesh ? surface : nil,
-                           measurement:$measurement,voxel:project.voxelSize ?? 0.01).id(revision)
-                        .frame(height: 340).clipShape(RoundedRectangle(cornerRadius: 20))
+                    sceneCard
+                    Text(measurement).font(.footnote.monospacedDigit()).foregroundStyle(.mint)
+                    primaryActions
                 }
+                if !note.isEmpty { Text(note).font(.footnote).foregroundStyle(.orange) }
                 if viewingMesh, let surface { meshInfo(surface) }
                 else if project.usedFrameCount>=2 && !visible.isEmpty { fusionButton }
-                Text(measurement).font(.footnote.monospacedDigit()).foregroundStyle(.mint)
-                if !note.isEmpty { Text(note).font(.footnote).foregroundStyle(.orange) }
-                if !visible.isEmpty {
-                    Button { plan = true } label: {
-                        HStack(spacing:8) {
-                            Image(systemName:"square.split.2x2")
-                            Text("Grundriss und Schnitt")
-                            Spacer()
-                            if let n = project.sections?.count, n>0 { Text("\(n)").monospacedDigit() }
-                            Image(systemName:"chevron.right").font(.caption)
-                        }.font(.subheadline)
-                    }.buttonStyle(.bordered)
-                    Button { cleanup = true } label: {
-                        HStack(spacing:8) {
-                            Image(systemName:"eraser")
-                            Text("Punkte bearbeiten")
-                            Spacer()
-                            Image(systemName:"chevron.right").font(.caption)
-                        }.font(.subheadline)
-                    }.buttonStyle(.bordered)
-                    Button { register = true } label: {
-                        HStack(spacing:8) {
-                            Image(systemName:"square.on.square")
-                            Text("Scans verbinden")
-                            Spacer()
-                            Image(systemName:"chevron.right").font(.caption)
-                        }.font(.subheadline)
-                    }.buttonStyle(.bordered)
-                    Button { reference = true } label: {
-                        HStack(spacing:8) {
-                            Image(systemName:"ruler")
-                            Text("Maßstab prüfen")
-                            Spacer()
-                            Text(String(format:"× %.4f",project.scaleFromSensor ?? 1)).monospacedDigit()
-                            Image(systemName:"chevron.right").font(.caption)
-                        }.font(.subheadline)
-                    }.buttonStyle(.bordered)
+                if !visible.isEmpty { toolbox }
+                else if !loading && !points.isEmpty {
+                    Label("Keine Punkte im Ausschnitt",systemImage:"crop").foregroundStyle(.orange)
+                    Button("Ausschnitt zurücksetzen") { project.crop = project.extent; update() }.buttonStyle(.bordered)
                 }
-                Text("\(visible.count.formatted()) von \(project.count.formatted()) Punkten")
-                    .font(.subheadline.monospacedDigit())
+                if visible.count != project.count && !points.isEmpty {
+                    Text("\(visible.count.formatted()) von \(project.count.formatted()) Punkten")
+                        .font(.subheadline.monospacedDigit())
+                }
                 if let original = project.requestedVoxel, let actual = project.voxelSize {
                     Text("Raumraster von \(Int((original*1000).rounded())) auf \(Int((actual*1000).rounded())) mm angepasst")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                exportMenu
                 if let count = project.frameCount, count > 0 {
                     Button { pictures = true } label: {
                         HStack(spacing:12) {
@@ -753,6 +662,10 @@ struct Editor: View {
                 update()
             } catch { note = error.localizedDescription }
             loading = false
+        }
+        .quickLookPreview($arURL)
+        .fullScreenCover(isPresented:$surveying) {
+            SurveyStudio(project:$project,points:visible,model:viewingMesh ? surface:nil).environmentObject(storage)
         }
         .fullScreenCover(isPresented:$splats) {
             SplatStudio(points:visible,project:project)

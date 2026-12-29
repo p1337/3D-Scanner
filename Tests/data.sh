@@ -8,13 +8,18 @@ c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Archive.cpp -o "$out/Archive.o"
 c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Cleanup.cpp -o "$out/Cleanup.o"
 c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Plan.cpp -o "$out/Plan.o"
 c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Register.cpp -o "$out/Register.o"
-swiftc -O -import-objc-header App/Bridge.h App/{Cloud,Draft,FrameData,FrameChoice,Backup,PhotoZip,Reference,FeedHealth,Cleanup,Orbit,Plan,PlanDXF,PracticeRoom,Registration}.swift Tests/{NativeData,MarkerCheck,FeedCheck,CleanupCheck,OrbitCheck,PlanCheck,RegistrationCheck,FrameChoiceCheck}.swift \
+swiftc -O -import-objc-header App/Bridge.h App/{Cloud,Draft,FrameData,FrameChoice,Backup,PhotoZip,Reference,FeedHealth,Cleanup,Orbit,Plan,PlanDXF,PracticeRoom,Registration,Survey}.swift Tests/{NativeData,MarkerCheck,FeedCheck,CleanupCheck,OrbitCheck,PlanCheck,RegistrationCheck,FrameChoiceCheck,SurveyCheck}.swift \
     "$out/Archive.o" "$out/Cleanup.o" "$out/Plan.o" "$out/Register.o" "$runtime" -lz -o "$out/check"
 "$out/check" "$out"
 python3 - "$out" <<'PY'
 from pathlib import Path
-import zipfile, json,sys
+import zipfile, json,sys,csv
 folder=Path(sys.argv[1])
+with (folder/"survey.csv").open(newline="",encoding="utf-8") as file:
+    rows=list(csv.DictReader(file))
+    assert len(rows)==6 and float(rows[0]["Flaeche_m2"])==15
+    assert float(rows[0]["Projektion_XY_m2"])==12 and float(rows[2]["Y_m"])==5
+    assert float(rows[4]["Neigung_Grad"])==-90 and rows[4]["Name"].startswith("'=")
 with zipfile.ZipFile(folder/"Merged.zip") as z:
     views=json.loads(z.read("transforms.json"))["frames"]
     assert len(views)==2 and z.read("images/000003.jpg")==b"two1"

@@ -47,6 +47,22 @@ struct SectionRecord: Identifiable, Codable {
         return copy
     }
 }
+struct MeasureRecord: Identifiable, Codable {
+    var id = UUID()
+    var name: String
+    var marks: [V]
+    var closed: Bool
+
+    var valid: Bool {
+        !name.isEmpty && name.utf8.count<=1024 && marks.count >= (closed ? 3:1) && marks.count<=100 &&
+        marks.allSatisfy { abs($0.x)<10000 && abs($0.y)<10000 && abs($0.z)<10000 }
+    }
+    func rescaled(_ f: Float) -> MeasureRecord {
+        var result = self
+        result.marks = marks.map { $0*f }
+        return result
+    }
+}
 struct Project: Identifiable, Codable {
     var id = UUID()
     var name: String
@@ -73,6 +89,7 @@ struct Project: Identifiable, Codable {
     var filterDepthEdges: Bool?
     var cleanedGeometry: Bool?
     var sections: [SectionRecord]?
+    var measurements: [MeasureRecord]?
     var favorite: Bool?
     var labels: [String]?
     var folder: URL { Self.root.appendingPathComponent(id.uuidString) }
@@ -250,7 +267,8 @@ final class Cloud {
     }
 }
 
-func closestPoint(_ points: [Point], start: V, direction: V, tolerance: Float) -> V? {
+func closestPoint(_ points: [Point], start: V, direction: V, tolerance: Float,
+                  minimumRadius: Float = 0.006) -> V? {
     var best: V?
     var nearest = Float.infinity
     for point in points {
@@ -258,7 +276,7 @@ func closestPoint(_ points: [Point], start: V, direction: V, tolerance: Float) -
         let distance = (v * direction).sum()
         guard distance > 0, distance < nearest else { continue }
         let offset = v - direction * distance
-        let radius = max(0.006, distance * tolerance)
+        let radius = max(minimumRadius, distance * tolerance)
         if (offset * offset).sum() <= radius * radius {
             nearest = distance
             best = point.p

@@ -44,6 +44,10 @@ enum ProjectBackup {
               (0.00001...10).contains(p.requestedVoxel ?? 0.01),
               abs(p.date.timeIntervalSinceReferenceDate)<10_000_000_000,
               (p.labels?.count ?? 0) <= 1000 else { throw RecordIssue.corrupt }
+        if let records = p.measurements {
+            guard records.count<=48, records.allSatisfy(\.valid),
+                  Set(records.map(\.id)).count == records.count else { throw RecordIssue.corrupt }
+        }
         if let sections = p.sections {
             guard sections.count<=48, sections.allSatisfy(\.valid),
                   Set(sections.map(\.id)).count == sections.count else { throw RecordIssue.corrupt }

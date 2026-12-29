@@ -12,12 +12,14 @@ struct DataCheck {
         try testPlan(directory)
         try testRegistration(directory)
         try testChoice(directory)
+        try testSurvey(directory)
         let bounds = Bounds(low:V(-0.2,-0.2,-2),high:V(0.2,0.2,-1))
         let pts = [Point(p:bounds.low,rgb:SIMD3<UInt8>(20,130,220)),Point(p:bounds.high,rgb:SIMD3<UInt8>(0,0,0))]
         var project = Project(name:"Lab",location:Fix(latitude:49.432198,longitude:10.123789,accuracy:400,time:Date()),
                               extent:bounds,crop:bounds,count:2,voxelSize:0.01)
         project.sections = [SectionRecord(name:"Grundriss",axis:"Z",level:-0.33,width:0.3,minLength:0.4,
                                           marks:[SIMD2(0,0),SIMD2(1,0),SIMD2(1,1)],closed:true,lines:true)]
+        project.measurements = [MeasureRecord(name:"Span",marks:[bounds.low,bounds.high],closed:false)]
         let scaled = project.sections![0].rescaled(1.5)
         precondition(scaled.marks[1].x==1.5 && abs(scaled.level+0.495)<0.0001)
         let manager = FileManager.default
@@ -32,6 +34,7 @@ struct DataCheck {
         let legacyCopy = try ProjectBackup.readArchive(old)
         defer { try? manager.removeItem(at:legacyCopy.folder) }
         let legacyPoints = try legacyCopy.load()
+        precondition(legacyCopy.measurements?.first?.marks.last == bounds.high)
         precondition(legacyCopy.sections?[0].closed==true && legacyCopy.sections?[0].marks.count==3)
         precondition(legacyCopy.id != project.id && legacyPoints.last?.p == pts.last?.p)
         for i in 1...3 {
