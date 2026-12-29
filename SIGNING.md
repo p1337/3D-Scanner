@@ -9,7 +9,7 @@ Im geklonten Projekt `RaumScan.xcodeproj` öffnen. Das Schema **RaumScan** und d
 - Bei einer abweichenden Signatur die vorhandene App behalten. Für das Update Team und App-ID `de.p1337.raumscan` prüfen. Bestehende Zertifikate bleiben erhalten.
 - Für den lokalen Gerätetest werden keine GitHub-Actions-Minuten verbraucht. Ein vorhandener Entwicklungszugang zum Team genügt. Xcode kann das passende Entwicklungsprofil verwalten.
 
-Der [Mac-Download](https://p1337.github.io/3D-Scanner/?mac=4#mac) enthält außerdem `RaumScan-IPA.command`. Zum freiwilligen Erstellen einer Ad-hoc-IPA muss der private Verteilungsschlüssel im macOS-Schlüsselbund vorliegen. Das Skript prüft die Projektdateien sowie das vorhandene Ad-hoc-Profil mit seinen registrierten Geräten. Es legt das Ergebnis in „Downloads“ ab. Der private Schlüssel verbleibt im Schlüsselbund. Das eingebettete Profil in der IPA enthält die freigegebenen Geräte-IDs.
+Der [Mac-Download](https://p1337.github.io/3D-Scanner/?mac=5#mac) enthält außerdem `RaumScan-IPA.command`. Zum freiwilligen Erstellen einer Ad-hoc-IPA muss der private Verteilungsschlüssel im macOS-Schlüsselbund vorliegen. Das Skript prüft die Projektdateien sowie das vorhandene Ad-hoc-Profil mit seinen registrierten Geräten. Es legt das Ergebnis in „Downloads“ ab. Der private Schlüssel verbleibt im Schlüsselbund. Das eingebettete Profil in der IPA enthält die freigegebenen Geräte-IDs.
 
 ## Signierung über GitHub Actions
 

@@ -194,6 +194,8 @@ Mit **Grundriss und Schnitt** entsteht ein horizontales oder vertikales Schnittb
 
 In Safari genügt **Teilen → RaumScan-Projekt teilen → Nur sichtbare Punkte und Farben → In Dateien sichern**. Alternativ funktionieren **Teilen → PLY · RGB** und **PTS · ReCap / Revit** aus RaumScan. Beide enthalten nur Punkte und Farben. Für den ursprünglichen Punktabstand wähle das Projekt. Das Druckwerkzeug akzeptiert auch vollständige Projekte und die kompakte RaumScan-Diagnose als ZIP oder binäres PLY. Es liest nur die ersten zwei Projektblöcke und lädt keine Scans hoch. Die Website verwendet denselben C++-Code für die geschlossene Oberfläche, die Topologieprüfung und beide Dateiformate. Über die Maßangabe lassen sich die Farben des 3MF ändern.
 
+Ab 0.30.1 prüft RaumScan nach dem Glätten, ob das Motiv noch zusammenhängt. Falls eine dünne Verbindung abreißt, verwendet es dort die belegten Zellen vor dem Glätten. Der Sockel wird erst danach angepasst. Prüfe dünne Griffe, freistehende Teile und nicht erfasste Seiten in der Vorschau. Auch ein geschlossenes Druckmodell kann unvollständig sein.
+
 **Querschnitt** zeigt waagerechte Schnitte direkt aus dem Druckmodell. In der App ab 0.29.0 die Maßzeile antippen. Im Web nach dem Antippen der Maße „Querschnitt“ wählen. „Sockel“ schneidet auf halber Sockelhöhe, „Kontakt“ 0,1 mm über der Auflagefläche. Die gestrichelte Linie markiert den Rand des Sockels. Innenaussparungen zählen bei der Fläche negativ. Das Bild zeigt die Geometrie vor der Wahl von Wandstärke und Füllung im Slicer.
 
 Bei **Orbit** im Slicer **Stützmaterial** aktivieren. In PrusaSlicer 2.9.2 wurden beide 3MF und beide STL als jeweils ein geschlossener Körper erkannt. Mit 0,2 mm Schichthöhe und 0,4-mm-Düse warnt der Slicer bei deaktivierten Stützen vor langen Brücken und Überhängen. Mit automatischen Stützen ergaben STL und 3MF die gleichen Schichthöhen, jeweils bis 110 mm ohne Sockel und 115 mm mit Sockel. Auch bei sechs weiteren LiDAR-Objekten ließen sich alle 24 Dateien mit automatischen Stützen ohne Warnung in Druckbahnen umwandeln. Für große Objekte wurde eine virtuelle Druckfläche von 640 × 640 mm verwendet. Es wurde kein physischer Testdruck durchgeführt.
@@ -297,7 +299,7 @@ Projekte liegen im App-Speicher. **Projekte → Sicherungen** öffnet die Speich
 2. `RaumScan.xcodeproj` öffnen und das angeschlossene iPhone als Ziel auswählen. Unter „Signing & Capabilities“ das passende Apple-Team prüfen. Für ein Update müssen Team und App-ID zur vorhandenen Installation passen.
 3. Scans sichern, die vorhandene App behalten und **⌘R** drücken. Das iPhone benötigt für den direkten Test gegebenenfalls den Entwicklermodus. Für Updates in Xcode **Pull** wählen und erneut **⌘R** drücken.
 
-**[Mac-Download für 0.30.0](https://p1337.github.io/3D-Scanner/RaumScan-Mac-0.30.0.zip?v=1)** enthält eine einzelne Version mit demselben Xcode-Projekt. Nach dem Entpacken bei Schritt 2 beginnen. Details zur [lokalen Signierung](SIGNING.md) stehen auch in „Lies-mich.txt“.
+**[Mac-Download für 0.30.1](https://p1337.github.io/3D-Scanner/RaumScan-Mac-0.30.1.zip?v=1)** enthält eine einzelne Version mit demselben Xcode-Projekt. Nach dem Entpacken bei Schritt 2 beginnen. Details zur [lokalen Signierung](SIGNING.md) stehen auch in „Lies-mich.txt“.
 
 Wer eine schlanke Arbeitskopie ohne Videobeispiele möchte, kann im Terminal Folgendes ausführen. Der Zielordner muss dafür frei sein.
 
