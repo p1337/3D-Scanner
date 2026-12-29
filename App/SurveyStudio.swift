@@ -18,6 +18,7 @@ struct SurveyStudio: View {
     @State private var dirty = false
     @State private var discard = false
     @State private var listing = false
+    @State private var checkingSurface = false
     @State private var measuring = true
     @State private var file: SharedFile?
     @State private var deleting: MeasureRecord?
@@ -139,6 +140,9 @@ struct SurveyStudio: View {
             if !survey.marks.isEmpty {
                 let current = MeasureRecord(name:"Messung",marks:survey.marks,closed:survey.closed)
                 Section("Aktuelle Messung") {
+                    if survey.marks.count>=3 {
+                        Button("Fläche über die ersten 3 Punkte prüfen",systemImage:"square.grid.3x3") { checkingSurface = true }
+                    }
                     Button("CSV mit Maßen",systemImage:"tablecells") { share([current],dxf:false) }
                     Button("3D-DXF",systemImage:"square.3.layers.3d") { share([current],dxf:true) }
                 }
@@ -299,6 +303,9 @@ struct SurveyStudio: View {
                 ToolbarItem(placement:.primaryAction) { measureMenu }
             }
         }.sheet(isPresented:$listing) { list }
+        .fullScreenCover(isPresented:$checkingSurface) {
+            DeviationStudio(project:project,points:points,marks:survey.marks)
+        }
         .sheet(item:$file) { Share(url:$0.url) }
         .alert("Messung sichern",isPresented:$naming) {
             TextField("Bezeichnung",text:$name)

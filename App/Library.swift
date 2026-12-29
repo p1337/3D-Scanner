@@ -47,14 +47,18 @@ struct Library: View {
 
     private func openPractice() { openExample(room:false) }
 
-    private func openExample(room: Bool) {
+    private func openExample(room: Bool,floor:Bool = false) {
         guard !preparing, !storage.working else { return }
         preparing = true
         Task { @MainActor in
             defer { preparing = false }
             do {
                 let demo: Project
-                if room {
+                if floor {
+                    if let current = projects.first(where:{ $0.name==PracticeFloor.title && $0.labels?.contains("Simulation")==true }) {
+                        demo = current
+                    } else { demo = try await Task.detached(priority:.userInitiated) { try PracticeFloor.create() }.value }
+                } else if room {
                     if let current = projects.first(where:{ $0.name==PracticeRoom.title && $0.labels?.contains("Simulation")==true }) {
                         demo = current
                     } else { demo = try await Task.detached(priority:.userInitiated) { try PracticeRoom.create() }.value }
@@ -166,6 +170,7 @@ struct Library: View {
                 if projects.isEmpty {
                     practiceLink
                     Button("Atelier · 18,72 m² Übungsraum",systemImage:"square.split.2x2") { openExample(room:true) }
+                    Button("Gefälle · Übungsfläche",systemImage:"square.grid.3x3") { openExample(room:false,floor:true) }
                     ContentUnavailableView("Erster Scan",systemImage:"viewfinder.circle",
                         description:Text("Objekt anvisieren und langsam umrunden. Die erste stabile Kameraposition wird zum Ursprung."))
                 } else if filtered.isEmpty {
@@ -188,6 +193,8 @@ struct Library: View {
                     Button("Übungsprojekt öffnen",systemImage:"cube.fill",action:openPractice)
                         .disabled(storage.working || preparing)
                     Button("Übungsraum öffnen",systemImage:"square.split.2x2") { openExample(room:true) }
+                        .disabled(storage.working || preparing)
+                    Button("Übungsfläche öffnen",systemImage:"square.grid.3x3") { openExample(room:false,floor:true) }
                         .disabled(storage.working || preparing)
                     Toggle("Nur Favoriten",isOn:$favorites)
                     Picker("Sortieren",selection:$order) {

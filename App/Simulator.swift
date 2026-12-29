@@ -246,6 +246,7 @@ struct SimulatorHarness: View {
             else if let test {
                 switch Fixture.mode {
                 case "cleanup": CleanupStudio(project:.constant(test),points:points)
+                case "inspection": DeviationStudio(project:test,points:points)
                 case "plan": PlanStudio(project:.constant(test),points:points)
                 case "roomModel":
                     if let s = test.sections?.first {
@@ -298,6 +299,7 @@ struct SimulatorHarness: View {
                     try example.save()
                     project = example
                 }
+                else if Fixture.mode=="inspection" { project = try PracticeFloor.create() }
                 else if Fixture.mode=="plan" { project = try PracticeRoom.create() }
                 else if Fixture.mode=="survey" {
                     var room = try PracticeRoom.create()

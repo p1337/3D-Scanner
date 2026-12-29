@@ -340,6 +340,7 @@ struct Editor: View {
     @State private var reference = false
     @State private var cleanup = false
     @State private var surveying = false
+    @State private var checkingSurface = false
     @State private var arURL: URL?
     @State private var register = false
     @State private var plan = false
@@ -532,6 +533,7 @@ struct Editor: View {
                 Button("Einzelbilder und Tiefen",systemImage:"photo.on.rectangle") { pictures = true }
             }
             Button("Messketten · CSV / DXF",systemImage:"ruler") { surveying = true }
+            Button("Fläche prüfen · PDF, E57 und CSV",systemImage:"square.grid.3x3") { checkingSurface = true }
             Button("Grundriss und Schnitt · PDF / DXF",systemImage:"square.split.2x2") { plan = true }
             Button("3D-Druck · 3MF und STL",systemImage:"printer.fill") { printSheet = true }
             Section("3D-Modell") {
@@ -577,6 +579,8 @@ struct Editor: View {
             tool("3D-Druck","printer","3MF, STL und Sockel") { printSheet = true }
             tool("Scans verbinden","square.on.square","Gemeinsame Marken") { register = true }
             tool("Maßstab prüfen","scope",String(format:"Faktor %.4f",project.scaleFromSensor ?? 1)) { reference = true }
+            tool("Fläche prüfen","square.grid.3x3","Gefälle und Lot") { checkingSurface = true }
+            tool("Gaussian Splatting","sparkles","3D-Ansicht und PLY") { splats = true }
         }
     }
 
@@ -763,6 +767,9 @@ struct Editor: View {
             loading = false
         }
         .quickLookPreview($arURL)
+        .fullScreenCover(isPresented:$checkingSurface) {
+            DeviationStudio(project:project,points:visible)
+        }
         .fullScreenCover(isPresented:$surveying) {
             SurveyStudio(project:$project,points:visible,model:viewingMesh ? surface:nil).environmentObject(storage)
         }
