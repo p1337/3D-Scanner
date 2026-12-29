@@ -1,0 +1,45 @@
+name: Apple-Profil prüfen
+"on":
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/check-signing.yml]
+
+permissions: {}
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      # No checkout, dependencies, uploads, private key or password on this runner.
+      - name: Ad-hoc-Profil und Verfügbarkeit der Signierung prüfen
+        env:
+          PROFILE: ${{ secrets.PROFILE_BASE64 }}
+          CERT_PRESENT: ${{ secrets.P12_BASE64 != '' }}
+          PASSWORD_PRESENT: ${{ secrets.P12_PASSWORD != '' }}
+        shell: python
+        run: |
+          import base64, datetime, os, plistlib, subprocess, sys
+          for name, flag in [('P12_BASE64','CERT_PRESENT'),('P12_PASSWORD','PASSWORD_PRESENT')]:
+              print(name + (' vorhanden' if os.environ[flag] == 'true' else ' fehlt'))
+          value = os.environ.pop('PROFILE', '')
+          if not value:
+              sys.exit('PROFILE_BASE64 fehlt')
+          try:
+              binary = base64.b64decode(''.join(value.split()), validate=True)
+              # Check CMS integrity. Xcode validates Apple trust during the signed build.
+              content = subprocess.run(
+                  ['openssl','cms','-verify','-binary','-inform','DER','-noverify'],
+                  input=binary, capture_output=True, check=True).stdout
+              profile = plistlib.loads(content)
+              valid = (profile['Entitlements']['application-identifier'] == '89B3TGN3YC.de.p1337.raumscan'
+                       and not profile['Entitlements'].get('get-task-allow', True)
+                       and bool(profile['ProvisionedDevices'])
+                       and bool(profile['DeveloperCertificates'])
+                       and profile['ExpirationDate'] > datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None))
+          except Exception:
+              sys.exit('PROFILE_BASE64 lässt sich nicht als signiertes Profil lesen.')
+          if not valid:
+              sys.exit('Ad-hoc-Profil, App-ID, Geräte oder Laufzeit prüfen.')
+          print('PROFILE_BASE64 OK: RaumScan Ad Hoc, CMS-Daten intakt, Laufzeit gültig.')

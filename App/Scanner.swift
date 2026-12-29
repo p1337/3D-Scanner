@@ -160,7 +160,8 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             let base = simd_float4x4(columns: (SIMD4(axis.z,0,-axis.x,0), SIMD4(0,1,0,0), SIMD4(axis,0), pose[3]))
             if cloud.radius != nil {
                 guard let d = depthAt(w/2,h/2) else { message("Objekt im Fadenkreuz erfassen"); return }
-                let hit = base.inverse * pose * SIMD4(local(w/2,h/2,d),1)
+                let firstPose: simd_float4x4 = simd_mul(base.inverse, pose)
+                let hit: SIMD4<Float> = simd_mul(firstPose, SIMD4<Float>(local(w/2,h/2,d), 1))
                 cloud.target = V(hit.x,hit.y,hit.z)
             }
             origin = base
@@ -181,7 +182,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                 guard let d = depthAt(x,y) else { continue }
                 let p = local(x,y,d)
                 guard simd_length_squared(p) <= 25 else { continue }
-                let q = transform * SIMD4(p,1)
+                let q: SIMD4<Float> = simd_mul(transform, SIMD4<Float>(p, 1))
                 cloud.insert(V(q.x,q.y,q.z), color: color(x,y))
             }
         }
