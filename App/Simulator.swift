@@ -504,7 +504,11 @@ struct SimulatorHarness: View {
                 } else if Fixture.mode == "projects" { Fixture.report("Library loaded") }
             } catch {
                 message = error.localizedDescription
-                Fixture.report(String(describing:error),error:true)
+                if Fixture.mode=="studio" {
+                    let url=Project.root.appendingPathComponent("export/movie-progress.txt")
+                    let stage=(try? String(contentsOf:url,encoding:.utf8)) ?? "setup"
+                    Fixture.report("Filmstudio \(stage): \(error) · \((error as NSError).userInfo)",error:true)
+                } else {Fixture.report(String(describing:error),error:true)}
             }
         }
     }

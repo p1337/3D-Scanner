@@ -9,6 +9,10 @@ final class OrbitRenderer {
     private let label:MTLTexture
     private let modelID:ObjectIdentifier
     private let depthState: MTLDepthStencilState
+    private let overlayState: MTLDepthStencilState
+    private let patch:MTLTexture?
+    let divisions:Int
+    var tileCount:Int {divisions*divisions}
     private let depth: MTLTexture
     private let samples: MTLTexture?
     private let vertices: MTLBuffer
@@ -29,7 +33,26 @@ final class OrbitRenderer {
         count = Int(mesh.indexCount)
         guard let library = gpu.makeDefaultLibrary(),let vertex = library.makeFunction(name:"orbitVertex"),
               let fragment = library.makeFunction(name:"orbitFragment") else { throw ModelError.movie }
+        // The large output still has one full-resolution writer buffer. Bound
+        // depth/MSAA storage and the time of each submitted GPU command. Clip
+        // in homogeneous space so neither aspect nor pixel centres change.
+        #if targetEnvironment(simulator)
+        let split=width*height>1_100_000 && width%2==0 && height%2==0 ? 2:1
+        let maxSamples=width*height>3_000_000 ? 1:2
+        #else
+        let split=width*height>3_000_000 && width%2==0 && height%2==0 ? 2:1
         let maxSamples=width*height>3_000_000 ? 2:4
+        #endif
+        divisions=split
+        let tileWidth=width/split,tileHeight=height/split
+        if split>1 {
+            let buffer=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.bgra8Unorm,width:tileWidth,
+                                                                height:tileHeight,mipmapped:false)
+            buffer.usage = .renderTarget
+            buffer.storageMode = .private
+            guard let texture=gpu.makeTexture(descriptor:buffer) else {throw ModelError.movie}
+            patch=texture
+        } else {patch=nil}
         let sampleCount = gpu.supportsTextureSampleCount(maxSamples) ? maxSamples:1
         let spec = MTLRenderPipelineDescriptor()
         spec.vertexFunction = vertex
@@ -54,7 +77,7 @@ final class OrbitRenderer {
         layer.destinationAlphaBlendFactor = .oneMinusSourceAlpha
         labelPipeline=try gpu.makeRenderPipelineState(descriptor:overlay)
         func target(_ format: MTLPixelFormat) throws -> MTLTexture {
-            let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat:format,width:width,height:height,mipmapped:false)
+            let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat:format,width:tileWidth,height:tileHeight,mipmapped:false)
             if sampleCount>1 { desc.textureType = .type2DMultisample }
             desc.sampleCount = sampleCount
             // The depth and multisample buffers are transient on tile GPUs.
@@ -74,6 +97,11 @@ final class OrbitRenderer {
         state.isDepthWriteEnabled = true
         guard let test = gpu.makeDepthStencilState(descriptor:state) else { throw ModelError.movie }
         depthState = test
+        let markState=MTLDepthStencilDescriptor()
+        markState.depthCompareFunction = .always
+        markState.isDepthWriteEnabled=false
+        guard let mark=gpu.makeDepthStencilState(descriptor:markState) else {throw ModelError.movie}
+        overlayState=mark
         if let source=reusing,source.modelID==modelID,source.vertices.device === gpu {
             vertices=source.vertices
             indices=source.indices
@@ -143,11 +171,14 @@ final class OrbitRenderer {
     }
 
     func render(into texture: MTLTexture, command: MTLCommandBuffer, fraction: Float,
-                view:Orbit.Camera?=nil,look:FilmLook=FilmLook()) throws {
-        guard texture.width==width && texture.height==height else {throw ModelError.movie}
+                view:Orbit.Camera?=nil,look:FilmLook=FilmLook(),tile:Int=0) throws {
+        guard texture.width==width && texture.height==height,tile>=0 && tile<tileCount else {throw ModelError.movie}
+        let x=tile%divisions,y=tile/divisions
+        var transform=SIMD4<Float>(Float(divisions),Float(divisions),Float(divisions-1-2*x),Float(1-divisions+2*y))
+        let target=patch ?? texture
         let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = samples ?? texture
-        if samples != nil { pass.colorAttachments[0].resolveTexture = texture }
+        pass.colorAttachments[0].texture = samples ?? target
+        if samples != nil { pass.colorAttachments[0].resolveTexture = target }
         pass.colorAttachments[0].loadAction = .clear
         pass.colorAttachments[0].storeAction = samples == nil ? .store : .multisampleResolve
         let bg=look.background
@@ -164,9 +195,10 @@ final class OrbitRenderer {
         encoder.setRenderPipelineState(pipeline)
         encoder.setDepthStencilState(depthState)
         encoder.setCullMode(.none)
-        encoder.setViewport(MTLViewport(originX:0,originY:0,width:Double(width),height:Double(height),znear:0,zfar:1))
+        encoder.setViewport(MTLViewport(originX:0,originY:0,width:Double(target.width),height:Double(target.height),znear:0,zfar:1))
         encoder.setVertexBuffer(vertices,offset:0,index:0)
         encoder.setVertexBytes(&camera,length:MemoryLayout<Orbit.Camera>.stride,index:1)
+        encoder.setVertexBytes(&transform,length:MemoryLayout<SIMD4<Float>>.stride,index:2)
         encoder.setFragmentTexture(atlas,index:0)
         var fade=look.normalAmount
         encoder.setFragmentBytes(&fade,length:MemoryLayout<Float>.stride,index:0)
@@ -178,11 +210,19 @@ final class OrbitRenderer {
         if look.stamp {
             var size=SIMD2<Float>(Float(width),Float(height))
             encoder.setRenderPipelineState(labelPipeline)
-            encoder.setDepthStencilState(nil)
+            encoder.setDepthStencilState(overlayState)
             encoder.setVertexBytes(&size,length:MemoryLayout<SIMD2<Float>>.stride,index:0)
             encoder.setFragmentTexture(label,index:0)
             encoder.drawPrimitives(type:.triangleStrip,vertexStart:0,vertexCount:4)
         }
         encoder.endEncoding()
+        if let patch {
+            guard let transfer=command.makeBlitCommandEncoder() else {throw ModelError.movie}
+            transfer.copy(from:patch,sourceSlice:0,sourceLevel:0,sourceOrigin:MTLOrigin(x:0,y:0,z:0),
+                          sourceSize:MTLSize(width:patch.width,height:patch.height,depth:1),
+                          to:texture,destinationSlice:0,destinationLevel:0,
+                          destinationOrigin:MTLOrigin(x:x*patch.width,y:y*patch.height,z:0))
+            transfer.endEncoding()
+        }
     }
 }

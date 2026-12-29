@@ -33,12 +33,20 @@ final class FilmScene {
         var surface:CVMetalTexture?
         let rc=CVMetalTextureCacheCreateTextureFromImage(nil,textureCache,pixel,nil,.bgra8Unorm,
                                                          renderer.width,renderer.height,0,&surface)
-        guard rc==kCVReturnSuccess,let surface,let target=CVMetalTextureGetTexture(surface),
-              let command=queue.makeCommandBuffer() else {throw ModelError.movie}
-        try renderer.render(into:target,command:command,fraction:fraction,view:pose,look:look)
-        command.commit()
-        withExtendedLifetime(surface) {command.waitUntilCompleted()}
-        guard command.status == .completed else {throw ModelError.interrupted}
+        guard rc==kCVReturnSuccess,let surface,let target=CVMetalTextureGetTexture(surface) else {throw ModelError.movie}
+        for tile in 0..<renderer.tileCount {
+            try Task.checkCancellation()
+            guard let command=queue.makeCommandBuffer() else {throw ModelError.movie}
+            try renderer.render(into:target,command:command,fraction:fraction,view:pose,look:look,tile:tile)
+            command.commit()
+            withExtendedLifetime(surface) {command.waitUntilCompleted()}
+            guard command.status == .completed else {
+                #if targetEnvironment(simulator) && DEBUG
+                if let error=command.error {throw error}
+                #endif
+                throw ModelError.interrupted
+            }
+        }
     }
 }
 

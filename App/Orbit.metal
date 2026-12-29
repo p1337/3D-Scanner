@@ -11,7 +11,8 @@ struct OrbitVertex {
 };
 vertex OrbitVertex orbitVertex(uint index [[vertex_id]],
                                device const float *data [[buffer(0)]],
-                               constant OrbitCamera& camera [[buffer(1)]]) {
+                               constant OrbitCamera& camera [[buffer(1)]],
+                               constant float4& tile [[buffer(2)]]) {
     const bool photo=camera.up.w>0.5f;
     device const float* p=data+index*(photo?8:10);
     const float3 relative=float3(p[0],p[1],p[2])-camera.eye.xyz;
@@ -21,6 +22,7 @@ vertex OrbitVertex orbitVertex(uint index [[vertex_id]],
     OrbitVertex out;
     out.position=float4(camera.right.w*dot(relative,x),camera.right.w*camera.eye.w*dot(relative,y),
                         depth-camera.forward.w,depth);
+    out.position.xy=out.position.xy*tile.xy+tile.zw*out.position.w;
     out.normal=float3(dot(normal,x),dot(normal,y),-dot(normal,z));
     out.photograph=photo?1.0f:0.0f;
     out.uv=photo?float2(p[6],1.0f-p[7]):float2(0);
@@ -53,13 +55,15 @@ struct StudioLabel {
     float2 uv;
 };
 
-vertex StudioLabel studioLabelVertex(uint i [[vertex_id]],constant float2& size [[buffer(0)]]) {
+vertex StudioLabel studioLabelVertex(uint i [[vertex_id]],constant float2& size [[buffer(0)]],
+                                     constant float4& tile [[buffer(2)]]) {
     const float2 uv=float2(float(i&1u),float(i>>1u));
     const float side=min(size.x,size.y);
     const float2 box=float2(.232f,.0435f)*side;
     const float2 origin=size-box-float2(.038f,.032f)*side;
     const float2 xy=(origin+box*uv)/size;
-    return {float4(xy.x*2.f-1.f,1.f-xy.y*2.f,0.f,1.f),uv};
+    const float2 clip=float2(xy.x*2.f-1.f,1.f-xy.y*2.f);
+    return {float4(clip*tile.xy+tile.zw,0.f,1.f),uv};
 }
 
 fragment float4 studioLabelFragment(StudioLabel in [[stage_in]],texture2d<float> mark [[texture(0)]]) {

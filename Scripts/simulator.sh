@@ -56,7 +56,11 @@ xcrun simctl launch --terminate-running-process "$device" "$bundle" "--rs-test-$
         if test -f "$root/$mode.ready" || test -f "$root/error.txt"; then break; fi
         sleep 1
     done
-    if test -f "$root/error.txt"; then cat "$root/error.txt"; exit 1; fi
+    if test -f "$root/error.txt"; then
+        cat "$root/error.txt"
+        if [[ "$mode" == studio && -d "$root/export" ]]; then cp -R "$root/export" QA/; fi
+        exit 1
+    fi
     # First-boot system banners can obscure the navigation title.
     if [[ "$mode" == vision || "$mode" == flight ]]; then sleep 12; fi
     for attempt in 1 2 3 4; do
@@ -68,7 +72,11 @@ xcrun simctl launch --terminate-running-process "$device" "$bundle" "--rs-test-$
             exit 1
         fi
     done
-    if test -f "$root/error.txt"; then cat "$root/error.txt"; exit 1; fi
+    if test -f "$root/error.txt"; then
+        cat "$root/error.txt"
+        if [[ "$mode" == studio && -d "$root/export" ]]; then cp -R "$root/export" QA/; fi
+        exit 1
+    fi
     if ! test -f "$root/$mode.ready"; then
         xcrun simctl spawn "$device" log show --last 2m --predicate 'process == "RaumScan"' --style compact | tail -60
         find "$HOME/Library/Logs/DiagnosticReports" -name 'RaumScan*.ips' -exec head -c 4200 '{}' \;
