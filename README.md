@@ -18,6 +18,8 @@ Kostenlose native iPhone-App ab iOS 17. Der Scan, die Bilderkennung, die Modellb
 
 ## Im Dunkeln scannen
 
+Ein [simulierter Tiefenscan](https://p1337.github.io/3D-Scanner/demo/Dunkel.raumscan) mit 156.245 Punkten und fünf Tiefenbildern lässt sich über **Projekte → Dateien → Projekt aus Datei laden** einlesen. Ist die automatische Sicherung aktiviert, heißt der Menüpunkt **Auto**.
+
 * Oben links **LiDAR S/W** wählen, rechts oben bei Bedarf die Taschenlampe einschalten. Nahe Flächen erscheinen hell, entfernte dunkel. Die Vorschau schattiert lokale Flächenneigungen. Der gespeicherte Tiefenwert bleibt metrisch.
 * Im Modus **Auto** wertet die App die Kamerahelligkeit aus. Bei schwachem Licht zeigt sie ein Tiefenbild. Bleibt die Tiefe bei Dunkelheit aus oder liefert die Kamera keine Bilder, kann sie vor Scanbeginn zum direkten LiDAR-Zugriff wechseln. **Auto** schaltet zurück zur Kamera mit Farbaufnahme.
 * Für einen stabilen geometrischen Abgleich langsam um eine Ecke oder ein Objekt mit mehreren Kanten gehen. Eine glatte Wand allein bestimmt die Bewegung längs der Wand nicht eindeutig. Bei zu wenig Struktur verwirft die App den neuen Standpunkt. Zum zuletzt erfassten Bereich zurückkehren.
@@ -61,11 +63,19 @@ Mit **Grundriss und Schnitt** entsteht ein horizontales oder vertikales Schnittb
 4. Über das Teilen-Symbol maßstäblich als A4-PDF exportieren. Für den angegebenen Maßstab mit 100 % ohne Seitenanpassung drucken. Als Bild wird ein PNG erzeugt.
 5. Die DXF-Datei enthält Meter. **Flach** legt die Projektion in Z = 0 ab. **Im 3D-Projekt** erhält die Lage im gemeinsamen System der Punktwolke und projiziert alle Punkte auf die Schnittebene. Die Layer RS_POINTS, RS_EDGES, RS_MEASURE und RS_ORIGIN trennen Projektionspunkte, erkannte Linien, Messkette und Projektnullpunkt.
 
+## Zwei IFC4-Exporte
+
+* **Exportieren → IFC4 · 3D-Referenz für BIM** erzeugt ein trianguliertes Referenzobjekt aus der aktuellen Oberfläche. Die Farbe jeder Fläche stammt aus den Punktfarben. IFC-Programme können die Farbtabelle ignorieren. Eine Fototextur ist in USDZ, GLB und OBJ verfügbar.
+* **Grundriss und Schnitt → Grundriss → Umriss schließen → Wände und Öffnungen** erzeugt einen Innenraum mit ebenem Boden, konstanter Höhe und optionalen Wänden. Bodenhöhe relativ zum Ursprung und lichte Höhe prüfen. Wandstärke in Metern nach außen eingeben. 15 cm sind ein Startwert. Ein Innenscan allein kann die Wandstärke nicht messen.
+* Unter **Öffnungen** eine Wand wählen oder **Öffnungen suchen** antippen. Vorschläge einzeln bestätigen und Breite, Höhe, Brüstung und Abstand zum Wandanfang prüfen. Fehlende Messungen an Glas oder hinter Möbeln können wie Öffnungen aussehen. Öffnungen werden als Aussparungen erzeugt. Türblätter und Rahmen sind keine Messdaten.
+* Als IFC4 exportieren oder **Übernehmen** wählen und den Grundriss sichern. Die Parameter werden mit der Ansicht gespeichert. [Atelier mit Öffnungen](https://p1337.github.io/3D-Scanner/demo/Atelier.raumscan) und [IFC-Beispiel](https://p1337.github.io/3D-Scanner/demo/Atelier-BIM.ifc) verwenden denselben Ursprung. Die zwei Öffnungen im Beispiel messen 0,90 × 2,12 m und 1,82 × 1,34 m. Der Innenraum umfasst 50,544 m³. Den Export als IFC verknüpfen und die Lage kontrollieren.
+
 ## Export für Revit und andere Programme
 
 | Ziel | Format und Bezug |
 | --- | --- |
 | Autodesk ReCap und Revit | E57 mit RGB oder ASCII-PTS mit XYZ, Intensitätsplatzhalter 0 und RGB. Meter, Z nach oben |
+| BIM-Referenz oder Raum | IFC4 mit Dreiecksnetz oder Wänden, Öffnungen und Raumvolumen. Meter, Z nach oben |
 | CloudCompare | RGB-PLY oder E57, Meter, Z nach oben |
 | Apple Quick Look und AR | USDZ mit Farbtextur, Meter, Y nach oben |
 | 3D-Austausch | GLB (glTF 2.0) oder ZIP mit OBJ, MTL und PNG. Meter, Y nach oben |
@@ -82,6 +92,8 @@ Mit **Grundriss und Schnitt** entsteht ein horizontales oder vertikales Schnittb
 **3D-Druck** unter Exportieren öffnen. Vorher Unterlage und Umgebung wegschneiden. Die gewünschte Höhe in Millimetern eintragen und bei Bedarf einen runden oder quadratischen Sockel ergänzen. Die App rekonstruiert einen geschlossenen Körper, entfernt kleinere getrennte Teile und verbindet den Sockel mit dem Hauptkörper. Fehlende Messungen werden angenähert. Feine Strukturen und Öffnungen können sich dabei ändern. Vor dem Druck Maße, Standfestigkeit, Stützen und Überhänge im Slicer prüfen.
 
 ## Projekte, iCloud Drive und Datenschutz
+
+Bis zu 400 MB lokale Modellspeicherung beschleunigen das erneute Öffnen. Die App prüft die Messdaten, den Zuschnitt und die Rechenparameter beim Laden. Bei wenig Platz, einer beschädigten Datei oder einer Löschung durch iOS steht die Punktwolke weiterhin zur Verfügung. Tippe unter dem 3D-Modell auf **Modell lokal zwischengespeichert**, um den Eintrag zu entfernen. Beim Löschen oder Auslagern eines Projekts wird er ebenfalls entfernt. Eine Sicherung enthält alle Quelldaten, der Zwischenspeicher wird nicht übertragen.
 
 Projekte liegen im App-Speicher. **Projekte → Dateien** öffnet die Ordnerwahl. Ein privater Ordner in iCloud Drive ermöglicht Sicherungen ohne app-eigenen iCloud-Container. Ein Projekt lange drücken, um es einzeln zu sichern oder auszulagern. Automatische Sicherungen aktualisieren die Kopie unter der Projekt-ID. Das zusätzliche automatische Auslagern erfordert einen bestätigten iCloud-Upload und einen erfolgreichen Vergleich aller Daten beim nächsten Öffnen der Übersicht. Bei anderen Dateidiensten kann die App nur die lokale Datei vergleichen. Die Wiederherstellung erzeugt eine neue Projekt-ID. iOS-Gerätebackups können ebenfalls App-Dokumente enthalten.
 
@@ -100,12 +112,20 @@ Ein Ad-hoc-Build braucht ein gültiges Profil und eine dazu passende Apple-Distr
 
 ### Lokale Regressionsprüfungen
 
-Swift, Python 3, C++17 und zlib werden vorausgesetzt. Für die externen Dateileser werden je nach Test NumPy, Pillow, pye57, usd-core, trimesh, lib3mf, ezdxf und plyfile benötigt. Für die glTF-Prüfung dient das npm-Paket gltf-validator.
+Swift, Python 3, C++17 und zlib werden vorausgesetzt. Für die externen Dateileser werden je nach Test NumPy, IfcOpenShell, Pillow, pye57, usd-core, trimesh, lib3mf, ezdxf und plyfile benötigt. Für die glTF-Prüfung dient das npm-Paket gltf-validator.
 
 ```sh
 swiftc App/Cloud.swift App/Draft.swift Tests/main.swift -o /tmp/raumcheck
 /tmp/raumcheck
 bash Tests/data.sh
+bash Tests/cache.sh
+bash Tests/replay.sh docs/demo/Dunkel.raumscan
+root="$(mktemp -d)"
+bash Tests/ifc.sh "$root/mesh"
+python3 Tests/ifc.py "$root/mesh"
+bash Tests/room.sh "$root/room"
+python3 Tests/room_ifc.py "$root/room"
+python3 Tests/register.py
 bash Tests/replay.sh App/Assets.xcassets/Practice.dataset/Orbit.raumscan
 python3 Tests/odometry.py
 python3 Tests/frame_pixels.py
