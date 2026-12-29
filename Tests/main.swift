@@ -67,6 +67,19 @@ func testAdaptiveRoom() throws {
         source.insert(v,color:SIMD3<UInt8>(17,34,UInt8(i&255)))
     }
     precondition(source.needsSpace(for:49_152) && source.points.count==680_000)
+    let sample=source.displaySample()
+    precondition(sample.count<=24576 && sample.count>=12288 && sample.last?.p==source.points.last?.p)
+    precondition(sample.map(\.p)==source.displaySample().map(\.p))
+    precondition(source.displaySample(limit:13).count<=13)
+    precondition(Cloud().displaySample().isEmpty)
+    var offsets=Set<Int>()
+    for p in sample {
+        let i=Int(p.p.x/0.005)+850*Int(p.p.y/0.005)
+        precondition(source.points[i].p==p.p && source.points[i].rgb==p.rgb)
+        offsets.insert(i%32)
+    }
+    precondition(offsets.count==32)
+    print("Display sample",sample.count,"points from",source.points.count,"measured colors, stable sample")
     let room = try Draft(radius:nil,location:nil,voxel:source.voxel)
     let id = room.project.id
     defer { try? FileManager.default.removeItem(at:room.project.folder) }

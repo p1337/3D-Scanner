@@ -83,6 +83,7 @@ struct Capture: View {
     @AppStorage("darkFallback") private var fallback = true
     @AppStorage("trackingFeedback") private var feedback = true
     @AppStorage("showMap") private var map = true
+    @AppStorage("orbitOverview") private var orbitOverview = true
     @AppStorage("forceGray") private var forceGray = false
     @AppStorage("depthFilter") private var depthFilter = DepthFilter.automatic
     @AppStorage("adaptiveRoom") private var adaptiveRoom = true
@@ -163,7 +164,12 @@ struct Capture: View {
             if scanner.busy { ProgressView().padding(20).background(.regularMaterial, in: Circle()) }
         }
         .disabled(scanner.busy)
-        .onAppear { scanner.prepare() }
+        .onAppear {
+            scanner.setOverview(map && orbitOverview)
+            scanner.prepare()
+        }
+        .onChange(of:map) { _, enabled in scanner.setOverview(enabled && orbitOverview) }
+        .onChange(of:orbitOverview) { _, enabled in scanner.setOverview(map && enabled) }
         .onDisappear { scanner.close() }
         .onChange(of:phase) { _, state in
             if state == .background {
@@ -214,7 +220,15 @@ struct Capture: View {
                             Text("100 %").tag(1.0)
                         }.pickerStyle(.segmented)
                         Toggle("Bei Dunkelheit oder Bildausfall zu LiDAR wechseln",isOn:$fallback)
-                        Toggle("Karte beim Scannen",isOn:$map)
+                        Toggle("Scanübersicht anzeigen",isOn:$map)
+                        if map {
+                            Picker("Ansicht",selection:$orbitOverview) {
+                                Text("3D").tag(true)
+                                Text("Karte").tag(false)
+                            }.pickerStyle(.segmented)
+                            Text("Im 3D-Fenster zum Drehen wischen, mit zwei Fingern zoomen und zum Zurücksetzen doppelt tippen. Mit einem Tipp auf die Uhr blendest du das Fenster aus.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
                         Toggle("Haptik bei Trackingverlust und Rückkehr",isOn:$feedback)
                         Toggle("Immer S/W-Tiefenbild",isOn:$forceGray).disabled(scanner.direct)
                         Toggle("Objekt mit Vision freistellen",isOn:$useVision).disabled(room || scanner.direct)

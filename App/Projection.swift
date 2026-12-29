@@ -124,7 +124,10 @@ final class DepthProjector {
         encoder.setBytes(&uniforms,length:MemoryLayout<ProjectionParameters>.stride,index:0)
         encoder.setBuffer(output,offset:0,index:1)
         encoder.setBuffer(labels,offset:0,index:2)
-        encoder.dispatchThreads(MTLSize(width:w,height:h,depth:1),threadsPerThreadgroup:MTLSize(width:16,height:8,depth:1))
+        // Group dispatch also supports simulator GPUs without non-uniform
+        // threadgroups. projectDepth already rejects padded coordinates.
+        encoder.dispatchThreadgroups(MTLSize(width:(w+15)/16,height:(h+7)/8,depth:1),
+                                     threadsPerThreadgroup:MTLSize(width:16,height:8,depth:1))
         encoder.endEncoding()
         command.commit()
         withExtendedLifetime(references) { command.waitUntilCompleted() }

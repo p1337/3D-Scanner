@@ -14,6 +14,7 @@ struct ScanMap {
     var target: SIMD2<Float>?
     var duration = 0
     var sweep: UInt32?
+    var spatial: LiveCloud?
 
     mutating func update(_ cloud: Cloud, transform: simd_float4x4, seconds: Double) {
         camera = SIMD2(transform[3].x,transform[3].z)
@@ -50,6 +51,8 @@ struct ScanMap {
 struct ScanGuide: View {
     let map: ScanMap
     @State private var compact = false
+    @State private var enlarged = false
+    @AppStorage("orbitOverview") private var spatial = true
 
     private var drawing: some View {
         Canvas { context,size in
@@ -102,49 +105,87 @@ struct ScanGuide: View {
         }
     }
 
-    var body: some View {
+    @ViewBuilder private var coverage: some View {
+        if let sweep = map.sweep {
+            HStack(spacing:1) {
+                ForEach(0..<24,id:\.self) { i in
+                    let done = sweep & (UInt32(1)<<i) != 0
+                    Capsule().fill(done ? Color.mint:Color.white.opacity(0.24)).frame(width:3,height:6)
+                }
+            }
+            Text("\(sweep.nonzeroBitCount) / 24 Richtungen").font(.caption2).foregroundStyle(.white)
+        } else if map.target != nil {
+            VStack(spacing:3) {
+                ForEach(0..<3,id:\.self) { row in
+                    HStack(spacing:2) {
+                        Image(systemName:row==0 ? "arrow.down.right":row==1 ? "arrow.right":"arrow.up.right")
+                            .font(.system(size:8,weight:.bold)).foregroundStyle(.white).frame(width:10)
+                        ForEach(0..<12,id:\.self) { i in
+                            let covered = map.coverage.rows[row] & (UInt16(1)<<i) != 0
+                            Capsule().fill(covered ? Color.mint : Color.white.opacity(0.23))
+                                .frame(width:6,height:4)
+                        }
+                    }
+                }
+            }
+            Text("\(map.coverage.directions) / 12 Richtungen").font(.caption2).foregroundStyle(.white)
+            Text(map.coverage.hint).font(.caption2.bold()).foregroundStyle(.mint)
+                .lineLimit(1).minimumScaleFactor(0.75).frame(maxWidth:112)
+        }
+    }
+
+    private var clockButton:some View {
         Button {
             withAnimation(.easeInOut(duration:0.18)) { compact.toggle() }
         } label: {
-            VStack(spacing:6) {
-                HStack(spacing:5) {
-                    Image(systemName:compact ? "map" : "location.north.fill")
-                    Text(String(format:"%02d:%02d",map.duration/60,map.duration%60)).monospacedDigit()
-                }.font(.caption.bold()).foregroundStyle(.white)
+            HStack(spacing:5) {
+                Image(systemName:compact ? "chevron.down" : "chevron.up")
+                Text(String(format:"%02d:%02d",map.duration/60,map.duration%60)).monospacedDigit()
+            }.font(.caption.bold()).foregroundStyle(.white).frame(minWidth:62,minHeight:34)
+                .contentShape(Rectangle())
+        }.accessibilityLabel(compact ? "Scanübersicht öffnen":"Scanübersicht ausblenden")
+    }
+
+    var body: some View {
+        VStack(spacing:5) {
+            HStack(spacing:7) {
+                clockButton
                 if !compact {
-                    drawing.frame(width:112,height:110).clipped()
-                    if let sweep = map.sweep {
-                        HStack(spacing:1) {
-                            ForEach(0..<24,id:\.self) { i in
-                                let done = sweep & (UInt32(1)<<i) != 0
-                                Capsule().fill(done ? Color.mint:Color.white.opacity(0.24)).frame(width:3,height:6)
-                            }
-                        }
-                        Text("\(sweep.nonzeroBitCount) / 24 Richtungen").font(.caption2).foregroundStyle(.white)
-                    } else if map.target != nil {
-                        VStack(spacing:3) {
-                            ForEach(0..<3,id:\.self) { row in
-                                HStack(spacing:2) {
-                                    Image(systemName:row==0 ? "arrow.down.right":row==1 ? "arrow.right":"arrow.up.right")
-                                        .font(.system(size:8,weight:.bold)).foregroundStyle(.white).frame(width:10)
-                                    ForEach(0..<12,id:\.self) { i in
-                                        let covered = map.coverage.rows[row] & (UInt16(1)<<i) != 0
-                                        Capsule().fill(covered ? Color.mint : Color.white.opacity(0.23))
-                                            .frame(width:6,height:4)
-                                    }
-                                }
-                            }
-                        }
-                        Text("\(map.coverage.directions) / 12 Richtungen").font(.caption2).foregroundStyle(.white)
-                        Text(map.coverage.hint).font(.caption2.bold()).foregroundStyle(.mint)
-                            .lineLimit(1).minimumScaleFactor(0.75).frame(maxWidth:112)
-                    }
+                    Button { enlarged.toggle() } label:{
+                        Image(systemName:enlarged ? "arrow.down.right.and.arrow.up.left":"arrow.up.left.and.arrow.down.right")
+                            .font(.caption.bold()).foregroundStyle(.white)
+                            .frame(width:38,height:34).contentShape(Rectangle())
+                    }.accessibilityLabel(enlarged ? "Übersicht verkleinern":"Übersicht vergrößern")
                 }
-            }.padding(compact ? 12 : 9)
-             .background(.black.opacity(0.68),in:RoundedRectangle(cornerRadius:16))
-             .overlay(RoundedRectangle(cornerRadius:16).stroke(.white.opacity(0.18)))
-        }.buttonStyle(.plain)
-         .accessibilityLabel("Scanübersicht")
-         .accessibilityHint(compact ? "Karte einblenden" : "Karte verkleinern")
+            }
+            if !compact {
+                Group {
+                    if spatial,let cloud=map.spatial {
+                        LiveOrbit(sample:cloud)
+                            .accessibilityLabel("3D-Vorschau deiner Punktwolke")
+                            .accessibilityHint("Zum Drehen wischen, zum Zurücksetzen doppelt tippen")
+                    } else { drawing }
+                }
+                .frame(width:enlarged ? 222:132,height:enlarged ? 215:125)
+                .clipShape(RoundedRectangle(cornerRadius:10))
+                HStack(spacing:4) {
+                    switcher("3D",true)
+                    switcher("Karte",false)
+                }
+                coverage
+            }
+        }.padding(.horizontal,9).padding(.bottom,compact ? 2:10).padding(.top,3)
+            .background(.black.opacity(0.75),in:RoundedRectangle(cornerRadius:16))
+            .overlay(RoundedRectangle(cornerRadius:16).stroke(.white.opacity(0.18)))
+            .buttonStyle(.plain)
+    }
+
+    private func switcher(_ title:String,_ look:Bool) -> some View {
+        let chosen=look==spatial
+        return Button { spatial=look } label:{
+            Text(title).font(.caption.bold()).frame(width:enlarged ? 95:62,height:32)
+                .foregroundStyle(chosen ? Color.black:Color.white)
+                .background(chosen ? Color.mint:Color.white.opacity(0.12),in:Capsule())
+        }.accessibilityAddTraits(chosen ? .isSelected:[])
     }
 }

@@ -280,6 +280,27 @@ final class Cloud {
         extent.add(p)
     }
 
+    /// One repeatable selection per power-of-two bucket. Varying the
+    /// offset avoids stripes on regular depth maps. A growing cloud does
+    /// not reshuffle earlier selections until the sample pitch changes.
+    func displaySample(limit:Int = 24576) -> [Point] {
+        let n=points.count
+        guard limit>1,n>0 else {return []}
+        if n<=limit {return Array(points[0..<n])}
+        var stride=1
+        while (n+stride-1)/stride>limit {stride*=2}
+        var result=[Point]()
+        result.reserveCapacity((n+stride-1)/stride)
+        var base=0,state:UInt32=0x638d5a91
+        while base<n {
+            state = state &* 1664525 &+ 1013904223
+            let sample = base + (Int(state>>8) & (stride-1))
+            result.append(points[base+stride>=n ? n-1 : sample])
+            base+=stride
+        }
+        return result
+    }
+
     /// Leave space for the next depth map. Rounding down onto an aligned
     /// coarser grid keeps one original measurement in each cell. It must not
     /// move points toward the middle of a wall or change the scan's origin.

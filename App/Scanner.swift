@@ -55,7 +55,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     init(forceDirect: Bool = false) {
         let explicit = UserDefaults.standard.bool(forKey:"directLiDAR")
         #if targetEnvironment(simulator) && DEBUG
-        direct = Fixture.mode == "depth" || Fixture.mode == "darkScan" || Fixture.mode == "pivot" || explicit || forceDirect
+        direct = Fixture.mode == "depth" || Fixture.mode == "darkScan" || Fixture.mode == "pivot" || Fixture.mode == "liveColor" || explicit || forceDirect
         #else
         direct = explicit || forceDirect
         #endif
@@ -136,6 +136,11 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     @Published private(set) var health = FeedHealth(started:ProcessInfo.processInfo.systemUptime)
     private var firstScanTime: Double?
     private var guide = ScanMap()
+    private var liveOrbit = true
+
+    func setOverview(_ enabled:Bool) {
+        queue.async { self.liveOrbit=enabled }
+    }
     private var lastMap = -Double.infinity
     @Published var scanMap: ScanMap?
     @Published var switchSuggested = false
@@ -182,6 +187,10 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         guard !visible else { return }
         visible = true
         #if targetEnvironment(simulator) && DEBUG
+        if Fixture.mode == "liveColor" {
+            Task { @MainActor in await self.exerciseColorSession() }
+            return
+        }
         if Fixture.mode == "pivot" {
             Task { @MainActor in await self.exercisePivotSession() }
             return
@@ -790,13 +799,14 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         lastRender = time
         if time-lastMap>=0.25 && !hot {
             guide.sweep = pivot?.coverage
+            guide.spatial = liveOrbit ? LiveCloud(cloud,pose:transform,gray:input==nil) : nil
             guide.update(cloud,transform:transform,seconds:time-(firstScanTime ?? time))
             lastMap = time
             let sample = guide
             DispatchQueue.main.async { self.scanMap = sample }
         }
         let batch = cloud.points[chunkStart..<n]
-        let object = batch.isEmpty ? nil : geometry(batch,voxel:cloud.voxel,depthOnly:direct)
+        let object = batch.isEmpty ? nil : geometry(batch,voxel:cloud.voxel,depthOnly:input==nil)
         let seal = batch.count >= 24_000
         if seal { chunkStart = n }
         let visual: simd_float4x4 = ar.map { simd_mul($0,transform.inverse) } ?? matrix_identity_float4x4
@@ -826,6 +836,50 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
 #if targetEnvironment(simulator) && DEBUG
 extension Scanner {
     @MainActor
+    private func exerciseColorSession() async {
+        do {
+            let example=try await Practice.open(reusing:[])
+            let files=try example.frames()
+            let first=try Fixture.ColorFrame(files[0])
+            let comparison=try first.compare()
+            view.scene?.rootNode.addChildNode(cloudRoot)
+            process(depth:first.image,input:first.input,ar:first.transform,reliable:true,time:1,hot:false)
+            await withCheckedContinuation { wait in DispatchQueue.main.async {wait.resume()} }
+            guard ready else {throw ScanError.empty}
+            start(radius:0.5,spacing:0.0035,vision:false,frequency:2,adaptive:false)
+            for file in files {
+                let frame=try Fixture.ColorFrame(file)
+                await withCheckedContinuation { wait in
+                    queue.async {
+                        self.process(depth:frame.image,input:frame.input,ar:frame.transform,reliable:true,
+                                     time:frame.time,hot:false,photo:frame.input.color)
+                        _ = self.recorder?.finish()
+                        DispatchQueue.main.async {wait.resume()}
+                    }
+                }
+            }
+            guard count>21500,savedImages==28,let map=scanMap,let cloud=map.spatial,cloud.object,
+                  cloud.count>10000,cloud.count<=24576,map.coverage.directions>=10 else {
+                Fixture.report("Incomplete RGB · \(count) points · \(savedImages) frames · \(scanMap?.coverage.directions ?? 0) directions · \(status)",error:true)
+                return
+            }
+            save { project in
+                self.busy=false
+                do {
+                    let points=try project.load()
+                    let frames=try project.frames().map{try $0.header()}
+                    let orange=points.filter{Int($0.rgb.x)-Int($0.rgb.z)>80}.count
+                    guard orange>1500,frames.count==28,frames.allSatisfy({!$0.gray && $0.hasImage && $0.viaAR}) else {throw RecordIssue.corrupt}
+                    let dir=Project.root.appendingPathComponent("export")
+                    try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+                    try ProjectBackup.write(project,to:dir.appendingPathComponent("LiveColor.raumscan"))
+                    Fixture.report("RGB · \(points.count) points · \(orange) orange · \(frames.count) JPEG · \(map.coverage.directions) directions · \(comparison)")
+                } catch {Fixture.report(String(describing:error),error:true)}
+            }
+        } catch {Fixture.report(String(describing:error),error:true)}
+    }
+
+    @MainActor
     private func exercisePivotSession() async {
         do {
             try Fixture.testMotion()
@@ -851,7 +905,7 @@ extension Scanner {
                 Fixture.report("Incomplete pivot · \(count) points · \(savedImages) frames · \(status)",error:true)
                 return
             }
-            togglePoints()
+            guard scanMap?.spatial?.object == false else {throw RecordIssue.corrupt}
             save { project in
                 self.busy = false
                 do {

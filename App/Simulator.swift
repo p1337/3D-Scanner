@@ -242,7 +242,7 @@ struct SimulatorHarness: View {
     @State private var message = "Testdaten werden angelegt"
     var body: some View {
         Group {
-            if Fixture.mode == "depth" || Fixture.mode == "darkScan" || Fixture.mode == "pivot" { ScannerHome() }
+            if Fixture.mode == "depth" || Fixture.mode == "darkScan" || Fixture.mode == "pivot" || Fixture.mode == "liveColor" { ScannerHome() }
             else if let test {
                 switch Fixture.mode {
                 case "cleanup": CleanupStudio(project:.constant(test),points:points)
@@ -283,7 +283,7 @@ struct SimulatorHarness: View {
             } else { ProgressView(message) }
         }.environmentObject(storage).preferredColorScheme(.dark).tint(.mint)
         .task {
-            guard Fixture.mode != "depth" && Fixture.mode != "darkScan" && Fixture.mode != "pivot" else { return }
+            guard Fixture.mode != "depth" && Fixture.mode != "darkScan" && Fixture.mode != "pivot" && Fixture.mode != "liveColor" else { return }
             do {
                 let project: Project
                 if Fixture.mode=="photos" { project = try Fixture.photos() }
