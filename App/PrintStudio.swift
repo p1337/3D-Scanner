@@ -18,6 +18,7 @@ struct PrintSettings: Equatable {
     var width: Double
     var detail = 1
     var bridge = 1
+    var colors = 0
     var plan: RSPrintPlan {
         RSPrintPlan(objectHeightMM:Float(height),baseHeightMM:Float(thickness),
                     baseWidthMM:Float(width),baseShape:Int32(base),detail:Int32(detail),bridge:Int32(bridge))
@@ -30,6 +31,7 @@ struct PrintSettings: Equatable {
 final class PrintObject: Identifiable {
     let id = UUID()
     let data: RSPrint
+    let materials: PrintMaterials?
     let settings: PrintSettings
 
     init(points: [Point], spacing: Float, settings: PrintSettings) throws {
@@ -41,15 +43,36 @@ final class PrintObject: Identifiable {
             xyz.append(value.p.y)
             xyz.append(value.p.z)
         }
-        let result = rsPrintable(xyz,Int32(points.count),spacing,settings.plan)
+        let result: RSPrint
+        if settings.colors>0 {
+            var rgb = [UInt8]()
+            rgb.reserveCapacity(points.count*3)
+            for p in points {rgb.append(p.rgb.x);rgb.append(p.rgb.y);rgb.append(p.rgb.z)}
+            result = rsPrintableRGB(xyz,rgb,Int32(points.count),spacing,settings.plan,Int32(settings.colors))
+        } else {
+            result = rsPrintable(xyz,Int32(points.count),spacing,settings.plan)
+        }
         guard result.closed==1, result.surface.owner != nil else { throw PrintFailure.empty }
+        let mapped = PrintMaterials(result)
+        guard settings.colors==0 || mapped != nil else {
+            rsFreePrint(result)
+            throw PrintFailure.export
+        }
+        self.materials = mapped
         self.data = result
     }
     deinit { rsFreePrint(data) }
 
-    func write(threeMF: Bool) throws -> URL {
+    func write(threeMF: Bool,colors:[UInt8] = []) throws -> URL {
         let url = try exportURL(threeMF ? "3mf" : "stl")
-        let written = threeMF ? rsWrite3MF(data,url.path) : rsWriteSTL(data,url.path)
+        let written: Int32
+        if threeMF,let materials {
+            let n = materials.original.count
+            guard colors.count==n*3 else { throw PrintFailure.export }
+            written = rsWrite3MFRGB(data,url.path,colors,Int32(n))
+        } else {
+            written = threeMF ? rsWrite3MF(data,url.path) : rsWriteSTL(data,url.path)
+        }
         guard written == 1 else { throw PrintFailure.export }
         return url
     }
@@ -57,13 +80,18 @@ final class PrintObject: Identifiable {
 
 struct PrintPreview: UIViewRepresentable {
     let object: PrintObject
+    let colors: [Color]
     func makeUIView(context: Context) -> SCNView {
         let view = SCNView()
         view.backgroundColor = UIColor(red:0.045,green:0.073,blue:0.099,alpha:1)
         let scene = SCNScene()
         view.scene = scene
         let result = object.data
-        scene.rootNode.addChildNode(SCNNode(geometry:ScanModel.geometry(result.surface)))
+        let shape = object.materials?.geometry(result.surface) ?? ScanModel.geometry(result.surface)
+        let body = SCNNode(geometry:shape)
+        body.name = "print"
+        scene.rootNode.addChildNode(body)
+        view.antialiasingMode = .multisampling4X
         illuminate(scene)
         let center = V(0,result.heightMM*0.0005,0)
         let extent = V(result.widthMM,result.heightMM,result.depthMM)*0.001
@@ -81,7 +109,12 @@ struct PrintPreview: UIViewRepresentable {
         view.defaultCameraController.target = SCNVector3(0,center.y,0)
         return view
     }
-    func updateUIView(_ uiView: SCNView,context: Context) {}
+    func updateUIView(_ uiView: SCNView,context: Context) {
+        guard !colors.isEmpty,
+              let materials=uiView.scene?.rootNode.childNode(withName:"print",recursively:false)?.geometry?.materials,
+              materials.count==colors.count else {return}
+        for (i,color) in colors.enumerated() {materials[i].diffuse.contents = UIColor(color)}
+    }
 }
 
 struct PrintStudio: View {
@@ -90,6 +123,7 @@ struct PrintStudio: View {
     private let realHeight: Double
     @State private var settings: PrintSettings
     @State private var object: PrintObject?
+    @State private var colors = [Color]()
     @State private var busy = false
     @State private var note: String?
     @State private var share: SharedFile?
@@ -118,18 +152,28 @@ struct PrintStudio: View {
         Task { @MainActor in
             defer { busy = false }
             do {
-                object = try await Task.detached(priority:.userInitiated) {
+                let printBody = try await Task.detached(priority:.userInitiated) {
                     try PrintObject(points:input,spacing:spacing,settings:plan)
                 }.value
+                colors = printBody.materials?.original ?? []
+                object = printBody
                 #if targetEnvironment(simulator) && DEBUG
-                if Fixture.mode == "print", let object {
+                if Fixture.mode == "colorPrint" {
+                    let bytes = PrintMaterials.rgb(colors)
+                    guard bytes.count==12 else {throw PrintFailure.export}
+                    let dir = Project.root.appendingPathComponent("export")
+                    try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+                    let url = try await Task.detached {try printBody.write(threeMF:true,colors:bytes)}.value
+                    try FileManager.default.copyItem(at:url,to:dir.appendingPathComponent("Orbit-Farbe.3mf"))
+                    Fixture.report("4 materials · \(printBody.data.surface.indexCount/3) facets · \(printBody.data.heightMM) mm · \(bytes)")
+                } else if Fixture.mode == "print", let object {
                     Fixture.report("Closed print body with \(object.data.surface.indexCount/3) triangles")
                 }
                 #endif
             } catch {
                 note = error.localizedDescription
                 #if targetEnvironment(simulator) && DEBUG
-                if Fixture.mode == "print" { Fixture.report(String(describing:error),error:true) }
+                if Fixture.mode == "print" || Fixture.mode == "colorPrint" { Fixture.report(String(describing:error),error:true) }
                 #endif
             }
         }
@@ -140,7 +184,8 @@ struct PrintStudio: View {
         Task { @MainActor in
             defer { busy = false }
             do {
-                let url = try await Task.detached(priority:.userInitiated) { try result.write(threeMF:threeMF) }.value
+                let bytes = PrintMaterials.rgb(colors)
+                let url = try await Task.detached(priority:.userInitiated) { try result.write(threeMF:threeMF,colors:bytes) }.value
                 share = SharedFile(url:url)
             } catch { note = error.localizedDescription }
         }
@@ -185,6 +230,14 @@ struct PrintStudio: View {
                 }
             } header: { Text("Maße und Standfläche") }
             Section {
+                Picker("Farben für 3MF",selection:$settings.colors) {
+                    Text("Ohne").tag(0)
+                    ForEach([2,3,4,5,6,8],id:\.self) { Text("Bis zu \($0)").tag($0) }
+                }
+                if settings.colors>0 {
+                    Text("RaumScan fasst ähnliche Punktfarben zusammen. Die dunkelste Farbe wird auch für den Sockel verwendet. Du kannst die Farben in der Vorschau anpassen.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 Picker("Detailgrad",selection:$settings.detail) {
                     Text("Entwurf").tag(0)
                     Text("Standard").tag(1)
@@ -203,9 +256,10 @@ struct PrintStudio: View {
 
     @ViewBuilder private func review(_ result: PrintObject) -> some View {
         Section {
-            PrintPreview(object:result).id(result.id).frame(height:264).id("review")
+            PrintPreview(object:result,colors:colors).id(result.id).frame(height:264).id("review")
                 .listRowInsets(EdgeInsets())
             Label("Geschlossen · ein Körper",systemImage:"checkmark.seal.fill").foregroundStyle(.mint)
+            if let map = result.materials { SpoolPicker(map:map,colors:$colors) }
             let data = result.data
             Text(String(format:"%.1f × %.1f × %.1f mm",data.widthMM,data.depthMM,data.heightMM))
                 .font(.headline.monospacedDigit())
@@ -232,7 +286,11 @@ struct PrintStudio: View {
             }
             #if targetEnvironment(simulator) && DEBUG
             .onAppear {
-                if Fixture.mode == "print" {
+                if Fixture.mode == "print" || Fixture.mode == "colorPrint" {
+                    if Fixture.mode == "colorPrint" {
+                        settings.colors = 4
+                        settings.width = 72
+                    }
                     settings.base = 1
                     settings.height = 110
                     calculate()

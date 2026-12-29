@@ -25,7 +25,7 @@ bool valid(RSPrint model,const char* path) {
            m.vertices && m.vertexCount>=4 && m.indices && model.volumeCM3>0;
 }
 
-void xml(rs::StreamZip& archive,const RSSurface& m) {
+void xml(rs::StreamZip& archive,const RSSurface& m,RSPrintColors colors) {
     archive.begin("[Content_Types].xml");
     archive.text(R"(<?xml version="1.0" encoding="UTF-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -46,8 +46,22 @@ void xml(rs::StreamZip& archive,const RSSurface& m) {
     s<<R"(<?xml version="1.0" encoding="UTF-8"?>
 <model unit="millimeter" xml:lang="de-DE" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
 <metadata name="Application">RaumScan</metadata>
-<resources><object id="1" type="model" name="RaumScan"><mesh><vertices>
-)";
+<resources>)";
+    const int objectID=colors.count?2:1;
+    if(colors.count) {
+        if(!colors.face || !colors.rgb || colors.count<1 || colors.count>8) throw std::runtime_error("Palette");
+        s<<"<basematerials id=\"1\">\n";
+        for(int i=0;i<colors.count;i++) {
+            const uint8_t* p=colors.rgb+3*i;
+            char hex[9];
+            std::snprintf(hex,sizeof(hex),"#%02X%02X%02X",unsigned(p[0]),unsigned(p[1]),unsigned(p[2]));
+            s<<"<base name=\"Farbe "<<i+1<<"\" displaycolor=\""<<hex<<"\"/>\n";
+        }
+        s<<"</basematerials>\n";
+    }
+    s<<"<object id=\""<<objectID<<"\" type=\"model\" name=\"RaumScan\"";
+    if(colors.count) s<<" pid=\"1\" pindex=\"0\"";
+    s<<"><mesh><vertices>\n";
     for(int i=0;i<m.vertexCount;i++) {
         const auto v=printVertex(m.vertices[i]);
         s<<"<vertex x=\""<<v.x<<"\" y=\""<<v.y<<"\" z=\""<<v.z<<"\"/>\n";
@@ -55,20 +69,35 @@ void xml(rs::StreamZip& archive,const RSSurface& m) {
     }
     s<<"</vertices><triangles>\n";
     for(int i=0;i<m.indexCount;i+=3) {
-        s<<"<triangle v1=\""<<m.indices[i]<<"\" v2=\""<<m.indices[i+1]<<"\" v3=\""<<m.indices[i+2]<<"\"/>\n";
+        s<<"<triangle v1=\""<<m.indices[i]<<"\" v2=\""<<m.indices[i+1]<<"\" v3=\""<<m.indices[i+2]<<"\"";
+        if(colors.count) {
+            int id=colors.face[i/3];
+            if(id>=colors.count) throw std::runtime_error("Material index");
+            s<<" pid=\"1\" p1=\""<<id<<"\"";
+        }
+        s<<"/>\n";
         if(i%12288==12285) archive.flush(s);
     }
-    s<<"</triangles></mesh></object></resources>\n<build><item objectid=\"1\"/></build>\n</model>";
+    s<<"</triangles></mesh></object></resources>\n<build><item objectid=\""<<objectID<<"\"/></build>\n</model>";
     archive.flush(s);
     archive.end();
 }
 }
 
 int32_t rsWrite3MF(RSPrint model,const char *path) {
+    return rsWrite3MFRGB(model,path,nullptr,0);
+}
+
+int32_t rsWrite3MFRGB(RSPrint model,const char *path,const uint8_t* palette,int32_t count) {
     if(!valid(model,path)) return 0;
+    auto colors=rsPrintColors(model);
+    if(palette || count) {
+        if(!palette || count<1 || count!=colors.count) return 0;
+        colors.rgb=palette;
+    }
     try {
         rs::StreamZip package(path);
-        xml(package,model.surface);
+        xml(package,model.surface,colors);
         package.finish();
         return 1;
     } catch(...) { std::remove(path); return 0; }

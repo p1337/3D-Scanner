@@ -10,7 +10,7 @@ name: iOS Simulator
       suite:
         type: choice
         description: Test all views or focus on exports and editing
-        options: [all, editing, controls, fullVideo, live, vision]
+        options: [all, editing, controls, fullVideo, live, vision, printing]
         default: all
 permissions:
   contents: read
@@ -81,6 +81,9 @@ jobs:
         timeout-minutes: 8
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'vision') }}
         run: bash Scripts/simulator.sh privacy
+        timeout-minutes: 8
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'printing') }}
+        run: bash Scripts/simulator.sh colorPrint
         timeout-minutes: 8
       - if: always()
         id: first_upload

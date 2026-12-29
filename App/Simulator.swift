@@ -252,7 +252,7 @@ struct SimulatorHarness: View {
                                 .font(.subheadline.monospacedDigit()).foregroundStyle(.mint)
                         }
                     } else { ProgressView("Textur erstellen …") }
-                case "print": PrintStudio(points:points,voxel:0.004)
+                case "print","colorPrint": PrintStudio(points:points,voxel:test.voxelSize ?? 0.004)
                 case "projects": Library()
                 case "splats": SplatStudio(points:points,project:test)
                 case "photoMeasure":
@@ -295,7 +295,7 @@ struct SimulatorHarness: View {
                     try room.save()
                     project = room
                 }
-                else if ["practice","cleanup","movie","photoModel","movieFull","photoMeasure"].contains(Fixture.mode ?? "") { project = try await Practice.open(reusing:[]) }
+                else if ["practice","cleanup","movie","photoModel","movieFull","photoMeasure","colorPrint"].contains(Fixture.mode ?? "") { project = try await Practice.open(reusing:[]) }
                 else { project = try Fixture.project() }
                 let p = try project.load()
                 points = p

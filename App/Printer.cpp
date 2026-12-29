@@ -1,4 +1,5 @@
 #include "Printer.h"
+#include "PrintColor.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -32,6 +33,7 @@ struct NoSolid {};
 constexpr int maxTriangles=1050000;
 
 struct PrintMesh {
+    printcolor::Palette materials;
     std::vector<RSVertex> vertices;
     std::vector<uint32_t> indices;
     Pt point(int i) const {
@@ -243,7 +245,7 @@ struct Grid {
     }
 };
 
-RSPrint build(const std::vector<Pt>& points,Pt size,float sourcePitch,RSPrintPlan plan,float step) {
+RSPrint build(const std::vector<Pt>& points,Pt size,float sourcePitch,RSPrintPlan plan,float step,const uint8_t* rgb,int limit) {
     auto mesh=std::make_unique<PrintMesh>();
     float thickness=plan.baseShape==0?0:plan.baseHeightMM;
     float requested=plan.baseShape==0?0:plan.baseWidthMM;
@@ -274,9 +276,18 @@ RSPrint build(const std::vector<Pt>& points,Pt size,float sourcePitch,RSPrintPla
     std::vector<uint8_t>().swap(occupied);
     int islands=grid.keepMain();
     int retained=0;
-    for(Pt p:points) {
+    std::unique_ptr<printcolor::Samples> colors;
+    if(rgb) {
+        colors=std::make_unique<printcolor::Samples>();
+        colors->samples.reserve(points.size());
+    }
+    for(size_t i=0;i<points.size();i++) {
+        const auto p=points[i];
         const int x=cx+int(std::lround(p.x/step)),y=floor+int(std::lround(p.y/step)),z=cz+int(std::lround(p.z/step));
-        if(grid.vox[grid.index(x,y,z)]!=0) retained++;
+        if(grid.vox[grid.index(x,y,z)]!=0) {
+            retained++;
+            if(colors) colors->add({p.x,p.y,p.z},rgb+3*i);
+        }
     }
     const float fraction=float(retained)/points.size();
     if(fraction<0.20f) throw NoSolid{};
@@ -316,6 +327,12 @@ RSPrint build(const std::vector<Pt>& points,Pt size,float sourcePitch,RSPrintPla
     std::vector<uint8_t>().swap(grid.vox);
     islands+=mesh->largest();
     mesh->checkEdges();
+    if(colors) {
+        const float baseTop=base?(bottom+base-0.20f)*step:0;
+        mesh->materials=colors->paint(mesh->vertices,mesh->indices,limit,
+                                      {cx*step,floor*step,cz*step},step,baseTop);
+        colors.reset();
+    }
     const float total=size.y+thickness;
     const double volume=mesh->finalize(size.y,thickness,step);
     Bounds actual;
@@ -328,7 +345,7 @@ RSPrint build(const std::vector<Pt>& points,Pt size,float sourcePitch,RSPrintPla
 }
 } // namespace
 
-RSPrint rsPrintable(const float *xyz,int32_t count,float sourcePitch,RSPrintPlan plan) {
+static RSPrint printable(const float *xyz,const uint8_t *rgb,int32_t count,float sourcePitch,RSPrintPlan plan,int limit) {
     if(!xyz || count<24 || count>750000 || !(sourcePitch>=0.0001f && sourcePitch<=0.2f) ||
        !(plan.objectHeightMM>=5 && plan.objectHeightMM<=5000) ||
        plan.baseShape<0 || plan.baseShape>2 || plan.detail<0 || plan.detail>2 ||
@@ -356,10 +373,21 @@ RSPrint rsPrintable(const float *xyz,int32_t count,float sourcePitch,RSPrintPlan
         float step=std::max({0.055f,std::max({size.x,size.y,size.z,pad})/cells,
                              inputPitch*(plan.detail==0?0.86f:plan.detail==1?0.61f:0.47f)});
         for(int attempt=0;attempt<5;attempt++) {
-            try {return build(points,size,inputPitch,plan,step);}
+            try {return build(points,size,inputPitch,plan,step,rgb,limit);}
             catch(TooLarge&) {step*=1.32f;}
         }
     } catch(...) {}
     return {};
+}
+RSPrint rsPrintable(const float *xyz,int32_t count,float sourcePitch,RSPrintPlan plan) {
+    return printable(xyz,nullptr,count,sourcePitch,plan,0);
+}
+RSPrint rsPrintableRGB(const float *xyz,const uint8_t *rgb,int32_t count,float sourcePitch,RSPrintPlan plan,int32_t maxMaterials) {
+    if(!rgb || maxMaterials<2 || maxMaterials>8) return {};
+    return printable(xyz,rgb,count,sourcePitch,plan,maxMaterials);
+}
+RSPrintColors rsPrintColors(RSPrint model) {
+    if(!model.closed || !model.surface.owner) return {0,-1,nullptr,nullptr};
+    return static_cast<const PrintMesh*>(model.surface.owner)->materials.read();
 }
 void rsFreePrint(RSPrint model) {delete static_cast<PrintMesh*>(model.surface.owner);}
