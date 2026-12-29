@@ -21,12 +21,20 @@ default:viewportY=234...390
 }
 var violet=0, lavender=0, blue=0, gaps=0, clipped=0
 var links=0, panels=0, formText=0
+var orangeBody=0, litBody=0, sectionPatch=0
 var dark = 0, captions = 0, strong = 0, terrain = 0, gray = 0
 for y in 0..<h {
     for x in 0..<w {
         let i = (w*y+x)*4
         let r = Int(bytes[i]), g = Int(bytes[i+1]), b = Int(bytes[i+2])
         let saturation = max(r,g,b)-min(r,g,b)
+        // The blue export button is already visible while SceneKit
+        // compiles its first shader. Count only the center of the model.
+        if x>35,x<188,y>109,y<355 {
+            if r>g+34,r>b+56,r>117 {orangeBody+=1}
+            if r+g+b>245 {litBody+=1}
+            if b>g+8,b>r+40 {sectionPatch+=1}
+        }
         if x>20,x<204,y>53,y<429 {
             if b>r+22 && r>g+5 && b>g+48 {violet+=1}
             if b>r+6 && r>g+1 && b>g+10 && b<=g+48 {lavender+=1}
@@ -60,6 +68,14 @@ if ["drivePack.png","driveSettings.png"].contains(url.lastPathComponent) {
     print("Drive rows",panels,"links",links,"label pixels",formText)
     guard dark>50000,panels>8000,links>250,formText>800 else {exit(9)}
     exit(0)
+}
+if ["print.png","colorPrint.png"].contains(url.lastPathComponent) {
+    print("Orbit body",orangeBody,"lit",litBody)
+    guard orangeBody>800,litBody>4000 else {exit(10)}
+}
+if url.lastPathComponent=="printSection.png" {
+    print("Section fill",sectionPatch)
+    guard sectionPatch>600 else {exit(11)}
 }
 if url.lastPathComponent=="refit.png" {
     print("Room pixels on the side edges",clipped)

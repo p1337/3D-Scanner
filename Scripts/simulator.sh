@@ -73,6 +73,7 @@ xcrun simctl launch --terminate-running-process "$device" "$bundle" "--rs-test-$
     # On a cold simulator the first SwiftUI frame can arrive well after
     # the fixture has finished. Do not accept the white launch screen.
     tries=4
+    if [[ "$mode" == colorPrint || "$mode" == print || "$mode" == printSection ]]; then tries=6; fi
     if [[ "$mode" == drivePack || "$mode" == driveProjects || "$mode" == projects || "$mode" == backupSettings || "$mode" == driveSettings ]]; then tries=7; fi
     for ((attempt=1; attempt<=tries; attempt++)); do
         sleep "$((attempt*3))"
