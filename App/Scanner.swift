@@ -1011,6 +1011,9 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         }
         let stats=surface.latest
         trace?.integrated(ar:pose.viaAR,hot:hot,empty:stats.used==0,full:stats.full != 0,points:surface.count)
+        trace?.matched(samples:Int(stats.used),confirmed:Int(stats.confirmed),retired:Int(stats.retired),
+                       pairs:Int(lastFit.pairs),overlap:lastFit.overlap,applied:lastFit.applied != 0,
+                       before:lastFit.before,after:lastFit.after,shift:lastFit.shift,turn:lastFit.turn)
         if var overlay {
             lastOverlay=time
             surface.stabilize(&overlay,pose:transform,time:time)

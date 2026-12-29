@@ -654,13 +654,45 @@ extension Project {
 /// Local, bounded counters for a completed scan. No coordinates, raw
 /// images, wall clock, names, error strings or hardware identifiers.
 struct CaptureLog:Codable,Equatable {
+    /// Distances summed in micrometres, angles in millidegrees. Counts
+    /// describe the input to registration, never absolute accuracy.
+    struct Alignment:Codable,Equatable {
+        var samples=0,confirmed=0,retired=0
+        var matchedFrames=0,overlapPermilleSum=0,adjustments=0
+        var residualBeforeMicrons=0,residualAfterMicrons=0
+        var maxShiftMicrons=0,maxRotationMillidegrees=0
+        var valid:Bool {
+            guard (0...10_000_000).contains(matchedFrames),
+                  (0...matchedFrames).contains(adjustments),
+                  (0...matchedFrames*1000).contains(overlapPermilleSum),
+                  (0...10_000_000_000_000).contains(samples),
+                  (0...samples).contains(confirmed),
+                  (0...10_000_000_000_000).contains(retired),
+                  (0...adjustments*100_000).contains(residualBeforeMicrons),
+                  (0...residualBeforeMicrons).contains(residualAfterMicrons) else {return false}
+            return (0...100_000).contains(maxShiftMicrons) && (0...3000).contains(maxRotationMillidegrees)
+        }
+        mutating func combine(_ b:Self) {
+            samples+=b.samples
+            confirmed+=b.confirmed
+            retired+=b.retired
+            matchedFrames+=b.matchedFrames
+            overlapPermilleSum+=b.overlapPermilleSum
+            adjustments+=b.adjustments
+            residualBeforeMicrons+=b.residualBeforeMicrons
+            residualAfterMicrons+=b.residualAfterMicrons
+            maxShiftMicrons=max(maxShiftMicrons,b.maxShiftMicrons)
+            maxRotationMillidegrees=max(maxRotationMillidegrees,b.maxRotationMillidegrees)
+        }
+    }
     struct Window:Codable,Equatable {
         var second:Int
         var tracked=0,untracked=0,dim=0,gray=0,losses=0
         var fused=0,empty=0,ar=0,warm=0,atCapacity=0
         var points=0
+        var alignment:Alignment?
         var valid:Bool {
-            (0...86400).contains(second) && (0...Cloud.limit).contains(points) &&
+            alignment?.valid != false && (0...86400).contains(second) && (0...Cloud.limit).contains(points) &&
             [tracked,untracked,dim,gray,losses,fused,empty,ar,warm,atCapacity].allSatisfy{(0...10_000_000).contains($0)}
         }
         mutating func absorb(_ b:Self) {
@@ -675,6 +707,10 @@ struct CaptureLog:Codable,Equatable {
             warm+=b.warm
             atCapacity+=b.atCapacity
             points=b.points
+            if let value=b.alignment {
+                if alignment==nil {alignment=value}
+                else {alignment?.combine(value)}
+            }
         }
     }
     var build:Int
@@ -714,6 +750,26 @@ struct CaptureLog:Codable,Equatable {
         if dark {windows[i].dim+=1}
         if gray {windows[i].gray+=1}
         if lost {windows[i].losses+=1}
+    }
+    mutating func matched(samples:Int,confirmed:Int,retired:Int,pairs:Int,overlap:Float,
+                          applied:Bool,before:Float,after:Float,shift:Float,turn:Float) {
+        guard !windows.isEmpty else {return}
+        let i=windows.count-1
+        var stats=windows[i].alignment ?? Alignment()
+        defer {windows[i].alignment=stats}
+        stats.samples+=max(0,samples)
+        stats.confirmed+=min(max(0,samples),max(0,confirmed))
+        stats.retired+=max(0,retired)
+        guard pairs>0,(0...1).contains(overlap) else {return}
+        stats.matchedFrames+=1
+        stats.overlapPermilleSum+=Int((overlap*1000).rounded())
+        guard applied,(0...0.10).contains(before),(0...before).contains(after),
+              (0...0.10).contains(shift),(0...0.05).contains(turn) else {return}
+        stats.adjustments+=1
+        stats.residualBeforeMicrons+=Int((before*1_000_000).rounded())
+        stats.residualAfterMicrons+=Int((after*1_000_000).rounded())
+        stats.maxShiftMicrons=max(stats.maxShiftMicrons,Int((shift*1_000_000).rounded()))
+        stats.maxRotationMillidegrees=max(stats.maxRotationMillidegrees,Int((turn*180_000/Float.pi).rounded()))
     }
     mutating func integrated(ar:Bool,hot:Bool,empty:Bool,full:Bool,points:Int) {
         guard !windows.isEmpty else {return}

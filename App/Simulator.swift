@@ -326,7 +326,12 @@ struct SimulatorHarness: View {
             guard Fixture.mode != "palette" && Fixture.mode != "coverMesh" && Fixture.mode != "shelf" && Fixture.mode != "help" && !Fixture.scanner else { return }
             do {
                 let project: Project
-                if Fixture.mode=="drivePack" || Fixture.mode=="driveSettings" {
+                if Fixture.mode=="driveSettings" {
+                    test=try PracticeRoom.create()
+                    Fixture.report("Drive options · import · local statistics")
+                    return
+                }
+                if Fixture.mode=="drivePack" {
                     let result=try await Task.detached(priority:.userInitiated) {try Fixture.driveDemo()}.value
                     test=result.0
                     Fixture.report(result.1)

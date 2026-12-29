@@ -56,7 +56,7 @@ struct DriveReport:Codable {
     let recent:[Result]
 
     init(_ project:Project) throws {
-        schema=1
+        schema=2
         let system=ProcessInfo.processInfo.operatingSystemVersion
         exportBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 0
         systemMajor=system.majorVersion
@@ -181,11 +181,12 @@ enum DrivePreview {
 }
 
 enum DriveContents:Int,CaseIterable {
-    case full,development,log
+    case full,development,compact,log
     var title:String {
         switch self {
         case .full:return "Nur Projekt"
         case .development:return "Projekt + Diagnose"
+        case .compact:return "Kompakte Diagnose"
         case .log:return "Nur Protokoll"
         }
     }
@@ -204,7 +205,7 @@ struct DrivePackage:Identifiable {
         var files=[URL]()
         do {
             try Task.checkCancellation()
-            if contents != .log {
+            if contents == .full || contents == .development {
                 let archive=base.appendingPathExtension("raumscan")
                 try ProjectBackup.write(project,to:archive)
                 try ProjectBackup.readArchive(archive,comparing:project)
@@ -215,25 +216,25 @@ struct DrivePackage:Identifiable {
                 try DriveReport(project).data().write(to:report,options:.atomic)
                 files.append(report)
             }
-            if contents == .development {
-                #if os(iOS)
-                let thumbnail=base.appendingPathExtension("jpg")
+            if contents == .development || contents == .compact {
                 let visible=try project.load().filter {project.crop.contains($0.p)}
                 if !visible.isEmpty {
+                    #if os(iOS)
+                    let thumbnail=base.appendingPathExtension("jpg")
                     try DrivePreview.write(visible,voxel:project.voxelSize ?? 0.01,to:thumbnail)
                     files.append(thumbnail)
-                }
-                #endif
-                // Keep a readable, geometry-only 3D file with very large captures.
-                let bytes=(try files[0].resourceValues(forKeys:[.fileSizeKey])).fileSize ?? 0
-                if bytes>150_000_000 {
-                    let cloud=base.appendingPathExtension("ply")
-                    let data=try project.load().filter {project.crop.contains($0.p)}
-                    if !data.isEmpty {
-                        try Self.ply(data).write(to:cloud,options:.atomic)
+                    #endif
+                    // A geometry companion keeps large originals inspectable
+                    // without downloading the RGB-D archive. The compact mode
+                    // intentionally contains no photos, camera poses or names.
+                    let bytes=(try files[0].resourceValues(forKeys:[.fileSizeKey])).fileSize ?? 0
+                    if contents == .compact || bytes>150_000_000 {
+                        let cloud=base.appendingPathExtension("ply")
+                        try Task.checkCancellation()
+                        try Self.ply(visible).write(to:cloud,options:.atomic)
                         files.append(cloud)
                     }
-                }
+                } else if contents == .compact {throw ScanError.empty}
             }
             try Task.checkCancellation()
             return Self(directory:directory,files:files)
@@ -280,6 +281,22 @@ struct DrivePackage:Identifiable {
                 guard info.isRegularFile==true,info.isSymbolicLink != true else {throw RecordIssue.corrupt}
             }
             return (file,target)
+        }
+    }
+
+    /// A force-quit can strand a staged copy. Only remove our own scratch
+    /// directories, never a document provider target or a path from a scan.
+    static func discardStaleStaging(in root:URL=FileManager.default.temporaryDirectory,now:Date=Date()) {
+        let fm=FileManager.default
+        let keys:Set<URLResourceKey>=[.isDirectoryKey,.isSymbolicLinkKey,.contentModificationDateKey]
+        guard let dirs=try? fm.contentsOfDirectory(at:root,includingPropertiesForKeys:Array(keys)) else {return}
+        for dir in dirs {
+            let name=dir.lastPathComponent
+            guard name.hasPrefix("Drive-"),UUID(uuidString:String(name.dropFirst(6))) != nil,
+                  let info=try? dir.resourceValues(forKeys:keys),
+                  info.isDirectory==true,info.isSymbolicLink != true,
+                  let touched=info.contentModificationDate,now.timeIntervalSince(touched)>86400 else {continue}
+            try? fm.removeItem(at:dir)
         }
     }
 

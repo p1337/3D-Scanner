@@ -22,11 +22,56 @@ func testDrive(_ directory:URL) throws {
     for i in 0..<124567 {
         trace.observe(seconds:Double(i)/5,tracked:i%35 != 0,dark:i%3==0,gray:false,lost:i%35==0)
         trace.integrated(ar:true,hot:false,empty:false,full:false,points:3)
+        trace.matched(samples:200,confirmed:158,retired:i%8==0 ? 1:0,pairs:240,overlap:0.72,
+                      applied:i%3==0,before:0.014,after:0.003,shift:0.0075,turn:0.013)
     }
     precondition(trace.valid && trace.windows.count<=120 && trace.windows.reduce(0,{$0+$1.tracked+$1.untracked})==124567)
+    var sum=CaptureLog.Alignment()
+    for window in trace.windows {sum.combine(window.alignment!)}
+    precondition(sum.valid && sum.matchedFrames==124567 && sum.adjustments==41523)
+    precondition(sum.residualBeforeMicrons==14000*41523 && sum.residualAfterMicrons==3000*41523)
+    precondition(sum.confirmed==158*124567 && sum.maxShiftMicrons==7500 && sum.overlapPermilleSum==720*124567)
+    var broken=trace
+    broken.windows[0].alignment?.confirmed=Int.max
+    precondition(!broken.valid)
+    var legacy=trace
+    for i in legacy.windows.indices {legacy.windows[i].alignment=nil}
+    let oldTrace=try JSONDecoder().decode(CaptureLog.self,from:JSONEncoder().encode(legacy))
+    precondition(oldTrace.valid && oldTrace==legacy)
     doc.captureLog=trace
     doc.prepareVersions(pitch:0.012,faces:3072)
     try doc.save([a,b,c])
+    let suite="test-drive-"+UUID().uuidString
+    let prefs=UserDefaults(suiteName:suite)!
+    defer {prefs.removePersistentDomain(forName:suite)}
+    var pending=DriveOutbox()
+    let old=pending.record(doc.id,diagnostics:true)
+    pending.persist(to:prefs)
+    var resumed=DriveOutbox.read(from:prefs)
+    let fresh=resumed.record(doc.id,diagnostics:false)
+    let other=resumed.record(UUID(),diagnostics:true)
+    precondition(!resumed.finish(old) && resumed.pending(doc.id))
+    precondition(resumed.allows(old,enabled:true,diagnostics:true)==nil)
+    precondition(resumed.allows(fresh,enabled:true,diagnostics:true) == .full)
+    precondition(resumed.allows(other,enabled:false,diagnostics:true)==nil)
+    precondition(resumed.allows(other,enabled:true,diagnostics:true) == .development)
+    precondition(resumed.allows(other,enabled:true,diagnostics:false) == .full)
+    resumed.omitDiagnostics()
+    precondition(!resumed.finish(other) && resumed.requests.allSatisfy{!$0.diagnostics})
+    resumed.persist(to:prefs)
+    let reloaded=DriveOutbox.read(from:prefs)
+    precondition(reloaded==resumed && reloaded.requests.count==2)
+    var changed=doc
+    changed.name="LATEST_PRIVATE_TEST_NAME"
+    try changed.save()
+    let current=try fresh.source()
+    precondition(current?.name==changed.name && current?.captureLog==trace)
+    try doc.save()
+    precondition(resumed.finish(fresh))
+    resumed.discard(other.projectID)
+    resumed.persist(to:prefs)
+    precondition(DriveOutbox.read(from:prefs).requests.isEmpty)
+    print("Drive queue · superseded request rejected · newest version reopened · new destinations and diagnostic consent isolated")
     var detached=doc
     detached.id=UUID()
     let only=try DrivePackage.prepare(detached,contents:.log)
@@ -42,6 +87,22 @@ func testDrive(_ directory:URL) throws {
     let full=try DrivePackage.prepare(doc,contents:.full)
     defer {full.remove()}
     precondition(full.files.count==1 && full.files[0].pathExtension=="raumscan")
+    var cut=doc
+    cut.crop=Bounds(low:V(-0.2,0,-0.2),high:b.p)
+    cut.versions=nil
+    cut.selectedVersion=nil
+    let compact=try DrivePackage.prepare(cut,contents:.compact)
+    defer {compact.remove()}
+    precondition(compact.files.map(\.pathExtension)==["json","ply"])
+    let visibleCloud=try Data(contentsOf:compact.files[1])
+    precondition(visibleCloud==DrivePackage.ply([b,c]))
+    let work=directory.appendingPathComponent("Drive-"+UUID().uuidString)
+    let unknown=directory.appendingPathComponent("Drive-Private")
+    for folder in [work,unknown] {try fm.createDirectory(at:folder,withIntermediateDirectories:true)}
+    DrivePackage.discardStaleStaging(in:directory)
+    precondition(fm.fileExists(atPath:work.path))
+    DrivePackage.discardStaleStaging(in:directory,now:Date().addingTimeInterval(90000))
+    precondition(!fm.fileExists(atPath:work.path) && fm.fileExists(atPath:unknown.path))
     let packet=try DrivePackage.prepare(doc,contents:.development)
     defer {packet.remove()}
     let root=directory.appendingPathComponent("Drive")

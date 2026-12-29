@@ -4,14 +4,17 @@ import UniformTypeIdentifiers
 /// The provider retains the Google sign-in. Scope is limited to the folder
 /// the user authorized in Files. A local hand-off is not an upload receipt.
 enum DriveWriter {
-    static func save(_ packet:DrivePackage,project:Project,in root:URL)throws {
+    static func save(_ packet:DrivePackage,project:Project,in root:URL,
+                     allowed:@escaping ()->Bool = {true})throws {
         let pairs=try packet.destinations(in:root,project:project)
         let fm=FileManager.default
         for (file,target) in pairs {
             try Task.checkCancellation()
+            guard allowed() else {throw CancellationError()}
             var coordination:NSError?,failure:Error?
             NSFileCoordinator().coordinate(writingItemAt:target,options:.forReplacing,error:&coordination) { url in
                 do {
+                    guard allowed() else {throw CancellationError()}
                     guard url.isFileURL,BackupEntry.separate(url,from:project.folder),
                           (try? fm.destinationOfSymbolicLink(atPath:url.path))==nil else {throw RecordIssue.corrupt}
                     if fm.fileExists(atPath:url.path) {
@@ -52,6 +55,14 @@ struct DriveSettings:View {
                             if enabled {showNotice=true} else {storage.driveAuto=false}
                         }))
                     if storage.driveAuto {Toggle("Diagnose und Ansicht",isOn:$storage.driveDevelopment)}
+                    if storage.drivePending>0 {
+                        if storage.driveBusy {ProgressView("Sicherung läuft …")}
+                        else {
+                            Button {storage.resumeDrive()} label:{
+                                Label("Erneut versuchen (\(storage.drivePending))",systemImage:"arrow.clockwise")
+                            }.accessibilityIdentifier("drive.retry")
+                        }
+                    }
                     NavigationLink {ShelfView(storage:storage,drive:true)} label:{
                         Label("Gesicherte Projekte",systemImage:"tray.full")
                     }
@@ -68,17 +79,17 @@ struct DriveSettings:View {
                 Button {importing=true} label:{Label("Projekt aus Drive laden",systemImage:"square.and.arrow.down")}
                 Toggle("Lokale Messstatistik",isOn:$capture)
             } footer:{
-                Text("Erfasst bei neuen Scans Messausfälle, Licht und Tracking in kurzen Zeitabschnitten. Ohne GPS, Namen oder Fotos.")
+                Text("Erfasst bei neuen Scans Tracking, Punktkorrektur und Messausfälle. Ohne GPS, Namen oder Fotos.")
             }
             if storage.working {ProgressView("Dateien prüfen …")}
             else if !storage.driveStatus.isEmpty {Text(storage.driveStatus).font(.footnote)}
         }
         .navigationTitle("Google Drive").navigationBarTitleDisplayMode(.inline)
-        .disabled(storage.working)
+        .disabled(storage.working || storage.driveBusy)
         .confirmationDialog("Neue Scans und Änderungen automatisch sichern?",isPresented:$showNotice,titleVisibility:.visible) {
             Button("In „\(storage.driveName)“ sichern") {storage.driveAuto=true}
         } message:{
-            Text("Jedes vollständige Projekt enthält Originalbilder, Tiefendaten und gegebenenfalls Standortdaten. Vorhandene Sicherungen dieses Projekts werden aktualisiert.")
+            Text("Enthält Originalbilder, Tiefendaten und ggf. Standort. Die aktuelle Kopie wird ersetzt. Bei Unterbrechung versucht RaumScan die Übergabe beim nächsten Öffnen erneut.")
         }
         .fileImporter(isPresented:$choosing,allowedContentTypes:[.folder]) { result in
             do {try storage.chooseDrive(result.get())} catch {storage.driveStatus=error.localizedDescription}
@@ -139,6 +150,7 @@ struct DriveSheet:View {
         switch contents {
         case .full:return "Alle Originalbilder, Tiefen, Bearbeitungen und ggf. Standortdaten."
         case .development:return "Vollständiges Projekt mit Originalbildern und ggf. Standort, dazu Protokoll und Modellansicht. Über 150 MB zusätzlich eine PLY-Punktwolke."
+        case .compact:return "Sichtbare farbige Punkte (PLY), zwei Ansichten und Protokoll. Ohne Originalfotos oder GPS. Kein vollständiges Backup."
         case .log:return "Nur Messstatistik und Modellwerte. Ohne Bilder, Messpunkte, Namen oder GPS."
         }
     }
@@ -178,8 +190,9 @@ struct DriveSheet:View {
                             storage.saveToDrive(project,contents:contents)
                         } label:{
                             Label("In „\(storage.driveName)“ sichern",systemImage:"folder.badge.plus")
-                        }
-                        if !storage.driveStatus.isEmpty {Text(storage.driveStatus).font(.footnote)}
+                        }.disabled(storage.driveBusy)
+                        if storage.driveBusy {ProgressView("Sicherung läuft …")}
+                        else if !storage.driveStatus.isEmpty {Text(storage.driveStatus).font(.footnote)}
                     }
                 }
                 Section {

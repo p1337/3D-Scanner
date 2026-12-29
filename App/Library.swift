@@ -111,7 +111,13 @@ struct Library: View {
             storage.backupIfEnabled(changed)
         } catch { self.error = error.localizedDescription }
     }
+    private func storeCopy(_ item:Project) {
+        if storage.destination.isEmpty && !storage.driveName.isEmpty {driveProject=item}
+        else if storage.destination.isEmpty {settings=true}
+        else {storage.backup(item)}
+    }
     private func remove(_ item: Project) {
+        storage.forgetDrive(item.id)
         storage.perform {
             try FileManager.default.removeItem(at:item.folder)
             ModelCache.shared.remove(item.id)
@@ -130,7 +136,7 @@ struct Library: View {
         .swipeActions(edge:.trailing,allowsFullSwipe:false) {
             Button("Löschen",systemImage:"trash",role:.destructive) { removal = project }
             Button("Sichern",systemImage:"icloud.and.arrow.up") {
-                if storage.destination.isEmpty { settings = true } else { storage.backup(project) }
+                storeCopy(project)
             }.tint(.blue)
         }
         .contextMenu {
@@ -138,7 +144,7 @@ struct Library: View {
                    systemImage:project.favorite == true ? "star.slash" : "star") { toggle(project) }
             Button("Google Drive",systemImage:"externaldrive") {driveProject=project}
             Button("Kopie sichern",systemImage:"icloud.and.arrow.up") {
-                if storage.destination.isEmpty { settings = true } else { storage.backup(project) }
+                storeCopy(project)
             }
             Button("Auslagern",systemImage:"externaldrive") {
                 if storage.destination.isEmpty { settings = true } else { pending = project }
@@ -161,6 +167,12 @@ struct Library: View {
                 }.buttonStyle(.bordered)
             }
             if storage.working { ProgressView(storage.status).font(.footnote) }
+            else if storage.driveBusy {ProgressView("Drive · \(storage.drivePending)").font(.footnote)}
+            else if storage.drivePending>0 {
+                Button {storage.resumeDrive()} label:{
+                    Label("Drive · \(storage.drivePending) ausstehend",systemImage:"arrow.clockwise")
+                }.font(.footnote).buttonStyle(.borderless)
+            }
             else if !storage.status.isEmpty { Text(storage.status).font(.footnote) }
         }.listRowBackground(LinearGradient(colors:[.purple.opacity(0.27),.indigo.opacity(0.2)],startPoint:.leading,endPoint:.trailing))
     }
@@ -220,7 +232,11 @@ struct Library: View {
                 Button("Abbrechen",role:.cancel) {}
                 Button("Löschen",role:.destructive) { remove(item) }
             } message: { item in
-                Text("„\(item.name)“ mit allen Messungen und Bildern wird vom iPhone entfernt. Externe Sicherungen bleiben erhalten.")
+                if storage.needsDrive(item.id) {
+                    Text("Für „\(item.name)“ steht noch eine Drive-Sicherung aus. Beim Löschen kann diese Kopie verloren gehen.")
+                } else {
+                    Text("„\(item.name)“ mit allen Messungen und Bildern wird vom iPhone entfernt. Externe Sicherungen bleiben erhalten.")
+                }
             }
             .onAppear { refresh(); storage.checkUploads() }
             .safeAreaInset(edge:.bottom) {

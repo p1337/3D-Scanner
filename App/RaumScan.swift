@@ -10,6 +10,7 @@ struct Live: UIViewRepresentable {
 
 struct ScannerHome: View {
     @StateObject private var storage = Storage()
+    @Environment(\.scenePhase) private var phase
     @State private var cycle = UUID()
     @State private var automaticDepth = false
     @State private var allowFallback = true
@@ -49,9 +50,18 @@ struct ScannerHome: View {
         )) {Button("OK"){storage.openingError=nil}} message:{Text(storage.openingError ?? "")}
         .task {
             guard !recovered else { return }
-            do { try await Task.detached(priority: .userInitiated) { try Draft.recover() }.value }
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    DrivePackage.discardStaleStaging()
+                    try Draft.recover()
+                }.value
+            }
             catch { recoveryError = true }
             recovered = true
+            storage.resumeDrive()
+        }
+        .onChange(of:phase) { _,next in
+            if recovered && next == .active {storage.resumeDrive()}
         }
         .alert("Ein unterbrochener Scan konnte nicht geladen werden.", isPresented: $recoveryError) { Button("OK") {} }
         .fullScreenCover(isPresented: $library) {
@@ -591,7 +601,15 @@ struct Editor: View {
                                   model.triangles>1000,retained,snapshot.hasViewData==true else {
                                 throw RecordIssue.corrupt
                             }
-                            Fixture.report("One stop · \(snapshot.count) refined · \(poses.count) corrected depth images · \(model.triangles) triangles stored")
+                            let report=try DriveReport(snapshot)
+                            guard let trace=report.capture,trace.valid,
+                                  let stats=trace.windows.first?.alignment,
+                                  stats.adjustments>0,stats.residualAfterMicrons<stats.residualBeforeMicrons,
+                                  stats.confirmed>0 else {throw RecordIssue.corrupt}
+                            let folder=Project.root.appendingPathComponent("export")
+                            try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+                            try report.data().write(to:folder.appendingPathComponent("Registration.json"))
+                            Fixture.report("One stop · \(snapshot.count) refined · \(poses.count) corrected depth images · \(model.triangles) triangles stored · \(stats.adjustments) adjustments logged")
                         }
                         #endif
                         viewingMesh = true

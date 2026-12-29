@@ -13,7 +13,9 @@ extension Fixture {
         var trace=CaptureLog(build:123,direct:false)
         for i in 0..<625 {
             trace.observe(seconds:Double(i)/5,tracked:i%35 != 0,dark:i%3==0,gray:false,lost:i%35==0)
-            trace.integrated(ar:true,hot:false,empty:false,full:false,points:3)
+            trace.integrated(ar:true,hot:false,empty:false,full:false,points:doc.count)
+            trace.matched(samples:200,confirmed:158,retired:i%8==0 ? 1:0,pairs:240,overlap:0.72,
+                          applied:i%3==0,before:0.014,after:0.003,shift:0.0075,turn:0.013)
         }
         doc.captureLog=trace
         doc.prepareVersions()
@@ -22,6 +24,11 @@ extension Fixture {
         defer {packet.remove()}
         let pairs=try packet.destinations(in:folder,project:doc)
         guard pairs.count==3 else {throw RecordIssue.corrupt}
+        do {
+            try DriveWriter.save(packet,project:doc,in:folder) {false}
+            throw RecordIssue.corrupt
+        } catch is CancellationError {}
+        guard !fm.fileExists(atPath:pairs[0].1.path) else {throw RecordIssue.corrupt}
         try DriveWriter.save(packet,project:doc,in:folder)
         // Replace real existing files and check that all updated bytes arrived.
         doc.name="Atelier · Test 2"
@@ -34,6 +41,12 @@ extension Fixture {
         for (src,dst) in try next.destinations(in:folder,project:doc) {
             guard fm.contentsEqual(atPath:src.path,andPath:dst.path) else {throw RecordIssue.corrupt}
         }
+        let compact=try DrivePackage.prepare(doc,contents:.compact)
+        defer {compact.remove()}
+        guard compact.files.map(\.pathExtension)==["json","jpg","ply"],
+              let cloud=compact.files.last else {throw RecordIssue.corrupt}
+        let copy=folder.appendingPathComponent(cloud.lastPathComponent)
+        try fm.copyItem(at:cloud,to:copy)
         let backups=try BackupEntry.list(folder)
         let log=try Data(contentsOf:pairs[1].1)
         guard backups.contains(where:{$0.name==doc.name}),

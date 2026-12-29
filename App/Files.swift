@@ -11,12 +11,26 @@ final class Storage: ObservableObject {
     @Published var destination = UserDefaults.standard.string(forKey: "folderName") ?? ""
     @Published var driveName=UserDefaults.standard.string(forKey:"driveName") ?? ""
     @Published var driveAuto=UserDefaults.standard.bool(forKey:"driveAuto") {
-        didSet {UserDefaults.standard.set(driveAuto,forKey:"driveAuto")}
+        didSet {
+            UserDefaults.standard.set(driveAuto,forKey:"driveAuto")
+            if !driveAuto {driveOutbox=DriveOutbox()}
+        }
     }
     @Published var driveDevelopment=UserDefaults.standard.bool(forKey:"driveDevelopment") {
-        didSet {UserDefaults.standard.set(driveDevelopment,forKey:"driveDevelopment")}
+        didSet {
+            UserDefaults.standard.set(driveDevelopment,forKey:"driveDevelopment")
+            if !driveDevelopment {driveOutbox.omitDiagnostics()}
+        }
     }
     @Published var driveStatus=""
+    @Published private var driveOutbox=DriveOutbox.read() {
+        didSet {driveOutbox.persist()}
+    }
+    @Published private var driveTasks=Set<UUID>()
+    var driveBusy:Bool {!driveTasks.isEmpty}
+    var drivePending:Int {driveOutbox.requests.count}
+    func needsDrive(_ id:UUID)->Bool {driveOutbox.pending(id)}
+    func forgetDrive(_ id:UUID) {driveOutbox.discard(id)}
     @Published var automatic = UserDefaults.standard.bool(forKey: "auto") {
         didSet {
             UserDefaults.standard.set(automatic, forKey:"auto")
@@ -67,7 +81,60 @@ final class Storage: ObservableObject {
 
     func backupIfEnabled(_ project:Project) {
         if automatic {backup(project)}
-        if driveAuto {saveToDrive(project,contents:driveDevelopment ? .development:.full)}
+        if driveAuto {
+            let item=driveOutbox.record(project.id,diagnostics:driveDevelopment)
+            submit(item)
+        }
+    }
+
+    /// Keep the collection and editor responsive during an automatic copy.
+    /// The serial file queue still protects imports, exports and local deletes.
+    func resumeDrive() {
+        guard driveAuto else {
+            if drivePending>0 {driveOutbox=DriveOutbox()}
+            return
+        }
+        for item in driveOutbox.requests {submit(item)}
+    }
+
+    private func submit(_ item:DriveOutbox.Request) {
+        guard driveAuto,!driveTasks.contains(item.revision),
+              let bookmark=UserDefaults.standard.data(forKey:"driveFolder") else {return}
+        let name=driveName
+        driveTasks.insert(item.revision)
+        driveStatus="Sicherung läuft …"
+        queue.async {
+            let defaults=UserDefaults.standard
+            func selection()->DriveContents? {
+                guard defaults.data(forKey:"driveFolder")==bookmark else {return nil}
+                return DriveOutbox.read().allows(item,enabled:defaults.bool(forKey:"driveAuto"),
+                                                diagnostics:defaults.bool(forKey:"driveDevelopment"))
+            }
+            let transfer=Result<String?,Error> {
+                guard let contents=selection() else {return nil}
+                guard let project=try item.source() else {return "Lokales Projekt nicht mehr vorhanden"}
+                let packet=try DrivePackage.prepare(project,contents:contents)
+                defer {packet.remove()}
+                guard selection()==contents else {return nil}
+                try Self.withFolder(bookmark) { folder in
+                    try DriveWriter.save(packet,project:project,in:folder) {selection()==contents}
+                }
+                return "An „\(name)“ übergeben · Upload in Drive prüfen"
+            }
+            DispatchQueue.main.async {
+                self.driveTasks.remove(item.revision)
+                guard self.driveOutbox.requests.contains(item) else {return}
+                switch transfer {
+                case .success(let message):
+                    guard let message else {return}
+                    self.driveOutbox.finish(item)
+                    self.driveStatus=message
+                case .failure(let issue):
+                    self.driveStatus="Sicherung ausstehend · "+issue.localizedDescription
+                }
+                if !self.working {self.status=self.driveStatus}
+            }
+        }
     }
 
     func saveToDrive(_ project:Project,contents:DriveContents) {
@@ -162,6 +229,10 @@ final class Storage: ObservableObject {
             status = "Bitte zuerst einen Zielordner wählen."
             return
         }
+        if offload && needsDrive(project.id) {
+            status="Drive-Sicherung ausstehend · unter Google Drive erneut versuchen"
+            return
+        }
         let auto = automatic && autoOffload && !offload
         perform {
             try Self.withFolder(bookmark) { root in
@@ -211,6 +282,7 @@ final class Storage: ObservableObject {
                 let projects = try Project.list()
                 var finished = 0, changed = 0
                 for token in Self.pending {
+                    if let id=UUID(uuidString:token),DriveOutbox.read().pending(id) {continue}
                     guard let project = projects.first(where: { $0.id.uuidString==token }) else {
                         Self.pending.remove(token)
                         continue
