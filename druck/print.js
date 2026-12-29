@@ -8,10 +8,14 @@
   const text=(node,value)=>{node.textContent=value;};
   const tags={ '3mf':$('mf'),stl:$('stl') };
   const cleanName=(s)=>s.replace(/\.[^.]+$/,'').replace(/[^\p{L}\d _-]/gu,'').trim().slice(0,64)||'RaumScan';
-  const basePlan=Object.freeze({height:110,detail:1,bridge:1,stand:false,colors:4});
+  const basePlan=Object.freeze({height:110,detail:1,bridge:1,stand:false,colors:4,factor:1.5,thickness:5});
   let project=null,worker=null,active=null,source=null,revision=0,recoloring=false;
   let plan={...basePlan},actual=null,files={},colors=null,originals=null,edits=null;
   let result=null,working=false,stage='',preview=null;
+  let initialStand=new URLSearchParams(location.search).get('sockel')==='1';
+  const tuner=new StandEditor($,mm);
+  let draftSize={factor:1.5,thickness:5};
+  let savedColors=null;
   let initialCut=new URLSearchParams(location.search).get('schnitt')==='kontakt';
   const plane=new PrintSection($,mm,data=>worker?.postMessage(data));
   $('cut').onclick=()=>{if(result && worker && !working)plane.open(result.meta);};
@@ -39,6 +43,8 @@
     $('progress').hidden=!message;
     text($('step'),stage);
     $('run').disabled=working;
+    $('quickBase').disabled=working;
+    $('options').disabled=!project || working;
     $('stop').hidden=!!result && (stage==='3MF erstellen' || stage==='STL erstellen' || recoloring);
     if(!working)$('stop').hidden=false;
     $('details').disabled=!result || working;
@@ -60,13 +66,14 @@
     $('shareMF').hidden=!canSend('3mf');
     $('shareSTL').hidden=!canSend('stl');
     $('details').hidden=!open;
+    $('quickBase').hidden=!complete;
     $('details').disabled=!complete || working;
     $('details').querySelector('svg').classList.toggle('sprite',!complete);
     $('alert').hidden=true;
     text($('title'),project?.name||'Druckmodell');
     if(complete){
       const m=result.meta;
-      text($('details').querySelector('span'),'Geschlossen · '+short(m.height)+' mm'+(m.diameter?' · Ø '+short(m.diameter)+' × 5 mm':''));
+      text($('details').querySelector('span'),'Geschlossen · '+short(m.height)+' mm'+(m.diameter?' · Ø '+short(m.diameter)+' × '+mm(m.thickness)+' mm':''));
       if(m.retained<.99){
         text($('alert'),Math.round(m.retained*100)+' % der Messpunkte im Hauptmotiv. Auf fehlende Teile prüfen.');
         $('alert').hidden=false;
@@ -74,7 +81,7 @@
     } else if(open) {
       text($('details').querySelector('span'),preview.used.toLocaleString('de-DE')+' Punkte · Motiv '+mm(plan.height)+' mm');
     }
-    $('options').disabled=!open;
+    $('options').disabled=!open || working;
     requestAnimationFrame(()=>scene.resize());
   }
   function cancel(){
@@ -84,7 +91,7 @@
   }
   function start(type,file,message) {
     dispose();showError();busy(message);
-    worker=new Worker('worker.js?v=5');
+    worker=new Worker('worker.js?v=6');
     const serial=revision;
     worker.onerror=event=>{
       event.preventDefault();
@@ -112,7 +119,7 @@
   function open(file,demo=false) {
     dispose();clearFiles();
     project=null;preview=null;result=null;colors=null;originals=null;recoloring=false;
-    plan={...basePlan};
+    plan={...basePlan};savedColors=null;
     scene.set(null);
     source={file,demo,name:demo?'Orbit':cleanName(file.name)};
     start('open',file,'Punkte lesen');
@@ -143,9 +150,11 @@
       if(serial===revision)open(f,true);
     } catch {if(serial===revision)fail('Orbit konnte nicht geladen werden. Internetverbindung prüfen.');}
   }
-  function run(){
+  function run(oldPlan=null){
     if(!project)return;
     $('config').close();
+    savedColors=oldPlan?.colors===plan.colors && result && colors &&
+      originals?.some((v,i)=>v!==colors[i]) ? colors.slice():null;
     recoloring=false;
     result=null;clearFiles();
     scene.set(preview,true);
@@ -161,7 +170,9 @@
   }
   function publish({kind,data}) {
     release(kind);
-    const filename=project.name+(plan.stand?'-Sockel':'')+'-'+String(Number((plan.height+(plan.stand?5:0)).toFixed(2)))+'mm.'+kind;
+    const custom=plan.stand && (plan.factor!==1.5 || plan.thickness!==5);
+    const shape=plan.stand?'-Sockel'+(custom?'-'+Number(result.meta.diameter.toFixed(2))+'x'+plan.thickness:''):'';
+    const filename=project.name+shape+'-'+String(Number((plan.height+(plan.stand?plan.thickness:0)).toFixed(2)))+'mm.'+kind;
     const file=files[kind]=new File([data],filename,{type:kind==='3mf'?'model/3mf':'model/stl'});
     const link=tags[kind];
     link.download=file.name;
@@ -169,10 +180,20 @@
     link.removeAttribute('aria-disabled');
     if(kind==='3mf' && !recoloring)busy('STL erstellen');
     else {
+      if(kind==='stl' && savedColors && result.meta.materials*3===savedColors.length) {
+        colors=savedColors;savedColors=null;
+        release('3mf');recoloring=true;
+        busy('3MF erstellen');worker.postMessage({type:'recolor',colors});update();
+        return;
+      }
+      savedColors=null;
       busy(null);
       if(recoloring) {result.colors.set(colors);scene.schedule();}
       recoloring=false;
-      if(initialCut && project.demo && result && !document.querySelector('dialog[open]')) {
+      if(initialStand && project.demo && !document.querySelector('dialog[open]')) {
+        initialStand=false;
+        editStand(true);
+      } else if(initialCut && project.demo && result && !document.querySelector('dialog[open]')) {
         initialCut=false;
         plane.open(result.meta);
       }
@@ -184,6 +205,7 @@
     showError();
     $('height').value=String(plan.height).replace('.',',');
     $('base').checked=plan.stand;
+    draftSize={factor:plan.factor,thickness:plan.thickness};
     $('count').value=String(plan.colors);
     $('bridge').value=String(plan.bridge);
     const picks=document.getElementsByName('detail');
@@ -196,14 +218,34 @@
   function readPlan(){
     const raw=$('height').value.trim().replace(',','.');
     const height=/^\d{1,4}(?:\.\d{0,2})?$/.test(raw)?Number(raw):0;
-    return {height,stand:$('base').checked,colors:Number($('count').value),
+    return {...draftSize,height,stand:$('base').checked,colors:Number($('count').value),
       bridge:Number($('bridge').value),detail:Number(document.querySelector('input[name=detail]:checked').value)};
   }
   function validate(){
     const p=readPlan(),valid=p.height>=5&&p.height<=5000;
     $('invalid').hidden=valid;
+    $('baseTune').hidden=!p.stand;
+    $('baseTune').disabled=!valid;
+    $('standHint').hidden=!p.stand;
+    text($('standHint'),mm(p.factor)+' × Kontur · '+mm(p.thickness)+' mm dick');
     $('confirm').disabled=!valid;
-    text($('confirm'),valid?'Berechnen · '+mm(p.height+(p.stand?5:0))+' mm':'Berechnen');
+    text($('confirm'),valid?'Berechnen · '+mm(p.height+(p.stand?p.thickness:0))+' mm':'Berechnen');
+  }
+  function editStand(direct) {
+    if(!project || working)return;
+    const input=direct?plan:readPlan();
+    const ready=result?.meta.diameter && ['height','detail','bridge','colors'].every(k=>input[k]===plan[k])?result:null;
+    tuner.open(project,input,ready,change=>{
+      if(direct) {
+        if(['stand','factor','thickness'].every(k=>plan[k]===change[k]))return;
+        const old=plan;
+        plan={...plan,...change};run(old);
+      } else {
+        draftSize={factor:change.factor,thickness:change.thickness};
+        $('base').checked=change.stand;
+        validate();
+      }
+    });
   }
   function metrics(){
     if(!result || working)return;
@@ -214,7 +256,7 @@
       text(key,label);text(data,value);pair.append(key,data);dl.append(pair);
     }
     entry('Maße',[m.width,m.depth,m.height].map(short).join(' × ')+' mm');
-    entry('Sockel',m.diameter?'Ø '+short(m.diameter)+' × 5 mm':'Ohne');
+    entry('Sockel',m.diameter?'Ø '+short(m.diameter)+' × '+mm(m.thickness)+' mm':'Ohne');
     entry('Volumen',short(m.volume)+' cm³');
     entry('Dreiecke',m.triangles.toLocaleString('de-DE'));
     entry('Messpunkte',m.used.toLocaleString('de-DE'));
@@ -256,9 +298,11 @@
     catch(e){if(e.name!=='AbortError')showError('Teilen nicht möglich. Über die Formattaste in „Dateien“ sichern.');}
   }
   $('options').onclick=showConfig;
+  $('baseTune').onclick=()=>editStand(false);
+  $('quickBase').onclick=()=>editStand(true);
   $('config').oninput=validate;
   $('actual').onclick=()=>{$('height').value=String(Number(actual.toFixed(2))).replace('.',',');validate();};
-  $('confirm').onclick=()=>{validate();if(!$('confirm').disabled){plan=readPlan();run();}};
+  $('confirm').onclick=()=>{validate();if(!$('confirm').disabled){const old=plan;plan=readPlan();run(old);}};
   $('details').onclick=metrics;
   $('load').onclick=$('pick').onclick=chooseFile;
   $('example').onclick=$('demo').onclick=example;
@@ -268,7 +312,7 @@
     $('file').value='';
     if(file)open(file);
   };
-  $('run').onclick=run;$('stop').onclick=cancel;
+  $('run').onclick=()=>run();$('stop').onclick=cancel;
   $('send').onclick=()=>$('shareFiles').showModal();
   $('shareMF').onclick=()=>share('3mf');
   $('shareSTL').onclick=()=>share('stl');

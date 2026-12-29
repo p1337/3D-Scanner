@@ -19,15 +19,15 @@ class PrintSection {
     const $=this.$,base=meta.diameter>0;
     this.meta=meta;this.data=null;
     this.range.max=(Math.round(meta.height*100)-1)/100;
-    const mid=(meta.height+(base?5:0))/2;
+    const thickness=meta.thickness||0,mid=(meta.height+thickness)/2;
     $('cutLow').textContent=base?'Sockel':'Unten';
     $('cutTouch').hidden=!base;
-    this.stops={cutLow:base?2.5:.1,cutTouch:5.1,cutMiddle:mid,cutHigh:meta.height-(meta.height-mid)*.2};
+    this.stops={cutLow:base?thickness/2:.1,cutTouch:thickness+.1,cutMiddle:mid,cutHigh:meta.height-(meta.height-mid)*.2};
     for(const [name,z] of Object.entries(this.stops)) {
       $(name).onclick=()=>{this.range.value=z.toFixed(2);this.request();};
     }
     $('cutTouch').textContent='Kontakt';
-    this.range.value=base?'5.10':mid.toFixed(2);
+    this.range.value=(base?thickness+.1:mid).toFixed(2);
     this.dialog.showModal();
     this.draw();
     this.request();
@@ -61,7 +61,7 @@ class PrintSection {
     if(canvas.height!==Math.round(h*ratio))canvas.height=Math.round(h*ratio);
     ctx.setTransform(ratio,0,0,ratio,w*ratio/2,h*ratio/2);
     ctx.clearRect(-w/2,-h/2,w,h);
-    const m=this.meta,s=.9*Math.min(w/m.width,h/m.depth);
+    const m=this.meta,s=.9*Math.min(w/Math.max(m.width,m.shadow||0),h/Math.max(m.depth,m.shadow||0));
     const step=10**Math.round(Math.log10(32/s))*s;
     ctx.lineWidth=.75;ctx.strokeStyle='#20262e';ctx.beginPath();
     for(let i=0;i<Math.max(w,h)/2;i+=step) {
