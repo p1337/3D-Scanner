@@ -25,6 +25,15 @@ Diese simulierten Projekte kannst du ohne Installation drehen und vermessen. Wä
 Nach **Stopp** bleibt das Modell während der Berechnung in der Hauptansicht. Über das Menü links oben wechselst du zwischen Punkten, Oberfläche und Splats. Unter **Optionen** kannst du **Nach Stopp vollständig berechnen** einschalten. **Fototextur beim Berechnen** verwendet geeignete Farbaufnahmen. Bei unvollständiger Tiefenabdeckung baut die App die Oberfläche aus der Punktwolke auf.
 
 
+### Berechnen und zurückgehen
+
+1. Auf **3D-Modell berechnen** tippen. Bei **HD**, **Fein** oder **Max** kannst du den Aufwand ändern. **Neu berechnen** erstellt einen weiteren Stand. Die Anzeige am Modell nennt das verwendete Raster in Millimetern. Das ist keine Angabe zur Messgenauigkeit.
+2. Über das **Uhrsymbol** oben öffnest du den Verlauf. Neben den Originalpunkten und der Vorschau findest du dort je nach Scan die Tiefenfusion, die geglättete Oberfläche, die Fototextur und weitere Bearbeitungen. Ein Antippen lädt den gewählten Stand. Eine neue Berechnung ab diesem Stand lässt spätere Ergebnisse bestehen.
+3. **Aus Tiefenbildern neu aufbauen** richtet die ausgewählten gespeicherten Tiefenbilder nochmals aus und erzeugt eine eigenständige Kopie. Bereinigte Punkte können dabei wieder auftauchen. Zusammengefügte Scans und Standscans behalten ihre festen Kamerapositionen. Im Verlauf kannst du auch zwischen lokalen verwandten Kopien wechseln.
+4. Über das Menü oben links **Einpassen** wählen, um nach dem Zoomen zum Ausgangsausschnitt zurückzukehren. Mit den diagonalen Pfeilen lassen sich die Werkzeuge ausblenden.
+
+Die App nutzt bei der Tiefenfusion bis zu 160, 240 oder 320 Ansichten und für die Textur bis zu 64 geeignete Farbfotos. Ein gröberes Raster kann bei knappem Platz oder fehlender Abdeckung ein vollständigeres Modell liefern. Der Verlauf hält die Einstellungen und die Messdaten fest. Bei Bedarf berechnet die App das gewählte Ergebnis neu. Ein vollständiges **.raumscan**-Archiv enthält die Stände des jeweiligen Projekts. Eigenständige Kopien sicherst du separat.
+
 **Optionen → Darstellung → Akzentfarbe** bietet Tiefblau, Kornblume, Salbei, Pflaume und Graphit. Die Auswahl bleibt auf dem Gerät gespeichert. Rot für Aufnahme und die Farben für die Messqualität sind unabhängig davon. [Farben vergleichen](https://p1337.github.io/3D-Scanner/demo/palette.png)
 
 ## Direkt im Sucher
