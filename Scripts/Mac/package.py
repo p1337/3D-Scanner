@@ -35,8 +35,10 @@ def package(artifact, sha, build, target):
     if not re.fullmatch(r"[a-f0-9]{40}", sha) or not re.fullmatch(r"[1-9]\d{0,3}", build):
         raise ValueError("Expected source commit and build number")
     src = sources(sha)
-    version = re.search(rb'MARKETING_VERSION:\s*"(\d+\.\d+\.\d+)"',
-                        git("show", sha + ":project.yml")).group(1).decode("ascii")
+    spec = git("show", sha + ":project.yml")
+    version = re.search(rb'MARKETING_VERSION:\s*"(\d+\.\d+\.\d+)"', spec).group(1).decode("ascii")
+    default_build = re.search(rb'CURRENT_PROJECT_VERSION:\s*(\d+)', spec).group(1).decode("ascii")
+    prepared = b"DEVELOPMENT_TEAM: 89B3TGN3YC" in spec
     if artifact.is_dir():
         files = {f: (artifact / f).read_bytes() for f in [*src, *PROJECT_FILES]}
     else:
@@ -47,17 +49,22 @@ def package(artifact, sha, build, target):
     if any(files[f] != b for f, b in src.items()):
         raise ValueError("App files differ from source commit")
     pbx = files[PBX].decode("utf-8")
-    if (pbx.count("MARKETING_VERSION = " + version + ";") != 2 or
-            pbx.count("PRODUCT_BUNDLE_IDENTIFIER = de.p1337.raumscan;") != 2 or
-            pbx.count("CURRENT_PROJECT_VERSION = 1;") != 2 or
-            "DEVELOPMENT_TEAM =" in pbx or "PBXShellScriptBuildPhase" in pbx or
-            "XCRemoteSwiftPackageReference" in pbx or "ExecutionAction" in
-            files[PROJECT_FILES[2]].decode("utf-8")):
-        raise ValueError("Unexpected Xcode project")
-    pbx = pbx.replace("CURRENT_PROJECT_VERSION = 1;",
-                      "CURRENT_PROJECT_VERSION = " + build + ";\n"
-                      "\t\t\t\tDEVELOPMENT_TEAM = 89B3TGN3YC;\n"
-                      "\t\t\t\tCODE_SIGN_STYLE = Automatic;")
+    if ("PBXShellScriptBuildPhase" in pbx or "XCRemoteSwiftPackageReference" in pbx or
+            "ExecutionAction" in files[PROJECT_FILES[2]].decode("utf-8")):
+        raise ValueError("Unexpected Xcode project action")
+    expected = {"MARKETING_VERSION": version, "PRODUCT_BUNDLE_IDENTIFIER": "de.p1337.raumscan",
+                "CURRENT_PROJECT_VERSION": default_build, "DEVELOPMENT_TEAM": "89B3TGN3YC",
+                "CODE_SIGN_STYLE": "Automatic"}
+    for key, value in expected.items():
+        matches = re.findall(r"^\s*" + key + r"\s*=\s*([^;]+);", pbx, re.M)
+        needed = 0 if not prepared and key in ("DEVELOPMENT_TEAM", "CODE_SIGN_STYLE") else 2
+        if matches != [value] * needed:
+            raise ValueError("Unexpected Xcode setting: " + key)
+    # Older source archives predate the ready-to-open Xcode checkout.
+    override = "CURRENT_PROJECT_VERSION = " + build + ";"
+    if not prepared:
+        override += "\n\t\t\t\tDEVELOPMENT_TEAM = 89B3TGN3YC;\n\t\t\t\tCODE_SIGN_STYLE = Automatic;"
+    pbx = pbx.replace("CURRENT_PROJECT_VERSION = " + default_build + ";", override)
     files[PBX] = pbx.encode("utf-8")
     files["RaumScan-IPA.command"] = (HERE / "RaumScan-IPA.command").read_bytes()
     files["Lies-mich.txt"] = (HERE / "Lies-mich.txt").read_bytes()

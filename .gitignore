@@ -1,4 +1,17 @@
 *.xcodeproj/
+!RaumScan.xcodeproj/
+RaumScan.xcodeproj/*
+!RaumScan.xcodeproj/project.pbxproj
+!RaumScan.xcodeproj/project.xcworkspace/
+RaumScan.xcodeproj/project.xcworkspace/*
+!RaumScan.xcodeproj/project.xcworkspace/contents.xcworkspacedata
+!RaumScan.xcodeproj/xcshareddata/
+RaumScan.xcodeproj/xcshareddata/*
+!RaumScan.xcodeproj/xcshareddata/xcschemes/
+RaumScan.xcodeproj/xcshareddata/xcschemes/*
+!RaumScan.xcodeproj/xcshareddata/xcschemes/RaumScan.xcscheme
+xcuserdata/
+*.xcuserstate
 *.p12
 *.mobileprovision
 *.ipa
