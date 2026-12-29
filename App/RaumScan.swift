@@ -169,40 +169,75 @@ struct Viewer: UIViewRepresentable {
     let bounds: Bounds
     let model: ScanModel?
     @Binding var measurement: String
+    var references: [V]?
+    var onReference: ((V,V) -> Void)?
     func makeCoordinator() -> PickerDelegate { PickerDelegate(self) }
     final class PickerDelegate: NSObject {
-        let owner: Viewer
+        var owner: Viewer
         var first: V?
         var dots = [SCNNode]()
+        var current = [V]()
         init(_ viewer: Viewer) { owner = viewer }
+
+        func draw(_ marks: [V],in view: SCNView) {
+            guard marks != current else { return }
+            current = marks
+            dots.forEach { $0.removeFromParentNode() }
+            dots.removeAll()
+            guard let camera = view.pointOfView, let scene = view.scene, !marks.isEmpty else { return }
+            let eye = camera.presentation.simdWorldPosition
+            let colors: [UIColor] = [.systemOrange,.systemMint,.systemPink]
+            let radius = max(0.001,simd_distance(eye,marks[0])*0.008)
+            func mark(_ shape: SCNGeometry,_ p: V,_ color: UIColor) -> SCNNode {
+                let m = SCNMaterial()
+                m.lightingModel = .constant
+                m.diffuse.contents = color
+                m.readsFromDepthBuffer = false
+                m.writesToDepthBuffer = false
+                shape.materials = [m]
+                let node = SCNNode(geometry:shape)
+                node.renderingOrder = 20
+                node.simdPosition = p
+                scene.rootNode.addChildNode(node)
+                dots.append(node)
+                return node
+            }
+            for (i,p) in marks.enumerated() {
+                let sphere = SCNSphere(radius:CGFloat(radius))
+                _ = mark(sphere,p,colors[i%colors.count])
+            }
+            let edges = marks.count==3 ? [(0,1),(0,2),(1,2)] : [(0,1)]
+            for (i,j) in edges where j<marks.count {
+                let a = marks[i], b = marks[j]
+                let length = simd_distance(a,b)
+                guard length>0.0001 else { continue }
+                let line = SCNCylinder(radius:CGFloat(radius*0.25),height:CGFloat(length))
+                line.radialSegmentCount = 8
+                let node = mark(line,(a+b)*0.5,.white)
+                node.renderingOrder = 18
+                node.simdOrientation = simd_quatf(from:V(0,1,0),to:(b-a)/length)
+            }
+        }
+
         @objc func tap(_ gesture: UITapGestureRecognizer) {
             guard let view = gesture.view as? SCNView, let camera = view.pointOfView else { return }
-            let pos = gesture.location(in: view)
+            let pos = gesture.location(in:view)
             let near = view.unprojectPoint(SCNVector3(Float(pos.x),Float(pos.y),0))
             let start = V(near.x,near.y,near.z)
-            let ray = simd_normalize(start - camera.presentation.simdWorldPosition)
-            guard let p = closestPoint(owner.points, start: start, direction: ray,
-                                       tolerance: 4 / Float(max(1,view.bounds.height))) else {
+            let ray = simd_normalize(start-camera.presentation.simdWorldPosition)
+            guard let p = closestPoint(owner.points,start:start,direction:ray,
+                                       tolerance:4/Float(max(1,view.bounds.height))) else {
                 owner.measurement = "Kein Treffer · näher heranzoomen"
                 return
             }
-            if first == nil {
-                dots.forEach { $0.removeFromParentNode() }
-                dots.removeAll()
-            }
-            let sphere = SCNSphere(radius: CGFloat(max(0.004,simd_distance(start,p)*0.009)))
-            let material = SCNMaterial()
-            material.lightingModel = .constant
-            material.diffuse.contents = UIColor.systemOrange
-            sphere.materials = [material]
-            let dot = SCNNode(geometry: sphere)
-            dot.simdPosition = p
-            view.scene?.rootNode.addChildNode(dot)
-            dots.append(dot)
+            if let choose = owner.onReference { choose(p,ray); return }
             if let a = first {
-                owner.measurement = String(format: "Abstand ≈ %.2f m · erneut tippen", simd_distance(a,p))
+                draw([a,p],in:view)
+                let length = simd_distance(a,p)*1000, height = abs(a.y-p.y)*1000
+                owner.measurement = String(format:"≈ %.0f mm · Höhenunterschied %.0f mm",length,height)
                 first = nil
             } else {
+                draw([p],in:view)
                 first = p
                 owner.measurement = "Zweiten Punkt antippen"
             }
@@ -233,7 +268,10 @@ struct Viewer: UIViewRepresentable {
         v.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(PickerDelegate.tap(_:))))
         return v
     }
-    func updateUIView(_ uiView: SCNView, context: Context) {}
+    func updateUIView(_ uiView: SCNView, context: Context) {
+        context.coordinator.owner = self
+        if let references { context.coordinator.draw(references,in:uiView) }
+    }
 }
 
 struct SharedFile: Identifiable {
@@ -263,6 +301,7 @@ struct Editor: View {
     @State private var movieProgress: Double?
     @State private var printSheet = false
     @State private var pictures = false
+    @State private var reference = false
     @State private var loading = true
     @State private var operation: Task<Void,Never>?
     @State private var editingName = false
@@ -372,7 +411,18 @@ struct Editor: View {
                     Text("\(surface.triangles.formatted()) Dreiecke · Raster \(Int((surface.pitch*1000).rounded())) mm")
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }
-                Text(measurement).font(.footnote).foregroundStyle(.mint)
+                Text(measurement).font(.footnote.monospacedDigit()).foregroundStyle(.mint)
+                if !visible.isEmpty {
+                    Button { reference = true } label: {
+                        HStack(spacing:8) {
+                            Image(systemName:"ruler")
+                            Text("Maßstab prüfen")
+                            Spacer()
+                            Text(String(format:"× %.4f",project.scaleFromSensor ?? 1)).monospacedDigit()
+                            Image(systemName:"chevron.right").font(.caption)
+                        }.font(.subheadline)
+                    }.buttonStyle(.bordered)
+                }
                 Text("\(visible.count.formatted()) von \(project.count.formatted()) Punkten")
                     .font(.subheadline.monospacedDigit())
                 exportMenu
@@ -484,6 +534,9 @@ struct Editor: View {
                 update()
             } catch { note = error.localizedDescription }
             loading = false
+        }
+        .sheet(isPresented:$reference) {
+            ReferenceSheet(project:$project,points:points,visible:visible).environmentObject(storage)
         }
         .sheet(isPresented:$pictures) {
             Gallery(project:$project).environmentObject(storage)
