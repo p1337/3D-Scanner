@@ -7,7 +7,7 @@ Kostenlose native iPhone-App ab iOS 17. Der Scan, die Bilderkennung, die Modellb
 ## Erster Test auf dem iPhone
 
 1. Den Store in Safari öffnen. **Installieren / Aktualisieren** antippen und die iOS-Abfrage bestätigen. Beim Aktualisieren die vorhandene App auf dem Gerät lassen. Vor dem Löschen der App wichtige Projekte sichern.
-2. Unter **Optionen → Sensoren** die installierte Version prüfen. Kamera erlauben. Die Standortfreigabe ist freiwillig.
+2. Unter **Optionen → Sensorcheck und Hilfe** die installierte Version prüfen. Kamera erlauben. Die Standortfreigabe ist freiwillig.
 3. Ohne Kamera lässt sich das Beispiel über **Projekte → Filtermenü → Übungsprojekt öffnen** ausprobieren. Bei leerer Bibliothek gibt es dafür einen eigenen Knopf. Ab Build 11 kann man das oben verlinkte Projekt auch über **Projekte → Dateien → Projekt aus Datei laden** aus den Downloads importieren.
 4. Zum eigenen Test eine Zimmerecke mit einem Möbelstück anvisieren. **Raum** und dann den roten Knopf **Start Scan** wählen. Das erzeugt ein neues Projekt. Langsam seitwärts bewegen und in der Ansicht **Punkte** den Fortschritt prüfen. Mit **Stopp** speichern.
 5. Im Editor mit einem Finger drehen, mit zwei Fingern zoomen. Für einen Abstand zwei Punkte antippen. Die Messung trifft den vordersten erfassten Punkt in der Nähe des Sichtstrahls. Für eine bessere Auswahl hineinzoomen.
@@ -23,8 +23,12 @@ Ein [simulierter Tiefenscan](https://p1337.github.io/3D-Scanner/demo/Dunkel.raum
 * Oben links **LiDAR S/W** wählen, rechts oben bei Bedarf die Taschenlampe einschalten. Nahe Flächen erscheinen hell, entfernte dunkel. Die Vorschau schattiert lokale Flächenneigungen. Der gespeicherte Tiefenwert bleibt metrisch.
 * Im Modus **Auto** wertet die App die Kamerahelligkeit aus. Bei schwachem Licht zeigt sie ein Tiefenbild. Bleibt die Tiefe bei Dunkelheit aus oder liefert die Kamera keine Bilder, kann sie vor Scanbeginn zum direkten LiDAR-Zugriff wechseln. **Auto** schaltet zurück zur Kamera mit Farbaufnahme.
 * Für einen stabilen geometrischen Abgleich langsam um eine Ecke oder ein Objekt mit mehreren Kanten gehen. Eine glatte Wand allein bestimmt die Bewegung längs der Wand nicht eindeutig. Bei zu wenig Struktur verwirft die App den neuen Standpunkt. Zum zuletzt erfassten Bereich zurückkehren.
-* Bleibt die Anzeige schwarz, den Abstand im Bereich von 20 cm bis 5 m prüfen. Stark reflektierende, transparente oder infrarotabsorbierende Oberflächen können unbrauchbare Tiefen liefern. Unter **Optionen → Sensoren** stehen Auflösung, gültige Messungen pro Bild, Kalibrierung und Bewegungsdaten. **Sensorstatus teilen** erstellt nur einen Text mit Betriebsdaten.
+* Bleibt die Anzeige schwarz, den Abstand im Bereich von 20 cm bis 5 m prüfen. Stark reflektierende, transparente oder infrarotabsorbierende Oberflächen können unbrauchbare Tiefen liefern. Unter **Optionen → Sensorcheck und Hilfe** stehen Auflösung, gültige Messungen pro Bild, Kalibrierung und Bewegungsdaten. **Sensorstatus teilen** erstellt nur einen Text mit Betriebsdaten.
 * Ein Wechsel des Aufnahmesystems während eines Scans ist gesperrt. Bei Unterbrechungen den bisherigen Scan sichern. Die Glättung von Tiefenmessungen und die Bewegungsverfolgung ersetzen keine extern vermessenen Referenzen.
+
+**Sensorcheck** lässt sich auch mit einem Tipp auf den abgedunkelten Startknopf öffnen. Die Zahl der gültigen Punkte stammt aus der gesamten Tiefenkarte. Ein kleineres Raster von Stichproben unterscheidet zu kurze, zu lange, fehlende und von ARKit als unsicher markierte Entfernungen. Der direkte Sensor liefert keine separate ARKit-Vertrauenskarte. Bei fehlender Kalibrierung bleibt die unkalibrierte Vorschau sichtbar, bis ein räumlich auswertbares Bild eintrifft. Die Kurzinfos zu Dunkelheit, Standscan, Druck und Revit sind offline lesbar.
+
+**3D während der Aufnahme** zeigt eine verteilte Stichprobe von bis zu 24.576 bereits erfassten Punkten. Zum Drehen wischen, zum Zoomen zwei Finger verwenden und zum Zurücksetzen doppelt tippen. Mit der Uhr ein- oder ausblenden. Unter **Optionen → Scanübersicht anzeigen** lässt sich stattdessen eine Draufsicht wählen. Die Vorschau verändert weder die erfassten Punkte noch den Ursprung. Bei langen Aufnahmen im Raummodus kann die separat einstellbare Rasteranpassung die gespeicherte Punktwolke vergröbern.
 
 ### Standscan ab Build 17
 
@@ -78,6 +82,16 @@ Mit **Grundriss und Schnitt** entsteht ein horizontales oder vertikales Schnittb
 3. Über **Sichern** eine benannte Ansicht mit Messung im Projekt ablegen. Bis zu 48 Schnitte bleiben in der Projektsicherung erhalten. Eine Maßstabskorrektur passt sie mit an. Gesicherte Ansichten beziehen sich auf das Koordinatensystem des Projekts. Liegt ein Schnitt außerhalb eines neuen Zuschnitts, zuerst den Zuschnitt zurücksetzen.
 4. Über das Teilen-Symbol maßstäblich als A4-PDF exportieren. Für den angegebenen Maßstab mit 100 % ohne Seitenanpassung drucken. Als Bild wird ein PNG erzeugt.
 5. Die DXF-Datei enthält Meter. **Flach** legt die Projektion in Z = 0 ab. **Im 3D-Projekt** erhält die Lage im gemeinsamen System der Punktwolke und projiziert alle Punkte auf die Schnittebene. Die Layer RS_POINTS, RS_EDGES, RS_MEASURE und RS_ORIGIN trennen Projektionspunkte, erkannte Linien, Messkette und Projektnullpunkt.
+
+## Flächen prüfen
+
+Über **Projekte → Filtermenü → Übungsfläche öffnen** die synthetische Fläche „Gefälle“ laden, dann **Fläche prüfen** wählen. Die 46.565 Punkte enthalten 2 % Neigung, eine 42 mm hohe Erhebung und eine Lücke. [Beispielprojekt](https://p1337.github.io/3D-Scanner/demo/Gefaelle.raumscan) · [PDF mit Gefälle](https://p1337.github.io/3D-Scanner/demo/Gefaelle.pdf) · [PDF mit Ausgleichsebene](https://p1337.github.io/3D-Scanner/demo/Ausgleich.pdf).
+
+* **Boden** und **Decke** suchen eine häufig belegte Höhenlage. Bei Hindernissen die Punkte vorher zuschneiden. Mit **3 Punkte** eine Wand oder beliebige Fläche durch drei möglichst weit auseinanderliegende Messpunkte markieren.
+* **Waagerecht** und **Lotrecht** zeigen die Abweichung von einer horizontalen oder vertikalen Ebene. **Ausgleich** passt eine Ebene robust an die erfassten Messfelder an. So wird z. B. eine lokale Erhebung auf einer Rampe sichtbar. Mit **Durch 3 Punkte** dienen die gewählten Marken selbst als Bezug.
+* Raster, Messbereich und Farbskala sind unabhängig einstellbar. Pro belegtem Feld wird ein mittlerer gemessener Punkt ausgewertet. Dunkle Lücken werden nicht aufgefüllt. Einen Bereich antippen, um Messwerte zu lesen, oder die Abweichungen in 3D ansehen.
+* PDF, CSV und E57 verwenden dieselbe Auswahl. Der Farbbereich kann die Darstellung begrenzen. Die numerischen Werte bleiben vollständig. Koordinaten in Metern mit Z nach oben, Abweichungen in Millimetern. Das Vorzeichen folgt der im Bericht beschriebenen Normalen.
+* Gegenmessung vor Ort erforderlich. Anzeige in Millimetern bedeutet keine Millimetergenauigkeit des Sensors. Fehler durch Drift, Material, Licht und Möbel im Messbereich sind möglich. Die Auswertung eignet sich zur Orientierung und ist kein Nachweis für eine Bauabnahme.
 
 ## Zwei IFC4-Exporte
 
