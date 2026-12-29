@@ -64,6 +64,10 @@ xcrun simctl launch --terminate-running-process "$device" "$bundle" "--rs-test-$
         if [[ "$mode" == studio && -d "$root/export" ]]; then cp -R "$root/export" QA/; fi
         exit 1
     fi
+    # Keep the independent file-integrity evidence and its fixtures even
+    # when a later screenshot assertion fails on a new iOS rendering.
+    if test -f "$root/$mode.ready"; then cp "$root/$mode.ready" QA/; fi
+    if test -d "$root/export"; then cp -R "$root/export" QA/; fi
     # First-boot system banners can obscure the navigation title.
     if [[ "$mode" == vision || "$mode" == flight || "$mode" == timeline || "$mode" == toolDrawer || "$mode" == refit ]]; then sleep 12; fi
     for attempt in 1 2 3 4; do
@@ -86,5 +90,3 @@ xcrun simctl launch --terminate-running-process "$device" "$bundle" "--rs-test-$
         exit 1
     fi
     cat "$root/$mode.ready"
-    cp "$root/$mode.ready" QA/
-if test -d "$root/export"; then cp -R "$root/export" QA/; fi

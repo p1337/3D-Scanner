@@ -20,6 +20,7 @@ case "flight.png","cutout.png":viewportY=78...218
 default:viewportY=234...390
 }
 var violet=0, lavender=0, blue=0, gaps=0, clipped=0
+var links=0, panels=0, formText=0
 var dark = 0, captions = 0, strong = 0, terrain = 0, gray = 0
 for y in 0..<h {
     for x in 0..<w {
@@ -31,6 +32,11 @@ for y in 0..<h {
             if b>r+6 && r>g+1 && b>g+10 && b<=g+48 {lavender+=1}
             if b>r+65 && g>r+13 {blue+=1}
             if saturation<8 && r>32 && r<66 {gaps+=1}
+        }
+        if x>7,x<w-7,y>34,y<310 {
+            if b>r+22,g>r+10,b>g+8 {links+=1}
+            if r>24,r<39,abs(b-r)<10 {panels+=1}
+            if r+g+b>240 {formText+=1}
         }
         if (x<2 || x>w-3),y>80,y<390,r+g+b>210 {clipped+=1}
         if r+g+b < 255 { dark += 1 }
@@ -46,6 +52,13 @@ print(url.lastPathComponent,"dark",dark,"text",captions,"color",strong,"scene",t
 if url.lastPathComponent=="coverMesh.png" {
     print("violet",violet,"lavender",lavender,"old blue",blue,"unobserved",gaps)
     guard dark>10000,terrain>4000,strong>20000,violet>15000,lavender>5000,blue<40,gaps>5000 else {exit(6)}
+    exit(0)
+}
+// These forms use light blue text instead of solid color icons. Verify
+// real form rows and labels in the content area, excluding the status bar.
+if ["drivePack.png","driveSettings.png"].contains(url.lastPathComponent) {
+    print("Drive rows",panels,"links",links,"label pixels",formText)
+    guard dark>50000,panels>8000,links>250,formText>800 else {exit(9)}
     exit(0)
 }
 if url.lastPathComponent=="refit.png" {
