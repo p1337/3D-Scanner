@@ -7,11 +7,13 @@ targets:
     type: application
     platform: iOS
     sources: [App]
+    dependencies:
+      - sdk: libz.tbd
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.p1337.raumscan
         SWIFT_VERSION: "5.0"
-        SWIFT_OBJC_BRIDGING_HEADER: App/E57.h
+        SWIFT_OBJC_BRIDGING_HEADER: App/Bridge.h
         CLANG_CXX_LANGUAGE_STANDARD: "c++17"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"

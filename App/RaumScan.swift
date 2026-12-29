@@ -195,6 +195,7 @@ struct Capture: View {
 struct Viewer: UIViewRepresentable {
     let points: [Point]
     let bounds: Bounds
+    let model: ScanModel?
     @Binding var measurement: String
     func makeCoordinator() -> PickerDelegate { PickerDelegate(self) }
     final class PickerDelegate: NSObject {
@@ -240,7 +241,12 @@ struct Viewer: UIViewRepresentable {
         v.backgroundColor = UIColor(white: 0.06, alpha: 1)
         let scene = SCNScene()
         v.scene = scene
-        scene.rootNode.addChildNode(SCNNode(geometry: geometry(points)))
+        if let model {
+            scene.rootNode.addChildNode(SCNNode(geometry: model.sceneGeometry()))
+            illuminate(scene)
+        } else {
+            scene.rootNode.addChildNode(SCNNode(geometry: geometry(points)))
+        }
         let camera = SCNNode()
         camera.camera = SCNCamera()
         camera.camera?.zNear = 0.005
@@ -280,38 +286,116 @@ struct Editor: View {
     @State private var note = ""
     @State private var busy = false
     @State private var axis = 0
+    @State private var surface: ScanModel?
+    @State private var viewingMesh = false
+    @State private var movieProgress: Double?
+    @State private var operation: Task<Void,Never>?
+    @State private var editingName = false
+    @State private var newName = ""
+    @State private var activity = ""
     @State private var measurement = "Zwei Punkte für den Abstand antippen"
     init(project: Project) { _project = State(initialValue: project) }
     func update() {
+        surface = nil
+        viewingMesh = false
         measurement = "Zwei Punkte für den Abstand antippen"
         visible = points.filter { project.crop.contains($0.p) }
         revision = UUID()
         note = ""
     }
     func export(_ format: String) {
+        guard !busy && !visible.isEmpty else { return }
         busy = true
-        let snapshot = project, data = points
-        DispatchQueue.global(qos: .userInitiated).async {
-            let result = Result<URL,Error> {
-                if format == "E57" { return try snapshot.e57(data) }
-                return try snapshot.export(data, ply: format == "PLY")
-            }
-            DispatchQueue.main.async {
-                busy = false
-                do { file = SharedFile(url: try result.get()) } catch { note = error.localizedDescription }
-            }
+        note = ""
+        let snapshot = project, data = visible, cached = surface
+        let needsMesh = ["3D","USDZ","MP4"].contains(format)
+        activity = needsMesh && cached == nil ? "Oberfläche wird berechnet" : "Export läuft"
+        operation = Task { @MainActor in
+            defer { busy = false; movieProgress = nil; operation = nil }
+            do {
+                if needsMesh {
+                    let model: ScanModel
+                    if let cached { model = cached }
+                    else {
+                        model = try await Task.detached(priority: .userInitiated) {
+                            try ScanModel(data, voxel: snapshot.voxelSize ?? 0.01)
+                        }.value
+                        try Task.checkCancellation()
+                        surface = model
+                    }
+                    if format == "3D" {
+                        viewingMesh = true
+                        revision = UUID()
+                        return
+                    }
+                    let url: URL
+                    if format == "USDZ" {
+                        activity = "USDZ wird geschrieben"
+                        url = try await Task.detached(priority:.userInitiated) { try model.usdz() }.value
+                    } else {
+                        activity = "360°-Video wird erstellt"
+                        movieProgress = 0
+                        url = try await Turntable.write(model:model) { value in
+                            Task { @MainActor in if busy { movieProgress = value } }
+                        }
+                    }
+                    try Task.checkCancellation()
+                    file = SharedFile(url:url)
+                } else {
+                    let url = try await Task.detached(priority:.userInitiated) {
+                        if format == "E57" { return try snapshot.e57(data) }
+                        return try snapshot.export(data, ply: format == "PLY")
+                    }.value
+                    try Task.checkCancellation()
+                    file = SharedFile(url:url)
+                }
+            } catch is CancellationError { note = "Export abgebrochen" }
+            catch { note = error.localizedDescription }
         }
     }
+
+    private var displayMode: some View {
+        Picker("Ansicht",selection: Binding(get: { viewingMesh }, set: { mesh in
+            if mesh { export("3D") }
+            else { viewingMesh = false; revision = UUID() }
+        })) {
+            Text("Punktwolke").tag(false)
+            Text("3D-Modell").tag(true)
+        }.pickerStyle(.segmented)
+    }
+
+    private var exportMenu: some View {
+        Menu {
+            Section("3D-Modell") {
+                Button("USDZ · Apple AR",systemImage:"arkit") { export("USDZ") }
+                Button("MP4 · 360°-Video", systemImage:"video") { export("MP4") }
+            }
+            Section("Punktwolke") {
+                Button("E57 · ReCap / Revit") { export("E57") }
+                Button("PTS · ReCap / Revit") { export("PTS") }
+                Button("PLY · RGB") { export("PLY") }
+            }
+        } label: {
+            Label("Exportieren",systemImage:"square.and.arrow.up").frame(maxWidth:.infinity)
+        }.buttonStyle(.borderedProminent).controlSize(.large).disabled(visible.isEmpty)
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
                 if !visible.isEmpty {
-                    Viewer(points: visible, bounds: project.extent, measurement: $measurement).id(revision)
+                    displayMode
+                    Viewer(points: visible, bounds: project.crop, model: viewingMesh ? surface : nil, measurement: $measurement).id(revision)
                         .frame(height: 340).clipShape(RoundedRectangle(cornerRadius: 20))
+                }
+                if viewingMesh, let surface {
+                    Text("\(surface.triangles.formatted()) Dreiecke · Raster \(Int((surface.pitch*1000).rounded())) mm")
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }
                 Text(measurement).font(.footnote).foregroundStyle(.mint)
                 Text("\(visible.count.formatted()) von \(project.count.formatted()) Punkten")
                     .font(.subheadline.monospacedDigit())
+                exportMenu
                 if let fix = project.location {
                     Text(String(format: "%.5f°, %.5f°  ± %.0f m",fix.latitude,fix.longitude,fix.accuracy))
                         .font(.caption).foregroundStyle(.secondary)
@@ -349,18 +433,45 @@ struct Editor: View {
                             catch { note = error.localizedDescription }
                         }.disabled(visible.isEmpty)
                     }.buttonStyle(.bordered)
-                    HStack {
-                        Button("E57") { export("E57") }
-                        Button("PTS") { export("PTS") }
-                        Button("RGB-PLY") { export("PLY") }
-                    }.buttonStyle(.borderedProminent).disabled(visible.isEmpty)
                 }
                 Text("Für Revit zuerst E57 oder PTS in ReCap indexieren. Maßstab in Metern, Z nach oben.").font(.footnote).foregroundStyle(.secondary)
-                if busy { ProgressView() }
+
                 Text(note).font(.footnote)
             }.padding()
         }.navigationTitle(project.name).navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            Button("Umbenennen",systemImage:"pencil") {
+                newName = project.name
+                editingName = true
+            }.disabled(busy || storage.working)
+        }
+        .alert("Projektname",isPresented:$editingName) {
+            TextField("Name",text:$newName)
+            Button("Abbrechen",role:.cancel) {}
+            Button("Sichern") {
+                let name = String(newName.trimmingCharacters(in:.whitespacesAndNewlines).prefix(80))
+                guard !name.isEmpty else { return }
+                var changed = project
+                changed.name = name
+                do {
+                    try changed.save()
+                    project = changed
+                    if storage.automatic { storage.backup(project) }
+                } catch { note = error.localizedDescription }
+            }
+        }
         .disabled(busy || storage.working)
+        .overlay {
+            if busy {
+                VStack(spacing:16) {
+                    if let movieProgress { ProgressView(value: movieProgress).frame(width:200) }
+                    else { ProgressView() }
+                    Text(activity).font(.subheadline)
+                    Button("Abbrechen",role:.cancel) { operation?.cancel() }
+                }.padding(24).background(.regularMaterial,in:RoundedRectangle(cornerRadius:20))
+            }
+        }
+        .onDisappear { operation?.cancel() }
         .task {
             do { points = try project.load(); update() } catch { note = error.localizedDescription }
         }

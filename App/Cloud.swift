@@ -38,6 +38,7 @@ struct Project: Identifiable, Codable {
     var crop: Bounds
     var count: Int
     var radius: Float?
+    var voxelSize: Float?
     var folder: URL { Self.root.appendingPathComponent(id.uuidString) }
     static var root: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
     static func list() throws -> [Project] {

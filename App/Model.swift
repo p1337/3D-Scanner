@@ -1,0 +1,87 @@
+import Foundation
+import SceneKit
+import UIKit
+
+enum ModelError: LocalizedError {
+    case noSurface, usdz, movie, interrupted
+    var errorDescription: String? {
+        switch self {
+        case .noSurface: return "Für eine Oberfläche sind mehr benachbarte Messpunkte erforderlich."
+        case .usdz: return "USDZ konnte nicht gespeichert werden. Prüfe den freien Speicher."
+        case .movie: return "Videoexport nicht möglich. Prüfe den freien Speicher."
+        case .interrupted: return "Export unterbrochen. Bitte App während des Exports geöffnet lassen."
+        }
+    }
+}
+
+/// A retained immutable surface can back the viewer, the USDZ and the turntable.
+final class ScanModel {
+    private let mesh: RSSurface
+    let extent: Bounds
+    var triangles: Int { Int(mesh.indexCount)/3 }
+    var pitch: Float { mesh.pitch }
+
+    init(_ points: [Point], voxel: Float) throws {
+        guard points.count > 2 else { throw ModelError.noSurface }
+        var xyz = [Float](), rgb = [UInt8]()
+        xyz.reserveCapacity(points.count * 3)
+        rgb.reserveCapacity(points.count * 3)
+        var bounds = Bounds()
+        for point in points {
+            xyz.append(point.p.x); xyz.append(point.p.y); xyz.append(point.p.z)
+            rgb.append(point.rgb.x); rgb.append(point.rgb.y); rgb.append(point.rgb.z)
+            bounds.add(point.p)
+        }
+        let result = buildSurface(xyz, rgb, Int32(points.count), voxel)
+        guard result.owner != nil && result.indexCount > 0 else { throw ModelError.noSurface }
+        mesh = result
+        extent = bounds
+    }
+
+    deinit { freeSurface(mesh) }
+
+    func sceneGeometry() -> SCNGeometry {
+        let n = Int(mesh.vertexCount)
+        let stride = MemoryLayout<RSVertex>.stride
+        let data = Data(bytes: mesh.vertices!, count: n*stride)
+        func source(_ semantic: SCNGeometrySource.Semantic, _ offset: Int, _ channels: Int) -> SCNGeometrySource {
+            SCNGeometrySource(data: data, semantic: semantic, vectorCount: n, usesFloatComponents: true,
+                              componentsPerVector: channels, bytesPerComponent: 4, dataOffset: offset, dataStride: stride)
+        }
+        let indices = Data(bytes: mesh.indices!, count: Int(mesh.indexCount)*4)
+        let element = SCNGeometryElement(data: indices, primitiveType: .triangles, primitiveCount: triangles, bytesPerIndex: 4)
+        let object = SCNGeometry(sources: [source(.vertex,0,3),source(.normal,12,3),source(.color,24,4)], elements: [element])
+        let material = SCNMaterial()
+        material.isDoubleSided = true
+        material.lightingModel = .lambert
+        material.diffuse.contents = UIColor.white
+        object.materials = [material]
+        return object
+    }
+
+    func usdz() throws -> URL {
+        let url = try exportURL("usdz")
+        guard saveUSDZ(mesh,url.path) == 1 else { throw ModelError.usdz }
+        return url
+    }
+}
+
+func exportURL(_ ext: String) throws -> URL {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    return dir.appendingPathComponent("RaumScan." + ext)
+}
+
+func illuminate(_ scene: SCNScene) {
+    let ambient = SCNNode()
+    ambient.light = SCNLight()
+    ambient.light?.type = .ambient
+    ambient.light?.intensity = 630
+    scene.rootNode.addChildNode(ambient)
+    let sun = SCNNode()
+    sun.light = SCNLight()
+    sun.light?.type = .directional
+    sun.light?.intensity = 670
+    sun.eulerAngles = SCNVector3(-0.65, -0.5, 0)
+    scene.rootNode.addChildNode(sun)
+}
