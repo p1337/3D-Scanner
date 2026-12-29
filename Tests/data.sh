@@ -8,7 +8,7 @@ c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Archive.cpp -o "$out/Archive.o"
 c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Cleanup.cpp -o "$out/Cleanup.o"
 c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Plan.cpp -o "$out/Plan.o"
 c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Register.cpp -o "$out/Register.o"
-swiftc -O -whole-module-optimization -num-threads 3 -import-objc-header App/Bridge.h App/{Cloud,Draft,FrameData,FrameChoice,Backup,BackupShelf,PhotoZip,Reference,FeedHealth,Cleanup,Orbit,CameraPath,Plan,PlanDXF,PracticeRoom,Registration,Survey,PhotoDepth,PhotoIndex,PhotoCutout}.swift Tests/{NativeData,MarkerCheck,FeedCheck,CleanupCheck,OrbitCheck,PathCheck,PlanCheck,RegistrationCheck,FrameChoiceCheck,SurveyCheck,PhotoDepthCheck,CutoutCheck}.swift \
+swiftc -O -whole-module-optimization -num-threads 3 -import-objc-header App/Bridge.h App/{Cloud,Draft,FrameData,FrameChoice,Backup,BackupShelf,PhotoZip,Reference,FeedHealth,Cleanup,Orbit,CameraPath,Plan,PlanDXF,PracticeRoom,Registration,Survey,PhotoDepth,PhotoIndex,PhotoCutout,DepthPackage}.swift Tests/{NativeData,MarkerCheck,FeedCheck,CleanupCheck,OrbitCheck,PathCheck,PlanCheck,RegistrationCheck,FrameChoiceCheck,SurveyCheck,PhotoDepthCheck,CutoutCheck}.swift \
     "$out/Archive.o" "$out/Cleanup.o" "$out/Plan.o" "$out/Register.o" "$runtime" -lz -o "$out/check"
 "$out/check" "$out"
 python3 - "$out" <<'PY'
@@ -37,3 +37,4 @@ with zipfile.ZipFile(folder/"Images.zip") as z:
     assert abs(poses[0]["fl_x"] - 1560)<.01 and abs(poses[0]["cy"]-752)<.01
     print("ZIP image selection, RGB-D payloads, Z-up training poses and GPS exclusion OK")
 PY
+python3 Tests/metric.py "$out"

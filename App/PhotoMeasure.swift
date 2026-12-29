@@ -8,6 +8,7 @@ struct PhotoMeasure: View {
     @EnvironmentObject private var storage: Storage
     @Environment(\.dismiss) private var dismiss
     @State private var index: Int
+    @State private var look:FrameAppearance
     @State private var depth: PhotoDepth?
     @State private var image: (id:Int,bitmap:UIImage)?
     @State private var chain: Survey
@@ -23,7 +24,8 @@ struct PhotoMeasure: View {
     private var frame: FrameItem { files[index] }
     private var useMask: Bool { project.useFrameMasks ?? true }
 
-    init(project: Binding<Project>,files: [FrameItem],start: Int,initial: Survey = Survey()) {
+    init(project: Binding<Project>,files: [FrameItem],start: Int,initial: Survey = Survey(),appearance:FrameAppearance = .automatic) {
+        _look=State(initialValue:appearance)
         self._project = project
         self.files = files
         _index = State(initialValue:start)
@@ -191,6 +193,7 @@ struct PhotoMeasure: View {
         ScrollView {
             VStack(spacing:12) {
                 selector
+                FramePicker(look:$look)
                 if let depth,let image,image.id==frame.id { panel(depth,bitmap:image.bitmap).frame(maxHeight:480) }
                 else if hint.isEmpty { ProgressView("Tiefendaten laden …").frame(height:230) }
                 details
@@ -217,17 +220,17 @@ struct PhotoMeasure: View {
         .alert("Messung",isPresented:Binding(get:{message != nil},set:{if !$0 {message=nil}})) {
             Button("OK") {message=nil}
         } message:{Text(message ?? "")}
-        .task(id:frame.id) {
+        .task(id:frame.name+look.rawValue) {
             depth = nil
             image = nil
             labels = [:]
             hint = ""
             changeZoom(1)
-            let file = frame, scale = project.scaleFromSensor ?? 1
+            let file = frame, scale = project.scaleFromSensor ?? 1, method=look
             do {
                 let (result,bitmap) = try await Task.detached { () throws -> (PhotoDepth,UIImage) in
                     let pair = try PhotoDepth(file,projectScale:scale)
-                    guard let photo = PhotoTools.thumbnail(file.photo,max:2048),
+                    guard let photo = PhotoTools.calibrated(file,look:method,max:2048),
                           abs(photo.size.width/photo.size.height-CGFloat(pair.header.imageWidth)/CGFloat(pair.header.imageHeight))<0.01 else {
                         throw RecordIssue.corrupt
                     }

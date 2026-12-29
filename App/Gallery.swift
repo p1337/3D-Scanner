@@ -29,7 +29,7 @@ struct Gallery: View {
         } catch { note = error.localizedDescription }
     }
 
-    private func process(rebuild: Bool,depth: Bool = false) {
+    private func process(rebuild: Bool,depth: Bool = false,metric:Bool=false) {
         guard !busy, selected>0 else { return }
         let source = project, options = settings
         activity = rebuild ? "Punktwolke neu berechnen" : "Bildpaket zusammenstellen"
@@ -49,7 +49,8 @@ struct Gallery: View {
                 } else {
                     let child = Task.detached(priority:.userInitiated) {
                         let url = try exportURL("zip")
-                        try source.exportImages(to:url,withDepth:depth,skipping:options.skip,progress:update)
+                        if metric {try source.exportRGBD(to:url,skipping:options.skip,progress:update)}
+                        else {try source.exportImages(to:url,withDepth:depth,skipping:options.skip,progress:update)}
                         return url
                     }
                     let url = try await withTaskCancellationHandler(operation:{ try await child.value },onCancel:{ child.cancel() })
@@ -150,7 +151,7 @@ struct Gallery: View {
                                 ImageInspector(project:$project,files:files,settings:$settings,remember:remember,index:index)
                             } label: {
                                 Rectangle().fill(.quaternary).aspectRatio(0.75,contentMode:.fit)
-                                    .overlay { PhotoView(url:item.photo).scaledToFill() }
+                                    .overlay { FramePreview(frame:item).scaledToFill() }
                                     .overlay(alignment:.bottomLeading) {
                                         Text(item.name).font(.caption2.monospacedDigit())
                                             .foregroundStyle(.white).padding(5).background(.black.opacity(0.62),in:Capsule()).padding(6)
@@ -206,6 +207,13 @@ struct Gallery: View {
                 Button("Bilder, Tiefen und Kameras",systemImage:"archivebox") { process(rebuild:false,depth:true) }
             } header: { Text("\(selected) Aufnahmen") } footer: {
                 Text("Das vollständige Paket enthält RGB-D-Raster, Kalibrierung, Kamerapositionen und bei Farbbildern eine transforms.json für Nerfstudio.")
+            }.disabled(selected==0)
+            Section {
+                Button("16-Bit-Tiefe und RGB als PNG",systemImage:"square.3.layers.3d") {
+                    process(rebuild:false,metric:true)
+                }
+            } header:{Text("Open3D und OpenCV")} footer:{
+                Text("Pro Bild drei deckungsgleiche PNG-Dateien mit Tiefe in Millimetern, Farbe oder Graustufen und Konfidenz. Dazu Kamerapositionen und Maßstab in cameras.json. Der 3D-Zuschnitt und aktive Bildmasken werden berücksichtigt. Manuelle Radierungen verändern die Quelldaten nicht.")
             }.disabled(selected==0)
             Section {
                 Button("Fotos schwärzen",systemImage:"eye.slash") { redacting = true }.disabled(selected==0)

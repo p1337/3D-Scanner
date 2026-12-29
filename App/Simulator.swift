@@ -273,6 +273,13 @@ struct SimulatorHarness: View {
                 case "print","colorPrint": PrintStudio(points:points,voxel:test.voxelSize ?? 0.004)
                 case "projects": Library()
                 case "splats": SplatStudio(points:points,project:test)
+                case "metric":
+                    if !photoItems.isEmpty {
+                        NavigationStack {
+                            ImageInspector(project:.constant(test),files:photoItems,settings:.constant(RebuildSettings()),
+                                           remember:{_ in},index:0)
+                        }
+                    }
                 case "photoMeasure":
                     if !photoItems.isEmpty {
                         NavigationStack { PhotoMeasure(project:.constant(test),files:photoItems,start:0,initial:photoSurvey) }
@@ -292,6 +299,15 @@ struct SimulatorHarness: View {
             guard Fixture.mode != "shelf" && Fixture.mode != "help" && Fixture.mode != "depth" && Fixture.mode != "darkScan" && Fixture.mode != "pivot" && Fixture.mode != "liveColor" else { return }
             do {
                 let project: Project
+                if Fixture.mode=="metric" {
+                    let source=try await Practice.open(reusing:[])
+                    let dark=try Fixture.metric(source)
+                    test=dark
+                    photoItems=try dark.frames()
+                    let info=try await Task.detached{try Fixture.checkMetric(source,dark)}.value
+                    Fixture.report(info)
+                    return
+                }
                 if Fixture.mode=="photos" { project = try Fixture.photos() }
                 else if Fixture.mode=="vision" || Fixture.mode=="privacy" { project = try Fixture.signPhoto() }
                 else if Fixture.mode=="roomModel" {

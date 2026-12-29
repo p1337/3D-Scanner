@@ -76,6 +76,7 @@ struct ImageInspector: View {
     @Binding var settings: RebuildSettings
     let remember: ([String]) -> Void
     @State var index: Int
+    @State private var look:FrameAppearance = .automatic
     @State private var header: FrameHeader?
     @State private var result: ImageAnalysis?
     @State private var message = ""
@@ -100,7 +101,8 @@ struct ImageInspector: View {
     var body: some View {
         ScrollView {
             VStack(spacing:16) {
-                PhotoView(url:item.photo,fullSize:true)
+                FramePicker(look:$look)
+                FramePreview(frame:item,look:look,pixels:2048)
                     .aspectRatio(header.map { CGFloat($0.imageWidth)/CGFloat($0.imageHeight) } ?? 0.75,contentMode:.fit)
                     .frame(maxWidth:.infinity,maxHeight:436)
                     .clipShape(RoundedRectangle(cornerRadius:18))
@@ -112,15 +114,20 @@ struct ImageInspector: View {
                     Button("Weiter",systemImage:"chevron.right") { index += 1 }.disabled(index==files.count-1 || working)
                 }.buttonStyle(.bordered)
                 if let header {
+                    let depthView=look.showsDepth(header)
                     HStack {
                         Text(String(format:"%.2f s",header.seconds))
                         Spacer()
-                        Text(header.hasImage ? "JPEG" : "Tiefenbild")
+                        Text(depthView ? "LiDAR":header.hasImage ? "JPEG":"PNG")
                         Spacer()
-                        Text("\(header.imageWidth) × \(header.imageHeight)")
+                        Text("\(depthView ? header.height:header.imageWidth) × \(depthView ? header.width:header.imageHeight)")
                         Spacer()
                         Text(header.viaAR ? "ARKit" : "LiDAR")
                     }.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    if depthView {
+                        Text("Helle Flächen liegen näher an der Kamera. Schwarz bedeutet, dass hier keine gültige Tiefe vorliegt. „Original teilen“ gibt das gespeicherte Bild weiter.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                     if header.manual == true || header.depthFraction != nil {
                         HStack {
                             if header.manual == true { Label("Manuell",systemImage:"camera.fill") }
@@ -130,7 +137,7 @@ struct ImageInspector: View {
                     }
                 }
                 NavigationLink {
-                    PhotoMeasure(project:$project,files:files,start:index)
+                    PhotoMeasure(project:$project,files:files,start:index,appearance:look)
                 } label: {
                     Label("Im Bild messen",systemImage:"ruler").frame(maxWidth:.infinity)
                 }.buttonStyle(.bordered).controlSize(.large)
@@ -167,7 +174,7 @@ struct ImageInspector: View {
             }.padding()
         }.navigationTitle("Bild "+item.name).navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ShareLink(item:item.photo) { Image(systemName:"square.and.arrow.up") }.accessibilityLabel("Bild teilen")
+            ShareLink(item:item.photo) { Text("Original teilen").font(.subheadline) }
         }
         .task(id:item.id) {
             message = ""

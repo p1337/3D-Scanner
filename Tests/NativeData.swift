@@ -90,6 +90,17 @@ struct DataCheck {
         let first = try frames[0].header()
         precondition(first.point(at:0,z:5)==nil && first.point(at:70,z:.nan)==nil)
         let path = directory.appendingPathComponent("Images.zip")
+        var sample=project
+        sample.crop=Bounds(low:V(-1,-1,-2),high:V(4,1,-0.5))
+        try sample.exportRGBD(to:directory.appendingPathComponent("RGBD.zip"),skipping:[2]){_ in}
+        let inputRaster=try DepthRaster(first,project.fittingPixels(frames[0],first))
+        precondition(inputRaster.valid==95 && inputRaster.confidence[11]==0 && inputRaster.confidence[12+11]==2)
+        let shaded=inputRaster.shaded()
+        precondition(shaded.count==192 && shaded[11]==0 && shaded[12+11]>0)
+        let none=directory.appendingPathComponent("EmptyRGBD.zip")
+        sample.crop=Bounds(low:V.zero,high:V.zero)
+        let failed:Void?=try? sample.exportRGBD(to:none,skipping:[]){_ in}
+        precondition(failed==nil && !manager.fileExists(atPath:none.path))
         try project.exportImages(to:path,withDepth:true) { _ in }
         try project.exportImages(to:directory.appendingPathComponent("Plain.zip"),withDepth:false,skipping:[3]) { _ in }
         try ProjectBackup.write(project,to:archive)

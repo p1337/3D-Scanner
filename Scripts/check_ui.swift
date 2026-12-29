@@ -19,7 +19,7 @@ case "cleanup.png":viewportY=114...230
 case "flight.png","cutout.png":viewportY=78...218
 default:viewportY=234...390
 }
-var dark = 0, captions = 0, strong = 0, terrain = 0
+var dark = 0, captions = 0, strong = 0, terrain = 0, gray = 0
 for y in 0..<h {
     for x in 0..<w {
         let i = (w*y+x)*4
@@ -27,6 +27,7 @@ for y in 0..<h {
         let saturation = max(r,g,b)-min(r,g,b)
         if r+g+b < 255 { dark += 1 }
         if r+g+b > 560 { captions += 1 }
+        if x>56, x<168, y>92, y<240, saturation<10, r>100 { gray += 1 }
         if saturation > 70 { strong += 1 }
         if x>35,x<188,viewportY.contains(y),saturation>62 { terrain += 1 }
     }
@@ -34,3 +35,4 @@ for y in 0..<h {
 print(url.lastPathComponent,"dark",dark,"text",captions,"color",strong,"scene",terrain)
 guard dark>5000,captions>95,strong>50 else { exit(3) }
 if ["flight.png","cutout.png","editor.png","splats.png","practice.png","cleanup.png","photoModel.png","movieFull.png"].contains(url.lastPathComponent), terrain<80 { exit(4) }
+if url.lastPathComponent=="metric.png",gray<900 { exit(5) }

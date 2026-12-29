@@ -50,9 +50,10 @@ struct CutoutStudio:View {
 
     private func loadBitmap() async {
         bitmap=nil
-        changed(keepTap:false)
+        changed()
         guard let item=current else {return}
-        let image=await Task.detached(priority:.userInitiated) {PhotoTools.thumbnail(item.photo,max:1450)}.value
+        let method:FrameAppearance=options.vision ? .automatic:.depth
+        let image=await Task.detached(priority:.userInitiated) {PhotoTools.calibrated(item,look:method,max:1450)}.value
         guard !Task.isCancelled,current?.id==item.id else {return}
         if image==nil {message="Bild nicht lesbar. Bitte eine andere Ansicht wählen."}
         bitmap=image
@@ -183,7 +184,7 @@ struct CutoutStudio:View {
                             showing3D=false
                             withAnimation {reader.scrollTo(frame.id,anchor:.center)}
                         } label:{
-                            PhotoView(url:frame.photo).aspectRatio(0.75,contentMode:.fill)
+                            FramePreview(frame:frame).aspectRatio(0.75,contentMode:.fill)
                                 .frame(width:43,height:55).clipShape(RoundedRectangle(cornerRadius:7))
                                 .overlay(RoundedRectangle(cornerRadius:7).stroke(.mint,lineWidth:current?.id==frame.id ? 2:0))
                                 .padding(2)
@@ -276,7 +277,7 @@ struct CutoutStudio:View {
             .disabled(busy)
             .overlay {if busy {loadingPanel}}
             .task {await load()}
-            .task(id:current?.id) {await loadBitmap()}
+            .task(id:(current?.name ?? "")+(options.vision ? "auto":"depth")) {await loadBitmap()}
             .onDisappear {running?.cancel()}
             .confirmationDialog("Freigestelltes Projekt speichern?",isPresented:$confirm,titleVisibility:.visible) {
                 Button("Kopie sichern") {save()}

@@ -92,6 +92,7 @@ func testRegistration(_ directory: URL) throws {
     let points = try recomputed.load()
     precondition(points.count==288)
     for p in points { precondition(joined.contains { close($0.p,p.p) && $0.rgb==p.rgb }) }
+    try copy.exportRGBD(to:directory.appendingPathComponent("MergedRGBD.zip"),skipping:settings.skip){_ in}
     try copy.exportImages(to:directory.appendingPathComponent("Merged.zip"),withDepth:true,skipping:settings.skip) { _ in }
     print("Registered 0.96× and 1.04× scans retaining 288/288 points after masking, backup, source removal and RGB-D rebuild")
 }
