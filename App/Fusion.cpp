@@ -108,8 +108,8 @@ struct Image {
         // depths on opposite sides of a depth discontinuity.
         const int x1=u-x>0.5f?x+1:x-1, y1=v-y>0.5f?y+1:y-1;
         if(x1>=0 && x1<width && y1>=0 && y1<height) {
-            float da,db,dc,wt;
-            Vec a,b,c;
+            float da=0,db=0,dc=0,wt=0;
+            Vec a{},b{},c{};
             if(sample(x1,y,da,a,wt) && sample(x,y1,db,b,wt) && sample(x1,y1,dc,c,wt) &&
                std::max({std::abs(da-depth),std::abs(db-depth),std::abs(dc-depth)})<std::max(0.022f*z,2*pitch)) {
                 const float s=std::abs(u-x-0.5f), t=std::abs(v-y-0.5f);

@@ -245,6 +245,7 @@ struct Viewer: UIViewRepresentable {
     let bounds: Bounds
     let model: ScanModel?
     @Binding var measurement: String
+    var voxel: Float = 0.01
     var references: [V]?
     var onReference: ((V,V) -> Void)?
     func makeCoordinator() -> PickerDelegate { PickerDelegate(self) }
@@ -328,14 +329,15 @@ struct Viewer: UIViewRepresentable {
             scene.rootNode.addChildNode(SCNNode(geometry: model.sceneGeometry()))
             illuminate(scene)
         } else {
-            scene.rootNode.addChildNode(SCNNode(geometry: geometry(points)))
+            scene.rootNode.addChildNode(SCNNode(geometry: geometry(points,voxel:voxel)))
         }
         let camera = SCNNode()
         camera.camera = SCNCamera()
         camera.camera?.zNear = 0.005
         camera.camera?.zFar = 500
-        let distance = max(0.2, simd_length(bounds.high - bounds.low)*1.6)
-        camera.simdPosition = bounds.center + V(0,distance*0.25,distance)
+        camera.camera?.fieldOfView = 53
+        let distance = max(0.05,simd_length(bounds.high - bounds.low)*1.13)
+        camera.simdPosition = bounds.center + V(0,distance*0.17,distance)
         camera.simdLook(at: bounds.center)
         scene.rootNode.addChildNode(camera)
         v.pointOfView = camera
@@ -360,6 +362,17 @@ struct Share: UIViewControllerRepresentable {
         UIActivityViewController(activityItems: [url], applicationActivities: nil)
     }
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+enum ScanExport: String {
+    case preview, usdz = "USDZ", glb = "GLB", obj = "OBJ", video = "MP4"
+    case e57 = "E57", ply = "PLY", pts = "PTS"
+    var requiresSurface: Bool {
+        switch self {
+        case .e57,.ply,.pts: return false
+        default: return true
+        }
+    }
 }
 
 struct Editor: View {
@@ -394,14 +407,14 @@ struct Editor: View {
         revision = UUID()
         note = ""
     }
-    func export(_ format: String, fusion: Bool? = nil) {
+    func export(_ format: ScanExport, fusion: Bool? = nil) {
         guard !busy && !visible.isEmpty else { return }
         busy = true
         note = ""
         let snapshot = project, data = visible
         let fused = fusion ?? ((surface?.fusedViews ?? 0)>0)
         let cached = surface.flatMap { ($0.fusedViews>0)==fused ? $0 : nil }
-        let needsMesh = ["3D","USDZ","MP4"].contains(format)
+        let needsMesh = format.requiresSurface
         if needsMesh && cached == nil && fused {
             activity = "Tiefenbilder werden fusioniert"
             movieProgress = 0
@@ -423,15 +436,22 @@ struct Editor: View {
                         try Task.checkCancellation()
                         surface = model
                     }
-                    if format == "3D" {
+                    if format == .preview {
                         viewingMesh = true
                         revision = UUID()
                         return
                     }
                     let url: URL
-                    if format == "USDZ" {
-                        activity = "USDZ wird geschrieben"
-                        url = try await Task.detached(priority:.userInitiated) { try model.usdz() }.value
+                    if format != .video {
+                        activity = format.rawValue+" wird geschrieben"
+                        url = try await Task.detached(priority:.userInitiated) {
+                            switch format {
+                            case .usdz: return try model.usdz()
+                            case .glb: return try model.glb()
+                            case .obj: return try model.obj()
+                            default: throw ModelError.modelFile
+                            }
+                        }.value
                     } else {
                         activity = "360°-Video wird erstellt"
                         movieProgress = 0
@@ -443,8 +463,8 @@ struct Editor: View {
                     file = SharedFile(url:url)
                 } else {
                     let url = try await Task.detached(priority:.userInitiated) {
-                        if format == "E57" { return try snapshot.e57(data) }
-                        return try snapshot.export(data, ply: format == "PLY")
+                        if format == .e57 { return try snapshot.e57(data) }
+                        return try snapshot.export(data, ply: format == .ply)
                     }.value
                     try Task.checkCancellation()
                     file = SharedFile(url:url)
@@ -457,7 +477,7 @@ struct Editor: View {
     private var displayMode: some View {
         Picker("Ansicht",selection: Binding(get: { viewingMesh ? 1 : 0 }, set: { mode in
             if mode==2 { splats = true }
-            else if mode==1 { export("3D") }
+            else if mode==1 { export(.preview) }
             else { viewingMesh = false; revision = UUID() }
         })) {
             Text("Punktwolke").tag(0)
@@ -468,7 +488,7 @@ struct Editor: View {
 
     private var fusionButton: some View {
         Button {
-            export("3D",fusion:true)
+            export(.preview,fusion:true)
         } label: {
             let count = min(project.usedFrameCount,DepthFusion.maxViews)
             Label("Tiefenfusion · bis zu \(count) Bilder",systemImage:"square.3.layers.3d")
@@ -483,7 +503,7 @@ struct Editor: View {
             if model.fusedViews>0 {
                 Text("Aus \(model.fusedViews) Tiefenbildern · auch für den Modellexport")
                     .font(.caption).foregroundStyle(.mint)
-                Button("Zur schnellen Oberfläche") { export("3D",fusion:false) }.buttonStyle(.bordered)
+                Button("Zur schnellen Oberfläche") { export(.preview,fusion:false) }.buttonStyle(.bordered)
             } else if project.usedFrameCount>=2 { fusionButton }
         }
     }
@@ -496,13 +516,15 @@ struct Editor: View {
             Button("3D-Druck · 3MF und STL",systemImage:"printer.fill") { printSheet = true }
             Section("3D-Modell") {
                 Button("Gaussian Splatting · PLY / SPLAT",systemImage:"sparkles") { splats = true }
-                Button("USDZ · Apple AR",systemImage:"arkit") { export("USDZ") }
-                Button("MP4 · 360°-Video", systemImage:"video") { export("MP4") }
+                Button("USDZ · Apple AR",systemImage:"arkit") { export(.usdz) }
+                Button("GLB · glTF 2.0",systemImage:"cube.fill") { export(.glb) }
+                Button("OBJ · ZIP mit Textur",systemImage:"archivebox") { export(.obj) }
+                Button("MP4 · 360°-Video", systemImage:"video") { export(.video) }
             }
             Section("Punktwolke") {
-                Button("E57 · ReCap / Revit") { export("E57") }
-                Button("PTS · ReCap / Revit") { export("PTS") }
-                Button("PLY · RGB") { export("PLY") }
+                Button("E57 · ReCap / Revit") { export(.e57) }
+                Button("PTS · ReCap / Revit") { export(.pts) }
+                Button("PLY · RGB") { export(.ply) }
             }
         } label: {
             Label("Exportieren",systemImage:"square.and.arrow.up").frame(maxWidth:.infinity)
@@ -515,7 +537,8 @@ struct Editor: View {
                 if loading { ProgressView("Projekt öffnen …").frame(height:340) }
                 if !visible.isEmpty {
                     displayMode
-                    Viewer(points: visible, bounds: project.crop, model: viewingMesh ? surface : nil, measurement: $measurement).id(revision)
+                    Viewer(points:visible,bounds:project.crop,model:viewingMesh ? surface : nil,
+                           measurement:$measurement,voxel:project.voxelSize ?? 0.01).id(revision)
                         .frame(height: 340).clipShape(RoundedRectangle(cornerRadius: 20))
                 }
                 if viewingMesh, let surface { meshInfo(surface) }

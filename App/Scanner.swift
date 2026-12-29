@@ -4,7 +4,14 @@ import CoreLocation
 import CoreMotion
 import SwiftUI
 
-func geometry<C: Collection>(_ points: C) -> SCNGeometry where C.Element == Point {
+// Source pixels are sRGB, whereas SceneKit consumes linear vertex colours.
+// Convert only display buffers. File formats retain their own colour spaces.
+let displayRGB: [Float] = (0...255).map { value -> Float in
+    let x = Float(value)/255
+    return x<=0.04045 ? x/12.92 : pow((x+0.055)/1.055,2.4)
+}
+
+func geometry<C: Collection>(_ points: C, voxel: Float = 0.01) -> SCNGeometry where C.Element == Point {
     // One contiguous vertex/color buffer rather than an allocation for every color.
     let stride = 28
     var buffer = Data(count:points.count*stride)
@@ -15,9 +22,9 @@ func geometry<C: Collection>(_ points: C) -> SCNGeometry where C.Element == Poin
             floats[i] = p.p.x
             floats[i+1] = p.p.y
             floats[i+2] = p.p.z
-            floats[i+3] = Float(p.rgb.x)/255
-            floats[i+4] = Float(p.rgb.y)/255
-            floats[i+5] = Float(p.rgb.z)/255
+            floats[i+3] = displayRGB[Int(p.rgb.x)]
+            floats[i+4] = displayRGB[Int(p.rgb.y)]
+            floats[i+5] = displayRGB[Int(p.rgb.z)]
             floats[i+6] = 1
             i += 7
         }
@@ -27,7 +34,7 @@ func geometry<C: Collection>(_ points: C) -> SCNGeometry where C.Element == Poin
     let colors = SCNGeometrySource(data:buffer,semantic:.color,vectorCount:points.count,
         usesFloatComponents:true,componentsPerVector:4,bytesPerComponent:4,dataOffset:12,dataStride:stride)
     let element = SCNGeometryElement(data:nil,primitiveType:.point,primitiveCount:points.count,bytesPerIndex:0)
-    element.pointSize = 0.012
+    element.pointSize = CGFloat(max(0.001,min(0.09,voxel*1.15)))
     element.minimumPointScreenSpaceRadius = 1.5
     element.maximumPointScreenSpaceRadius = 6
     let mesh = SCNGeometry(sources:[vertices,colors],elements:[element])
@@ -577,7 +584,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             DispatchQueue.main.async { self.scanMap = sample }
         }
         let batch = cloud.points[chunkStart..<n]
-        let object = batch.isEmpty ? nil : geometry(batch)
+        let object = batch.isEmpty ? nil : geometry(batch,voxel:cloud.voxel)
         let seal = batch.count >= 24_000
         if seal { chunkStart = n }
         let visual: simd_float4x4 = ar.map { simd_mul($0,transform.inverse) } ?? matrix_identity_float4x4

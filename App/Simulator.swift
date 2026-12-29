@@ -136,12 +136,19 @@ struct SimulatorHarness: View {
             do {
                 let project: Project
                 if Fixture.mode=="photos" { project = try Fixture.photos() }
-                else if Fixture.mode=="practice" { project = try await Practice.open(reusing:[]) }
+                else if Fixture.mode=="practice" || Fixture.mode=="movie" { project = try await Practice.open(reusing:[]) }
                 else { project = try Fixture.project() }
                 let p = try project.load()
                 points = p
                 test = project
-                if Fixture.mode == "practice" {
+                if Fixture.mode == "movie" {
+                    let model = try ScanModel(p,voxel:project.voxelSize ?? 0.01)
+                    let movie = try await Turntable.write(model:model) { _ in }
+                    let directory = Project.root.appendingPathComponent("export")
+                    try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
+                    try FileManager.default.copyItem(at:movie,to:directory.appendingPathComponent("Orbit.mp4"))
+                    Fixture.report("H.264 native renderer · 48 frames")
+                } else if Fixture.mode == "practice" {
                     guard project.frameCount==28 && project.count==23_734 else { throw RecordIssue.corrupt }
                     let model = try ScanModel(fusing:p,project:project) { _ in }
                     guard model.triangles>40_000, model.fusedViews==28 else { throw RecordIssue.corrupt }
@@ -150,10 +157,10 @@ struct SimulatorHarness: View {
                     let model = try ScanModel(p,voxel:project.voxelSize ?? 0.01)
                     let directory = Project.root.appendingPathComponent("export")
                     try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
-                    for url in try [model.usdz(),project.e57(p)] {
+                    for url in try [model.usdz(),model.glb(),model.obj(),project.e57(p)] {
                         try FileManager.default.copyItem(at:url,to:directory.appendingPathComponent(url.lastPathComponent))
                     }
-                    Fixture.report("Editor, \(p.count) points, \(model.triangles) triangles, E57 + USDZ")
+                    Fixture.report("Editor, \(p.count) points, \(model.triangles) triangles, E57 + USDZ + GLB + OBJ")
                 } else if Fixture.mode == "projects" { Fixture.report("Library loaded") }
             } catch {
                 message = error.localizedDescription

@@ -39,7 +39,9 @@ root="$(cat "$RUNNER_TEMP/documents")"
 bundle=de.p1337.raumscan
 mode="$1"
 xcrun simctl launch --terminate-running-process "$device" "$bundle" "--rs-test-$mode"
-    for _ in {1..75}; do
+    attempts=75
+    if [[ "$mode" == movie ]]; then attempts=180; fi
+    for ((poll=0;poll<attempts;poll++)); do
         if test -f "$root/$mode.ready" || test -f "$root/error.txt"; then break; fi
         sleep 1
     done

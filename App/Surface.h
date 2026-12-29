@@ -20,6 +20,8 @@ typedef struct RSSurface {
 RSSurface buildSurface(const float *xyz, const uint8_t *rgb, int32_t count, float voxel);
 void freeSurface(RSSurface surface);
 int saveUSDZ(RSSurface surface, const char *path);
+int saveOBJ(RSSurface surface, const char *zipPath);
+int saveGLB(RSSurface surface, const char *path);
 #ifdef __cplusplus
 }
 #endif

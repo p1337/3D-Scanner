@@ -7,8 +7,14 @@ import UIKit
 /// The session uses one reusable depth texture and no array of frames.
 enum Turntable {
     static func write(model: ScanModel, progress: @escaping (Double) -> Void) async throws -> URL {
+        #if targetEnvironment(simulator) && DEBUG
+        let sample = Fixture.mode=="movie"
+        let size = sample ? 512 : 1080
+        let frames = sample ? 48 : 240
+        #else
         let size = 1080
         let frames = 240
+        #endif
         let url = try exportURL("mp4")
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let settings: [String:Any] = [

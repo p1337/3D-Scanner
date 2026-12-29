@@ -3,11 +3,12 @@ import SceneKit
 import UIKit
 
 enum ModelError: LocalizedError {
-    case noSurface, usdz, movie, interrupted
+    case noSurface, usdz, movie, interrupted, modelFile
     var errorDescription: String? {
         switch self {
         case .noSurface: return "Für eine Oberfläche sind mehr benachbarte Messpunkte erforderlich."
         case .usdz: return "USDZ konnte nicht gespeichert werden. Prüfe den freien Speicher."
+        case .modelFile: return "3D-Datei konnte nicht gespeichert werden. Prüfe den freien Speicher."
         case .movie: return "Videoexport nicht möglich. Prüfe den freien Speicher."
         case .interrupted: return "Export unterbrochen. Bitte App während des Exports geöffnet lassen."
         }
@@ -49,12 +50,24 @@ final class ScanModel {
 
     deinit { freeSurface(mesh) }
 
-    func sceneGeometry() -> SCNGeometry { Self.geometry(mesh) }
+    func sceneGeometry() -> SCNGeometry { Self.geometry(mesh,linearize:true) }
 
-    static func geometry(_ mesh: RSSurface) -> SCNGeometry {
+    static func geometry(_ mesh: RSSurface,linearize: Bool = false) -> SCNGeometry {
         let n = Int(mesh.vertexCount)
         let stride = MemoryLayout<RSVertex>.stride
-        let data = Data(bytes: mesh.vertices!, count: n*stride)
+        var data = Data(bytes: mesh.vertices!, count: n*stride)
+        if linearize {
+            data.withUnsafeMutableBytes { raw in
+                let pixels = raw.bindMemory(to:Float.self)
+                for i in 0..<n {
+                    for c in 6...8 {
+                        let j = 10*i+c
+                        let value = Int((pixels[j]*255).rounded())
+                        pixels[j] = displayRGB[min(max(value,0),255)]
+                    }
+                }
+            }
+        }
         func source(_ semantic: SCNGeometrySource.Semantic, _ offset: Int, _ channels: Int) -> SCNGeometrySource {
             SCNGeometrySource(data: data, semantic: semantic, vectorCount: n, usesFloatComponents: true,
                               componentsPerVector: channels, bytesPerComponent: 4, dataOffset: offset, dataStride: stride)
@@ -68,6 +81,17 @@ final class ScanModel {
         material.diffuse.contents = UIColor.white
         object.materials = [material]
         return object
+    }
+
+    func glb() throws -> URL {
+        let url = try exportURL("glb")
+        guard saveGLB(mesh,url.path)==1 else { throw ModelError.modelFile }
+        return url
+    }
+    func obj() throws -> URL {
+        let url = try exportURL("zip").deletingLastPathComponent().appendingPathComponent("RaumScan-OBJ.zip")
+        guard saveOBJ(mesh,url.path)==1 else { throw ModelError.modelFile }
+        return url
     }
 
     func usdz() throws -> URL {
