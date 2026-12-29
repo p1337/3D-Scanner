@@ -9,6 +9,8 @@ extern "C" {
 void* rsBeginPaint(RSSurface source,int32_t frames,float scale);
 int32_t rsRankPhoto(void *handle,int32_t id,const uint8_t *depth,int32_t bytes,
                     int32_t w,int32_t h,const float *intrinsics,const float *matrix);
+int32_t rsRankScaledPhoto(void *handle,int32_t id,const uint8_t *depth,int32_t bytes,
+                          int32_t w,int32_t h,const float *intrinsics,const float *matrix,float scale);
 int32_t rsPlanPaint(void *handle);
 int32_t rsNeedsPhoto(void *handle,int32_t id);
 int32_t rsApplyPhoto(void *handle,int32_t id,const uint8_t *depth,int32_t bytes,

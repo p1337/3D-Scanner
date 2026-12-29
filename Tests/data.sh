@@ -7,13 +7,21 @@ if [ "$(uname -s)" = Darwin ]; then runtime=-lc++; fi
 c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Archive.cpp -o "$out/Archive.o"
 c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Cleanup.cpp -o "$out/Cleanup.o"
 c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Plan.cpp -o "$out/Plan.o"
-swiftc -O -import-objc-header App/Bridge.h App/{Cloud,Draft,FrameData,Backup,PhotoZip,Reference,FeedHealth,Cleanup,Orbit,Plan,PlanDXF,PracticeRoom}.swift Tests/{NativeData,MarkerCheck,FeedCheck,CleanupCheck,OrbitCheck,PlanCheck}.swift \
-    "$out/Archive.o" "$out/Cleanup.o" "$out/Plan.o" "$runtime" -lz -o "$out/check"
+c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Register.cpp -o "$out/Register.o"
+swiftc -O -import-objc-header App/Bridge.h App/{Cloud,Draft,FrameData,Backup,PhotoZip,Reference,FeedHealth,Cleanup,Orbit,Plan,PlanDXF,PracticeRoom,Registration}.swift Tests/{NativeData,MarkerCheck,FeedCheck,CleanupCheck,OrbitCheck,PlanCheck,RegistrationCheck}.swift \
+    "$out/Archive.o" "$out/Cleanup.o" "$out/Plan.o" "$out/Register.o" "$runtime" -lz -o "$out/check"
 "$out/check" "$out"
 python3 - "$out" <<'PY'
 from pathlib import Path
 import zipfile, json,sys
 folder=Path(sys.argv[1])
+with zipfile.ZipFile(folder/"Merged.zip") as z:
+    views=json.loads(z.read("transforms.json"))["frames"]
+    assert len(views)==2 and z.read("images/000003.jpg")==b"two1"
+    matrix=views[1]["transform_matrix"]
+    expected=[2+.3*1.04,1.7+.1*1.04,.3+.2*1.04]
+    assert all(abs(matrix[i][3]-expected[i])<1e-5 for i in range(3)),matrix
+    print("Combined sensor scales and translated camera poses in Z-up ZIP checked")
 with zipfile.ZipFile(folder/"Plain.zip") as z:
     assert z.testzip() is None and z.namelist()==["images/000001.jpg","images/000002.jpg"]
 with zipfile.ZipFile(folder/"Images.zip") as z:

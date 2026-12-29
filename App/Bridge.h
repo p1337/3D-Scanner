@@ -9,3 +9,4 @@
 #include "Cleanup.h"
 #include "Paint.h"
 #include "Plan.h"
+#include "Register.h"

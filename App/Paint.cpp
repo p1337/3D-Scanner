@@ -177,7 +177,13 @@ void* rsBeginPaint(RSSurface source,int32_t frames,float scale) {
 int32_t rsRankPhoto(void *handle,int32_t id,const uint8_t *depth,int32_t bytes,
                     int32_t w,int32_t h,const float *k,const float *m) {
     auto* p=static_cast<Painter*>(handle);
-    if(!p || !depth || !m || !k || id<0 || id>=int(p->views.size()) || p->planned || p->views[id].ranked ||
+    if(!p)return -1;
+    return rsRankScaledPhoto(handle,id,depth,bytes,w,h,k,m,p->scale);
+}
+int32_t rsRankScaledPhoto(void *handle,int32_t id,const uint8_t *depth,int32_t bytes,
+                          int32_t w,int32_t h,const float *k,const float *m,float scale) {
+    auto* p=static_cast<Painter*>(handle);
+    if(!p || !(scale>=.01f && scale<=100.f) || !depth || !m || !k || id<0 || id>=int(p->views.size()) || p->planned || p->views[id].ranked ||
        w<8 || w>2048 || h<8 || h>2048 || w*h>1500000 || bytes!=w*h*8 ||
        !(k[0]>=.01f && k[0]<=12 && k[1]>=.01f && k[1]<=12 &&
          k[2]>=0 && k[2]<=1 && k[3]>=0 && k[3]<=1)) return -1;
@@ -185,7 +191,7 @@ int32_t rsRankPhoto(void *handle,int32_t id,const uint8_t *depth,int32_t bytes,
     auto& v=p->views[id];
     v.right={m[0],m[1],m[2]};v.up={m[4],m[5],m[6]};v.back={m[8],m[9],m[10]};
     v.eye={m[12],m[13],m[14]};
-    v.invScale=1.f/p->scale; v.pitch=p->pitch*v.invScale;
+    v.invScale=1.f/scale; v.pitch=p->pitch*v.invScale;
     v.w=w;v.h=h;
     v.fx=k[0];v.fy=k[1];v.cx=k[2];v.cy=k[3];v.ranked=true;
     return p->rank(id,depth);

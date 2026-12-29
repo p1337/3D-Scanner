@@ -64,8 +64,8 @@ struct PhotoBake {
             let raw = try project.fittingPixels(item,h)
             let k = [h.intrinsics.x,h.intrinsics.y,h.intrinsics.z,h.intrinsics.w]
             let n = raw.withUnsafeBytes { bytes in
-                rsRankPhoto(handle,Int32(i),bytes.bindMemory(to:UInt8.self).baseAddress,Int32(bytes.count),
-                            Int32(h.width),Int32(h.height),k,h.cameraToScan)
+                rsRankScaledPhoto(handle,Int32(i),bytes.bindMemory(to:UInt8.self).baseAddress,Int32(bytes.count),
+                            Int32(h.width),Int32(h.height),k,h.cameraToScan,h.metricScale(project.scaleFromSensor ?? 1))
             }
             guard n>=0 else { throw RecordIssue.corrupt }
             progress(0.45*Double(i+1)/Double(inputs.count))

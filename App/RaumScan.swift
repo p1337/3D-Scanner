@@ -272,7 +272,7 @@ struct Viewer: UIViewRepresentable {
             dots.removeAll()
             guard let camera = view.pointOfView, let scene = view.scene, !marks.isEmpty else { return }
             let eye = camera.presentation.simdWorldPosition
-            let colors: [UIColor] = [.systemOrange,.systemMint,.systemPink]
+            let colors: [UIColor] = [.systemOrange,.systemMint,.systemPink,.systemCyan,.systemYellow,.systemPurple]
             let radius = max(0.001,simd_distance(eye,marks[0])*0.008)
             func mark(_ shape: SCNGeometry,_ p: V,_ color: UIColor) -> SCNNode {
                 let m = SCNMaterial()
@@ -408,6 +408,7 @@ struct Editor: View {
     @State private var pictures = false
     @State private var reference = false
     @State private var cleanup = false
+    @State private var register = false
     @State private var plan = false
     @State private var loading = true
     @State private var operation: Task<Void,Never>?
@@ -618,6 +619,14 @@ struct Editor: View {
                             Image(systemName:"chevron.right").font(.caption)
                         }.font(.subheadline)
                     }.buttonStyle(.bordered)
+                    Button { register = true } label: {
+                        HStack(spacing:8) {
+                            Image(systemName:"square.on.square")
+                            Text("Scans verbinden")
+                            Spacer()
+                            Image(systemName:"chevron.right").font(.caption)
+                        }.font(.subheadline)
+                    }.buttonStyle(.bordered)
                     Button { reference = true } label: {
                         HStack(spacing:8) {
                             Image(systemName:"ruler")
@@ -748,6 +757,9 @@ struct Editor: View {
         }
         .fullScreenCover(isPresented:$plan) {
             PlanStudio(project:$project,points:visible).environmentObject(storage)
+        }
+        .fullScreenCover(isPresented:$register) {
+            RegisterStudio(project:$project,points:visible).environmentObject(storage)
         }
         .fullScreenCover(isPresented:$cleanup) {
             CleanupStudio(project:$project,points:visible).environmentObject(storage)

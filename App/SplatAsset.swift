@@ -67,7 +67,7 @@ final class SplatAsset: Identifiable {
                 let rate: Float = pass==0 ? 0.28 : 0.14
                 let result = raw.withUnsafeBytes { bytes in
                     rsFitSplats(scene,bytes.bindMemory(to:UInt8.self).baseAddress,Int32(bytes.count),
-                                Int32(h.width),Int32(h.height),k,h.cameraToScan,scale,rate)
+                                Int32(h.width),Int32(h.height),k,h.cameraToScan,h.metricScale(scale),rate)
                 }
                 if pass==0 && result.updated>0 { viewsUsed += 1 }
                 progress(0.25+0.75*Double(pass*references.count+j+1)/Double(epochs*references.count))

@@ -28,6 +28,10 @@ struct FrameHeader: Codable {
     let masked: Bool
     let overlap: Float?
     let target: V?
+    // When two separately calibrated projects are registered, retain the
+    // physical camera's depth scale and a rigid cameraToScan for every image.
+    var relativeScale: Float?
+    func metricScale(_ projectScale: Float) -> Float { projectScale*(relativeScale ?? 1) }
     var suffix: String { hasImage ? "jpg" : "png" }
     var payloadSize: Int { width*height*8 }
     func validate() throws {
@@ -37,6 +41,7 @@ struct FrameHeader: Codable {
               (0.01...12).contains(intrinsics.x), (0.01...12).contains(intrinsics.y),
               (0...1).contains(intrinsics.z), (0...1).contains(intrinsics.w),
               cameraToScan.count == 16, cameraToScan.allSatisfy({ abs($0) < 10_000 }),
+              (0.0001...10000).contains(relativeScale ?? 1),
               seconds >= 0, seconds < 86400 else { throw RecordIssue.corrupt }
         let m = cameraToScan
         let a = V(m[0],m[1],m[2]), b = V(m[4],m[5],m[6]), c = V(m[8],m[9],m[10])
@@ -96,15 +101,27 @@ struct FrameItem: Identifiable {
     /// Publishing the whole directory is the commit. Interrupted writes remain
     /// hidden and are never counted as a complete picture.
     func save(header: FrameHeader, pixels: Data, image: Data) throws {
+        guard !image.isEmpty, image.count<=32*1024*1024 else { throw RecordIssue.corrupt }
+        try save(header:header,pixels:pixels) { url in try image.write(to:url) }
+    }
+    func save(header: FrameHeader, pixels: Data, from source: URL) throws {
+        let meta = try source.resourceValues(forKeys:[.fileSizeKey,.isRegularFileKey,.isSymbolicLinkKey])
+        guard meta.isRegularFile==true, meta.isSymbolicLink != true,let bytes = meta.fileSize,
+              (1...32*1024*1024).contains(bytes) else { throw RecordIssue.corrupt }
+        try save(header:header,pixels:pixels) { url in
+            do { try FileManager.default.linkItem(at:source,to:url) }
+            catch { try FileManager.default.copyItem(at:source,to:url) }
+        }
+    }
+    private func save(header: FrameHeader,pixels: Data,writePhoto: (URL) throws -> Void) throws {
         try header.validate()
-        guard (1...Self.maxCount).contains(id), pixels.count == header.payloadSize, image.count <= 32*1024*1024,
-              !image.isEmpty else { throw RecordIssue.corrupt }
+        guard (1...Self.maxCount).contains(id), pixels.count == header.payloadSize else { throw RecordIssue.corrupt }
         let fm = FileManager.default
         let work = root.appendingPathComponent(".tmp-"+UUID().uuidString)
         try fm.createDirectory(at:work,withIntermediateDirectories:true)
         do {
             try pixels.write(to:work.appendingPathComponent("depth.rgbd"))
-            try image.write(to:work.appendingPathComponent(name+"."+header.suffix))
+            try writePhoto(work.appendingPathComponent(name+"."+header.suffix))
             try JSONEncoder().encode(header).write(to:work.appendingPathComponent("pose.json"))
             try fm.moveItem(at:work,to:folder)
         } catch {
@@ -223,14 +240,16 @@ extension Project {
         let images = try frames().filter { !settings.skip.contains($0.id) }
         guard !images.isEmpty else { throw RecordIssue.missing }
         var cloud = Cloud(voxel:settings.spacing)
-        let scale = scaleFromSensor ?? 1
-        guard (0.01...100).contains(scale) else { throw RecordIssue.corrupt }
+        let projectScale = scaleFromSensor ?? 1
+        guard (0.01...100).contains(projectScale) else { throw RecordIssue.corrupt }
         cloud.target = target
         cloud.radius = radius
         var batch = [ProjectedPoint]()
         for (index,file) in images.enumerated() {
             try Task.checkCancellation()
             let header = try file.header()
+            let scale = header.metricScale(projectScale)
+            guard (0.01...100).contains(scale) else { throw RecordIssue.corrupt }
             if cloud.target == nil, let center = header.target { cloud.target = center*scale }
             let raw = try FrameItem.checkedData(file.raw,max:header.payloadSize)
             guard raw.count == header.payloadSize else { throw RecordIssue.corrupt }

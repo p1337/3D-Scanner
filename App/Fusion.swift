@@ -43,7 +43,7 @@ enum DepthFusion {
             let k = [h.intrinsics.x,h.intrinsics.y,h.intrinsics.z,h.intrinsics.w]
             let updated = raw.withUnsafeBytes { bytes in
                 rsIntegrate(volume,bytes.bindMemory(to:UInt8.self).baseAddress,Int32(bytes.count),
-                            Int32(h.width),Int32(h.height),k,h.cameraToScan,scale,1)
+                            Int32(h.width),Int32(h.height),k,h.cameraToScan,h.metricScale(scale),1)
             }
             guard updated>=0 else { throw RecordIssue.corrupt }
             if updated>0 { used += 1 }

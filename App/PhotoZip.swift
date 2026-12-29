@@ -68,7 +68,7 @@ extension Project {
                 guard rsAddFile(zip,"depth/"+item.name+".rgbd",item.raw.path,1)==1,
                       rsAddFile(zip,"poses/"+item.name+".json",item.metadata.path,1)==1 else { throw CocoaError(.fileWriteUnknown) }
                 if header.hasImage && !header.gray {
-                    poses.frames.append(PosedImage(header:header,path:path,scale:scale))
+                    poses.frames.append(PosedImage(header:header,path:path,scale:header.metricScale(scale)))
                 }
             }
             progress(Double(i+1)/Double(all.count))
@@ -94,7 +94,8 @@ extension Project {
             Ungültige Tiefen, schwache Konfidenz und Punkte über 5 m sind ausgefiltert.
             k = intrinsics, u = (x+0.5)/width, v = (y+0.5)/height.
             P = ((u-k[2])*z/k[0], (k[3]-v)*z/k[1], -z, 1).
-            Scanpunkt = (cameraToScan * P).xyz * scan.scaleFromSensor.
+            Relative Skalierung je Bild aus relativeScale, Standardwert 1.
+            Scanpunkt = (cameraToScan * P).xyz * scan.scaleFromSensor * relativeScale.
             Die 4×4-Matrix steht spaltenweise. Y ist oben, -Z ist vorne.
             Für Revit und E57 (X,-Z,Y) verwenden. Der Scanstart bleibt der Ursprung.
             """
