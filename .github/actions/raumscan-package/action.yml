@@ -1,9 +1,0 @@
-name: RaumScan package
-description: Validate one RaumScan deliverable and attach it to the current run
-inputs:
-  kind:
-    description: unsigned or adhoc
-    required: true
-runs:
-  using: node24
-  main: index.mjs
