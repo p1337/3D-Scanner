@@ -114,16 +114,25 @@ extension ClipRegion {
             sheet(quad)
             outline(quad,active,thick:true)
         case .sphere:
+            // Three reusable ring meshes are legible at Retina scale without
+            // allocating hundreds of cylinder nodes while the handle moves.
             for i in 0..<3 {
-                var ring=[V]()
-                for k in 0..<88 {
-                    let a=Float(k)*Float.pi/44
-                    var p=center
-                    p[(i+1)%3]+=cos(a)*radius
-                    p[(i+2)%3]+=sin(a)*radius
-                    ring.append(p)
-                }
-                outline(ring,colors[i])
+                let torus=SCNTorus(ringRadius:CGFloat(radius),pipeRadius:CGFloat(min(radius*0.04,diagonal*0.00115)))
+                torus.ringSegmentCount=88
+                torus.pipeSegmentCount=6
+                let material=SCNMaterial()
+                material.lightingModel = .constant
+                material.diffuse.contents=colors[i].withAlphaComponent(0.82)
+                material.readsFromDepthBuffer=false
+                material.writesToDepthBuffer=false
+                torus.materials=[material]
+                let ring=SCNNode(geometry:torus)
+                var normal=V.zero
+                normal[i]=1
+                ring.simdOrientation=simd_quatf(from:V(0,1,0),to:Self.scene(normal))
+                ring.simdPosition=Self.scene(center)
+                ring.renderingOrder=7
+                holder.addChildNode(ring)
             }
         case .brush:break
         }

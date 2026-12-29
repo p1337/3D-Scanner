@@ -23,7 +23,7 @@ struct ClipRegion:Equatable {
     var radius:Float
     var inverted=false
     var ghost=true
-    var side:ClipSide = .bottom
+    var side:ClipSide = .east
 
     static func local(_ p:V) -> V {V(p.x,-p.z,p.y)}
     static func scene(_ p:V) -> V {V(p.x,p.z,-p.y)}

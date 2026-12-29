@@ -14,7 +14,7 @@ private struct MetricStrip:View {
     private func set(_ input:Float) {
         value=min(range.upperBound,max(range.lowerBound,(input*1000).rounded()/1000))
     }
-    private var formatted:String {String(format:"%.0f mm",value*1000)}
+    private var formatted:String {"\(Int((value*1000).rounded())) mm"}
     var body:some View {
         VStack(spacing:4) {
             HStack {
@@ -239,7 +239,7 @@ struct ClipStudio:View {
                         Picker("Ansicht",selection:$angle) {
                             ForEach(ViewAngle.allCases,id:\.self) {Text($0.rawValue).tag($0)}
                         }
-                        Toggle("Raster und Achsen",isOn:$grid)
+                        Toggle("Bodenraster",isOn:$grid)
                         Toggle("Durchblick",isOn:$throughWalls)
                         if !brush {Toggle("Entfernte Punkte gelb zeigen",isOn:$region.ghost)}
                     } label:{

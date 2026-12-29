@@ -119,6 +119,7 @@ struct Viewer: UIViewRepresentable {
     var fitView = false
     var hideBacks = true
     var showGrid = false
+    var gridAxes = false
     var clip:ClipInteraction?
     private func cloudGeometry() -> SCNGeometry {
         let value=geometry(style.display(points,bounds:bounds),voxel:voxel*pointScale,
@@ -259,7 +260,7 @@ struct Viewer: UIViewRepresentable {
         v.backgroundColor = UIColor(white: 0.06, alpha: 1)
         let scene = SCNScene()
         v.scene = scene
-        if showGrid {scene.rootNode.addChildNode(SurveyGrid.make(bounds))}
+        if showGrid {scene.rootNode.addChildNode(SurveyGrid.make(bounds,axes:gridAxes))}
         let content=SCNNode(geometry:model?.sceneGeometry() ?? cloudGeometry())
         scene.rootNode.addChildNode(content)
         context.coordinator.cloudNode=content
@@ -311,9 +312,9 @@ struct Viewer: UIViewRepresentable {
             element.maximumPointScreenSpaceRadius = CGFloat(6*pointScale)
         }
         if let root=uiView.scene?.rootNode {
-            if owner.showGrid != showGrid {
+            if owner.showGrid != showGrid || owner.gridAxes != gridAxes {
                 root.childNode(withName:"survey-grid",recursively:false)?.removeFromParentNode()
-                if showGrid {root.addChildNode(SurveyGrid.make(bounds))}
+                if showGrid {root.addChildNode(SurveyGrid.make(bounds,axes:gridAxes))}
             }
             if let region=clip?.region,region != owner.clip?.region {
                 SCNTransaction.begin()

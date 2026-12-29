@@ -14,7 +14,7 @@ enum SurveyGrid {
         geometry.materials=[material]
         return SCNNode(geometry:geometry)
     }
-    static func make(_ box:Bounds) -> SCNNode {
+    static func make(_ box:Bounds,axes:Bool=true) -> SCNNode {
         let root=SCNNode()
         root.name="survey-grid"
         let size=box.high-box.low
@@ -31,7 +31,10 @@ enum SurveyGrid {
                      start+V(-edge,0,offset),start+V(edge,0,offset)]
         }
         root.addChildNode(lines(grid,color:UIColor(white:0.64,alpha:0.3)))
-        let span=diagonal*0.20
+        // A tabletop scan often sits well in front of the camera origin.
+        // Placing a full-size Z marker at that origin fills the screen.
+        guard axes,simd_length(box.center)<diagonal*0.59 else {return root}
+        let span=diagonal*0.16
         let vectors:[(V,UIColor,String)] = [(V(1,0,0),.systemPink,"X"),(V(0,0,-1),.systemMint,"Y"),(V(0,1,0),.systemBlue,"Z")]
         for (dir,color,label) in vectors {
             let rod=SCNNode(geometry:SCNCylinder(radius:CGFloat(diagonal*0.0016),height:CGFloat(span)))
@@ -193,7 +196,7 @@ struct OrientationStudio:View {
             else {
                 Viewer(points:displayed,bounds:box,model:nil,measurement:$status,voxel:pitch,
                        references:staged.picked.map{[$0]} ?? [],onReference:{p,d in match((p,d))},
-                       angle:angle,pointScale:1.28,fitView:true,hideBacks:through,showGrid:grid)
+                       angle:angle,pointScale:1.28,fitView:true,hideBacks:through,showGrid:grid,gridAxes:true)
                     .id(key).clipped()
                 VStack {
                     HStack {
