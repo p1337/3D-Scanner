@@ -109,10 +109,18 @@ struct PhotoBake {
                    provider:provider,decode:nil,shouldInterpolate:true,intent:.defaultIntent)
         else { return nil }
         var raw = Data(count:count*32)
-        let ok = raw.withUnsafeMutableBytes { bytes in
-            rsExpandUV(mesh,bytes.bindMemory(to:Float.self).baseAddress,Int32(count*8))
+        let ok = raw.withUnsafeMutableBytes { bytes -> Bool in
+            let values = bytes.bindMemory(to: Float.self)
+            guard rsExpandUV(mesh, values.baseAddress, Int32(count*8)) == 1 else { return false }
+            // The common OBJ/USD atlas is bottom-up. SceneKit samples UIImage
+            // from its top left, just like our separate Metal turntable pass.
+            for vertex in 0..<count {
+                let v = vertex*8+7
+                values[v] = 1 - values[v]
+            }
+            return true
         }
-        guard ok==1 else { return nil }
+        guard ok else { return nil }
         func source(_ semantic: SCNGeometrySource.Semantic,_ offset: Int,_ components: Int) -> SCNGeometrySource {
             SCNGeometrySource(data:raw,semantic:semantic,vectorCount:count,usesFloatComponents:true,
                               componentsPerVector:components,bytesPerComponent:4,dataOffset:offset,dataStride:32)

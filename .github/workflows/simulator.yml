@@ -10,7 +10,7 @@ name: iOS Simulator
       suite:
         type: choice
         description: Test all views or focus on exports and editing
-        options: [all, editing, controls]
+        options: [all, editing, controls, fullVideo]
         default: all
 permissions:
   contents: read
@@ -28,10 +28,10 @@ jobs:
       - id: boot
         run: bash Scripts/simulator.sh boot
         timeout-minutes: 20
-      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite != 'editing' }}
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'controls') }}
         run: bash Scripts/simulator.sh depth
         timeout-minutes: 7
-      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite != 'editing' }}
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'controls') }}
         run: bash Scripts/simulator.sh editor
         timeout-minutes: 5
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite == 'all' }}
@@ -40,7 +40,7 @@ jobs:
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite == 'all' }}
         run: bash Scripts/simulator.sh projects
         timeout-minutes: 5
-      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite != 'editing' }}
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'controls') }}
         run: bash Scripts/simulator.sh photos
         timeout-minutes: 5
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite == 'all' }}
@@ -49,21 +49,24 @@ jobs:
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite == 'all' }}
         run: bash Scripts/simulator.sh practice
         timeout-minutes: 5
-      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite != 'controls' }}
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'editing') }}
         run: bash Scripts/simulator.sh movie
         timeout-minutes: 8
-      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite != 'controls' }}
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'editing') }}
         run: bash Scripts/simulator.sh cleanup
         timeout-minutes: 5
-      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite != 'controls' }}
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'editing') }}
         run: bash Scripts/simulator.sh photoModel
         timeout-minutes: 5
-      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite != 'controls' }}
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'editing') }}
         run: bash Scripts/simulator.sh plan
         timeout-minutes: 5
-      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite != 'editing' }}
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'controls') }}
         run: bash Scripts/simulator.sh survey
         timeout-minutes: 5
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite == 'fullVideo' }}
+        run: bash Scripts/simulator.sh movieFull
+        timeout-minutes: 24
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

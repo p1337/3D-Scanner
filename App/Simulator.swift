@@ -152,7 +152,7 @@ struct SimulatorHarness: View {
                 case "survey":
                     SurveyStudio(project:.constant(test),points:points,model:nil,initial:test.measurements?.first,
                                  angle:.top,style:.elevation)
-                case "photoModel":
+                case "photoModel","movieFull":
                     if let baked {
                         VStack(spacing:18) {
                             Text("Fototextur").font(.title.bold())
@@ -182,7 +182,7 @@ struct SimulatorHarness: View {
                     try room.save()
                     project = room
                 }
-                else if ["practice","cleanup","movie","photoModel"].contains(Fixture.mode ?? "") { project = try await Practice.open(reusing:[]) }
+                else if ["practice","cleanup","movie","photoModel","movieFull"].contains(Fixture.mode ?? "") { project = try await Practice.open(reusing:[]) }
                 else { project = try Fixture.project() }
                 let p = try project.load()
                 points = p
@@ -229,7 +229,7 @@ struct SimulatorHarness: View {
                     editor.undo()
                     guard editor.removed==0 else { throw RecordIssue.corrupt }
                     Fixture.report("Eraser, undo, derived project with 28 views · \(reloaded.count) points")
-                } else if Fixture.mode == "photoModel" {
+                } else if Fixture.mode == "photoModel" || Fixture.mode == "movieFull" {
                     let model = try ScanModel(fusing:p,project:project) { _ in }
                     let painted = try await Task.detached { try ScanModel(painting:model,project:project) { _ in } }.value
                     guard painted.photoCoverage>90, painted.photoCount>15 else { throw RecordIssue.corrupt }
@@ -239,6 +239,10 @@ struct SimulatorHarness: View {
                     try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
                     try FileManager.default.copyItem(at:movie,to:directory.appendingPathComponent("Textured.mp4"))
                     try FileManager.default.copyItem(at:painted.glb(),to:directory.appendingPathComponent("Textured.glb"))
+                    if Fixture.mode == "movieFull" {
+                        try FileManager.default.copyItem(at:painted.usdz(),to:directory.appendingPathComponent("Textured.usdz"))
+                        try FileManager.default.copyItem(at:painted.obj(),to:directory.appendingPathComponent("Textured.zip"))
+                    }
                     Fixture.report("Photo projection · \(painted.photoCount) views · \(painted.photoCoverage) % · GLB and MP4")
                 } else if Fixture.mode == "practice" {
                     guard project.frameCount==28 && project.count==23_734 else { throw RecordIssue.corrupt }

@@ -26,7 +26,10 @@ enum CloudTint: String,CaseIterable {
             let colors = (0...256).map { index -> SIMD3<UInt8> in
                 let t = Float(index)/64
                 let i = min(3,Int(t)),f = t-Float(i)
-                return SIMD3<UInt8>((stops[i]*(1-f)+stops[i+1]*f).rounded())
+                let low: V = stops[i] * (Float(1) - f)
+                let high: V = stops[i + 1] * f
+                let color = low + high
+                return SIMD3<UInt8>(UInt8(color.x.rounded()),UInt8(color.y.rounded()),UInt8(color.z.rounded()))
             }
             return data.map { item in
                 let t = max(0,min(1,(item.p.y-bounds.low.y)/range))
