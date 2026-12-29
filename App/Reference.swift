@@ -123,7 +123,7 @@ extension Project {
         let updated = points.map { point -> Point in
             let position = point.p*factor
             bounds.add(position)
-            return Point(p:position,rgb:point.rgb)
+            return Point(p:position,rgb:point.rgb,view:point.view)
         }
         guard (0..<3).allSatisfy({ abs(bounds.low[$0])<10000 && abs(bounds.high[$0])<10000 }) else { throw RecordIssue.corrupt }
         return try derived(points:updated,bounds:bounds,suffix:"Kalibriert") { result in

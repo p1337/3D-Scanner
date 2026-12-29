@@ -16,7 +16,7 @@ struct ScanMap {
     var sweep: UInt32?
     var spatial: LiveCloud?
 
-    mutating func update(_ cloud: Cloud, transform: simd_float4x4, seconds: Double) {
+    mutating func update(_ cloud: SurfaceSample, transform: simd_float4x4, seconds: Double) {
         camera = SIMD2(transform[3].x,transform[3].z)
         let d = SIMD2(-transform[2].x,-transform[2].z)
         if simd_length_squared(d)>0.01 { forward = simd_normalize(d) }
@@ -37,8 +37,8 @@ struct ScanMap {
             coverage.update(camera:position,direction:direction,target:point)
             target = focus
         }
-        // Equidistant positions in the append-only point sequence keep old
-        // sections visible, even as the survey moves into a different room.
+        // Refresh from the current bounded sample. A deleted layer must
+        // disappear from the top-down guide as well.
         samples.removeAll(keepingCapacity:true)
         let step = max(1,(cloud.points.count+2599)/2600)
         for i in stride(from:0,to:cloud.points.count,by:step) {

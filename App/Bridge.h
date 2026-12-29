@@ -11,3 +11,4 @@
 #include "Plan.h"
 #include "Register.h"
 #include "SurfaceCache.h"
+#include "Refinement.h"

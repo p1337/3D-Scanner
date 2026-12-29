@@ -15,10 +15,11 @@ private let liveDepthRGB: [Float] = (0...255).map { i in
     displayRGB[min(255,40+i)]
 }
 
-func geometry<C: Collection>(_ points: C, voxel: Float = 0.01, depthOnly: Bool = false) -> SCNGeometry where C.Element == Point {
+func geometry<C: Collection>(_ points: C, voxel: Float = 0.01, depthOnly: Bool = false,
+                             hideBacks:Bool=false,ortho:Bool=false,coverage:Bool=false) -> SCNGeometry where C.Element == Point {
     // One contiguous vertex/color buffer rather than an allocation for every color.
-    let ramp = depthOnly ? liveDepthRGB : displayRGB
-    let stride = 28
+    let ramp = depthOnly && !coverage ? liveDepthRGB : displayRGB
+    let stride = hideBacks ? 40:28
     var buffer = Data(count:points.count*stride)
     buffer.withUnsafeMutableBytes { raw in
         let floats = raw.bindMemory(to:Float.self)
@@ -27,11 +28,18 @@ func geometry<C: Collection>(_ points: C, voxel: Float = 0.01, depthOnly: Bool =
             floats[i] = p.p.x
             floats[i+1] = p.p.y
             floats[i+2] = p.p.z
-            floats[i+3] = ramp[Int(p.rgb.x)]
-            floats[i+4] = ramp[Int(p.rgb.y)]
-            floats[i+5] = ramp[Int(p.rgb.z)]
+            let c=coverage ? p.scanColor:p.rgb
+            floats[i+3] = ramp[Int(c.x)]
+            floats[i+4] = ramp[Int(c.y)]
+            floats[i+5] = ramp[Int(c.z)]
             floats[i+6] = 1
-            i += 7
+            if hideBacks {
+                let n=p.direction
+                floats[i+7]=n.x
+                floats[i+8]=n.y
+                floats[i+9]=n.z
+            }
+            i += stride/4
         }
     }
     let vertices = SCNGeometrySource(data:buffer,semantic:.vertex,vectorCount:points.count,
@@ -42,9 +50,28 @@ func geometry<C: Collection>(_ points: C, voxel: Float = 0.01, depthOnly: Bool =
     element.pointSize = CGFloat(max(0.001,min(0.09,voxel*(depthOnly ? 1.65:1.15))))
     element.minimumPointScreenSpaceRadius = depthOnly ? 3.8:1.5
     element.maximumPointScreenSpaceRadius = depthOnly ? 12:6
-    let mesh = SCNGeometry(sources:[vertices,colors],elements:[element])
+    var sources=[vertices,colors]
+    if hideBacks {
+        sources.append(SCNGeometrySource(data:buffer,semantic:.normal,vectorCount:points.count,
+            usesFloatComponents:true,componentsPerVector:3,bytesPerComponent:4,dataOffset:28,dataStride:stride))
+    }
+    let mesh = SCNGeometry(sources:sources,elements:[element])
     let material = SCNMaterial()
     material.lightingModel = .constant
+    if hideBacks {
+        // Point primitives have no intrinsic winding. Evaluate their signed
+        // normal on the GPU for every camera move, using parallel rays in
+        // orthographic views. Unknown normals remain double-sided.
+        let ray=ortho ? "float3(0.0,0.0,1.0)":"-(scn_node.modelViewTransform * _geometry.position).xyz"
+        material.shaderModifiers=[.geometry:"""
+        #pragma body
+        float3 rs_normal = (scn_node.modelViewTransform * float4(_geometry.normal, 0.0)).xyz;
+        float3 rs_eye = \(ray);
+        if (dot(rs_normal, rs_eye) < 0.0) {
+            _geometry.position.xyz += float3(10000000.0);
+        }
+        """]
+    }
     mesh.materials = [material]
     return mesh
 }
@@ -79,6 +106,38 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     var view: SCNView { direct ? depthView : arView }
     private let cloudRoot = SCNNode()
     private var currentChunk: SCNNode?
+    private var renderPoints=false
+    private var paintCoverage=true
+    private var lastOverlay = -Double.infinity
+    private var lastJournal = -Double.infinity
+    private var selectedRange:Float=5
+    private var selectedMinimum=1
+    private var scanPerson=false
+    private var lastFit=RSMapFit()
+    @Published private(set) var overlayImage:UIImage?
+    @Published private(set) var outOfRange=false
+    @Published private(set) var actualPitch:Float=0.01
+    @Published private(set) var corrections=0
+    @Published private(set) var retiredPoints=0
+    @Published private(set) var confirmed=0
+
+    func configure(range:Float,minimum:Int,coverage:Bool) {
+        queue.async {
+            if self.draft==nil {
+                self.selectedRange=min(5,max(0.3,range))
+                self.selectedMinimum=self.direct ? 1:min(2,max(0,minimum))
+            }
+            self.paintCoverage=coverage
+            self.lastOverlay = -Double.infinity
+            if !coverage && self.draft != nil {self.clearOverlay()}
+        }
+    }
+
+    private func clearOverlay() {
+        DispatchQueue.main.async {
+            if self.overlayImage != nil {self.overlayImage=nil}
+        }
+    }
     private let raw = DirectLiDAR()
     private let motion = MotionFeed()
     private let altimeter = CMAltimeter()
@@ -93,7 +152,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     private let slot = DispatchSemaphore(value:1)
 
     // Single-owner scan state. ARKit and AVFoundation hand off at most one frame.
-    private var cloud = Cloud()
+    private var surface:ScanSurface?
     private let tracking = DepthTracker()
     private var pivot: PivotTracker?
     private var signal = TrackingSignal()
@@ -107,7 +166,6 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     @Published var recoveryCount = 0
     private var last = -Double.infinity
     private var lastRender = -Double.infinity
-    private var chunkStart = 0
     private var recording = false
     private var draft: Draft?
     private var recorder: Recorder?
@@ -116,13 +174,11 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     @Published var photoStatus = ""
     private var lastPhotoMessage: UUID?
     private var journalOK = true
-    private var adaptive = false
     private var stopped = false
     private var sampleTime = 0.0
     private var sampleCount = 0
     private var gauge = LightGauge()
     private lazy var projector = DepthProjector()
-    private var scratch = [ProjectedPoint]()
     private let foreground = Foreground()
     private var useVision = true
     private var maskStart: Double?
@@ -180,6 +236,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             return "Kein Tiefensignal · anhalten oder sichern"
         }
         if !active && ready {
+            if outOfRange {return "Motiv zu weit weg · Reichweite erhöhen oder näher heran"}
             if weakStructure { return "Wenig Struktur · eine Ecke oder Kante ins Bild nehmen" }
             if grayscale { return "LiDAR in S/W · nah hell, fern dunkel" }
             return "Start Scan legt ein neues Projekt an"
@@ -319,6 +376,13 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             arView.scene.background.contents = UIColor.black
         } else if !direct { arView.scene.background.contents = background }
         pointsOnly.toggle()
+        let enabled=pointsOnly
+        cloudRoot.isHidden = !enabled
+        queue.async {
+            self.renderPoints=enabled
+            if enabled {self.lastRender = -Double.infinity}
+            if enabled && !self.recording {self.redrawPaused()}
+        }
     }
     /// A manual photo is paired only with a fresh, accepted depth pose. Never
     /// take an unrelated shot after a tracking outage or a long pause.
@@ -376,19 +440,34 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             self.sampleTime = 0
             self.sampleCount = 0
             self.recording = resume
+            if !resume {
+                self.writeJournal()
+                self.clearOverlay()
+            }
             if !resume && self.photoRequest != nil {
                 self.photoRequest = nil
                 self.photoFeedback("")
             }
         }
     }
-    func start(radius: Float?, spacing: Float, vision: Bool, frequency: Int, adaptive: Bool,station: Bool = false) {
+    func start(radius: Float?, spacing: Float, vision: Bool, frequency: Int, adaptive: Bool,station: Bool = false,
+               maxRange:Float=5,minimum:Int=1,person:Bool=false) {
         guard !active, ready, !busy else { return }
         let fixed = station && direct && radius == nil
         let newDraft: Draft
-        do { newDraft = try Draft(radius:radius,location:fix,voxel:spacing,fixedStation:fixed) }
+        let minQuality=direct ? 1:minimum
+        guard let map=ScanSurface(pitch:spacing,maxRange:maxRange,minimum:minQuality,
+                                  adaptive:adaptive && radius==nil,radius:radius) else {
+            error="Punktspeicher konnte nicht vorbereitet werden."
+            return
+        }
+        do { newDraft = try Draft(radius:radius,location:fix,voxel:spacing,fixedStation:fixed,
+                                  maxRange:maxRange,minimumConfidence:minQuality,person:person) }
         catch { self.error = error.localizedDescription; return }
         active = true
+        overlayImage=nil
+        actualPitch=spacing
+        cloudRoot.isHidden = !pointsOnly
         name = newDraft.project.name
         UIApplication.shared.isIdleTimerDisabled = true
         if let heading = gps.heading, heading.headingAccuracy >= 0,
@@ -407,10 +486,11 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                     self?.imageNote = warning
                 }
             }
-            self.cloud = Cloud(voxel:spacing)
-            self.cloud.radius = radius
-            self.adaptive = adaptive && radius == nil
-            self.useVision = vision && radius != nil && !self.direct
+            self.surface=map
+            self.selectedRange=maxRange
+            self.selectedMinimum=minQuality
+            self.scanPerson=person
+            self.useVision = (vision || person) && radius != nil && !self.direct
             self.recording = true
             self.last = -Double.infinity
         }
@@ -437,11 +517,14 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             self.recording = false
             self.stopped = true
             do {
-                guard let draft = self.draft else { throw ScanError.empty }
-                let project = try draft.finish(points: self.cloud.points, bounds: self.cloud.extent,
+                guard let draft = self.draft, let surface=self.surface else { throw ScanError.empty }
+                let cloud=surface.sample()
+                guard cloud.points.count==surface.count else {throw RecordIssue.corrupt}
+                let project = try draft.finish(points:cloud.points,bounds:cloud.extent,
                     location: location, heading: heading?.magneticHeading, accuracy: heading?.headingAccuracy,
                     height: reading?.relativeAltitude.doubleValue, pressure: reading?.pressure.doubleValue,
-                    frameCount:self.recorder?.finish() ?? 0,target:self.cloud.target,actualVoxel:self.cloud.voxel)
+                    frameCount:self.recorder?.finish() ?? 0,target:cloud.target,actualVoxel:cloud.voxel,
+                    correctedFrames:surface.corrected,retiredPoints:surface.retired)
                 DispatchQueue.main.async { done(project) }
             } catch {
                 DispatchQueue.main.async {
@@ -453,6 +536,15 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             }
         }
     }
+    private func writeJournal() {
+        guard journalOK,let draft,let surface,surface.count>0 else {return}
+        do {try surface.checkpoint(draft)}
+        catch {
+            journalOK=false
+            DispatchQueue.main.async {self.error="Zwischenspeichern fehlgeschlagen. Bitte Scan sichern und freien Speicher prüfen."}
+        }
+    }
+
     private func message(_ text: String) {
         guard lastMessage != text else { return }
         lastMessage = text
@@ -467,6 +559,8 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             self.recording = false
             self.stopped = true
             if self.draft != nil {
+                self.writeJournal()
+                self.clearOverlay()
                 DispatchQueue.main.async {
                     self.paused=false
                     self.recovering=false
@@ -483,7 +577,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     /// the foreground nor receiving a new AR pose starts writing on its own.
     func interruptCapture() {
         queue.async {
-            guard let draft=self.draft,!self.stopped else { return }
+            guard self.draft != nil,!self.stopped else { return }
             self.recording=false
             self.signal=TrackingSignal()
             self.last = -Double.infinity
@@ -493,10 +587,8 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                 self.photoRequest=nil
                 self.photoFeedback("")
             }
-            do { try draft.checkpoint() }
-            catch {
-                DispatchQueue.main.async { self.error = "Zwischenspeichern fehlgeschlagen. Bitte Scan sichern." }
-            }
+            self.writeJournal()
+            self.clearOverlay()
             DispatchQueue.main.async {
                 guard self.visible && self.active else {return}
                 self.trackingLost=false
@@ -620,7 +712,8 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             // Depth and luminance are evaluated before AR tracking. A missing
             // visual world map must never disable a valid depth-only scan.
             guard let data = frame.sceneDepth ?? frame.smoothedSceneDepth,
-                  let depth = DepthSnapshot(depth:data.depthMap,quality:data.confidenceMap,intrinsics:k) else {
+                  let depth = DepthSnapshot(depth:data.depthMap,quality:data.confidenceMap,intrinsics:k,minimum:min(1,self.selectedMinimum)) else {
+                self.clearOverlay()
                 self.report(nil,time:time,dim:dim,gray:gray,tracking:trackingOK ? "ARKit" : "Sucht",
                             calibration:"ARKit")
                 self.show(nil,gray:gray,dark:dim,time:time)
@@ -654,6 +747,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                 k = lens
                 source = "Videokalibrierung"
             } else {
+                self.clearOverlay()
                 self.report(nil,time:time,dim:false,gray:true,tracking:"Wartet",calibration:"Fehlt")
                 self.message("Nur Vorschau · Kamerakalibrierung fehlt")
                 if time-self.lastPreview>0.1 {
@@ -668,6 +762,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                 return
             }
             guard let depth = DepthSnapshot(depth:metric.depthDataMap,quality:nil,intrinsics:k) else {
+                self.clearOverlay()
                 self.report(nil,time:time,dim:false,gray:true,tracking:"Wartet",calibration:source)
                 self.message("Warte auf Tiefendaten")
                 return
@@ -681,161 +776,201 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     private func process(depth: DepthSnapshot, input: FrameInput?, ar: simd_float4x4?,
                          reliable: Bool, time: Double, hot: Bool, photo: CVPixelBuffer? = nil,orientation: MotionReading? = nil) {
         guard depth.value.count >= 80 else {
+            clearOverlay()
             let issue=depth.range?.problem ?? .noReturn
             message(issue.title+" · 20 cm bis 5 m Abstand")
             return
         }
-        if draft == nil {
-            if time-lastRender > 0.18 {
-                lastRender = time
-                let readout = depth.center.map { String(format:"%.2f m",simd_length($0)).replacingOccurrences(of:".",with:",") }
-                DispatchQueue.main.async { self.distance = readout ?? "Bis 5 m" }
+        guard let surface else {
+            if time-lastRender>0.13 {
+                lastRender=time
+                let range=selectedRange
+                let distance=depth.center.map {simd_length($0)}
+                let readout=distance.map { String(format:"%.2f m",$0).replacingOccurrences(of:".",with:",") }
+                let mask=(range<4.999 || selectedMinimum>1) ?
+                    ScanDisplay.excluded(depth,range:range,minimum:selectedMinimum):nil
+                DispatchQueue.main.async {
+                    guard !self.active else {return}
+                    self.distance=readout ?? "Bis "+range.scanDistance
+                    self.outOfRange=(distance ?? 0)>range
+                    if mask != nil || self.overlayImage != nil {self.overlayImage=mask}
+                }
             }
             message("Bereit")
             return
         }
-        if cloud.points.count>=Cloud.limit && (!adaptive || cloud.voxel>=0.0799) && recorder?.automatic != true && photoRequest == nil {
-            message("Punktlimit erreicht · sichern")
-            return
+        if firstScanTime==nil {firstScanTime=time}
+        if surface.radius != nil && surface.target==nil {
+            guard let center=depth.center,simd_length(center)<=surface.maxRange else {
+                clearOverlay()
+                message("Motiv im Fadenkreuz · bis "+surface.maxRange.scanDistance)
+                return
+            }
         }
-        if firstScanTime == nil { firstScanTime = time }
-        if cloud.radius != nil && cloud.target == nil && depth.center == nil {
-            message("Objekt im Fadenkreuz erfassen")
-            return
+        let device=orientation ?? motion.reading(at:time)
+        let measured:ScanPose?
+        lastFit=RSMapFit()
+        if let pivot {measured=pivot.next(depth:depth,time:time,motion:device,collect:recording)}
+        else {
+            measured=tracking.next(depth:depth,time:time,ar:reliable ? ar:nil,motion:device) { camera in
+                guard self.recording && surface.count>=80 else {return camera}
+                let (pose,fit)=surface.align(depth:depth,camera:camera)
+                self.lastFit=fit
+                return pose
+            }
         }
-        let device = orientation ?? motion.reading(at:time)
-        let measured: ScanPose?
-        if let pivot { measured=pivot.next(depth:depth,time:time,motion:device,collect:recording) }
-        else { measured=tracking.next(depth:depth,time:time,ar:reliable ? ar:nil,motion:device) }
         guard let pose=measured else {
             recordTracking(time:time,valid:false)
+            clearOverlay()
             message(pivot?.warning ?? (tracking.lacksAnchor ? "Startfläche zu glatt · an einer Ecke neu starten" :
                     "Zu wenig Struktur · zurück zur letzten Ecke"))
             return
         }
         recordTracking(time:time,valid:true)
-        let transform = pose.camera
-        if cloud.radius != nil && cloud.target == nil, let center = depth.center {
-            let hit: SIMD4<Float> = simd_mul(transform,SIMD4<Float>(center,1))
-            cloud.target = V(hit.x,hit.y,hit.z)
+        let transform=pose.camera
+        if surface.radius != nil && surface.target==nil,let center=depth.center {
+            let hit:SIMD4<Float>=simd_mul(transform,SIMD4<Float>(center,1))
+            guard surface.clip(target:V(hit.x,hit.y,hit.z)) else {message("Ziel zu weit entfernt");return}
         }
-        guard recording else { return }
-        // Only change the live grid in room mode. Store full-resolution raw
-        // frames independently so that a small crop can be rebuilt in detail.
-        var replaced = false
-        if adaptive && cloud.needsSpace(for:Int(depth.value.count)) {
-            repeat { cloud = cloud.coarsened() }
-            while cloud.needsSpace(for:Int(depth.value.count))
-            chunkStart = 0
-            replaced = true
-            if journalOK {
-                do { try draft?.replace(with:cloud) }
-                catch {
-                    journalOK = false
-                    DispatchQueue.main.async { self.error = "Zwischenspeichern fehlgeschlagen. Bitte Scan stoppen und Speicher überprüfen." }
-                }
+        guard recording else {return}
+        var mask:ObjectMask?
+        if let input,let target=surface.target,useVision,(!hot || scanPerson) {
+            mask=foreground.current(image:input.color,time:time,toCamera:transform.inverse,
+                                    intrinsics:input.k,target:target,person:scanPerson)
+            if maskStart==nil {maskStart=time}
+            if mask==nil && time-(maskStart ?? time)<0.45 {
+                clearOverlay()
+                message(scanPerson ? "Person wird erkannt …":"Objekt wird erkannt …")
+                return
             }
         }
-        let before = cloud.points.count
-        var method = "LiDAR S/W"
-        var mask: ObjectMask?
-        if let input {
-            if let target = cloud.target, useVision, !hot {
-                mask = foreground.current(image:input.color,time:time,toCamera:transform.inverse,
-                                          intrinsics:input.k,target:target)
-                if maskStart == nil { maskStart = time }
-                if mask == nil && time-(maskStart ?? time)<0.45 {
-                    message("Objekt wird erkannt …")
-                    return
+        if scanPerson && mask==nil {
+            clearOverlay()
+            message(input==nil ? "Person braucht Kameralicht · Lampe einschalten":"Person im Fadenkreuz halten")
+            return
+        }
+        let step=hot ? 2:1
+        let showOverlay=paintCoverage && !renderPoints && time-lastOverlay >= (hot ? 0.105:0.045)
+        var overlay:Data?
+        var method="LiDAR S/W"
+        do {
+            if let input {
+                func fuse(_ data:UnsafeBufferPointer<ProjectedPoint>) throws {
+                    overlay=try surface.integrate(depth:depth,pose:transform,colors:data,step:step,overlay:showOverlay)
                 }
-            }
-            let step = hot ? 2 : 1
-            if projector?.merge(input,toScan:transform,stride:step,mask:mask,into:cloud) == true {
-                method = "Metal"
-            } else if input.mergeCPU(toScan:transform,step:step,mask:mask,into:cloud) {
-                method = "CPU"
+                if try projector?.project(input,toScan:transform,stride:step,mask:mask,target:surface.target,
+                                            radius:surface.radius,maxRange:surface.maxRange,minimum:surface.minimum,
+                                            consume:fuse)==true {
+                    method="Metal"
+                } else if try input.projectCPU(toScan:transform,step:step,mask:mask,maxRange:surface.maxRange,
+                                                minimum:surface.minimum,consume:fuse) {
+                    method="CPU"
+                } else if mask != nil {
+                    clearOverlay();message("Motiv erneut anvisieren");return
+                } else {
+                    overlay=try surface.integrate(depth:depth,pose:transform,colors:nil,step:step,overlay:showOverlay)
+                }
             } else {
-                depth.merge(into:cloud,pose:transform,scratch:&scratch)
+                overlay=try surface.integrate(depth:depth,pose:transform,colors:nil,step:step,overlay:showOverlay)
             }
-        } else {
-            depth.merge(into:cloud,pose:transform,scratch:&scratch)
+        } catch {
+            recording=false
+            stopped=true
+            clearOverlay()
+            message("Punktspeicher erschöpft · bisherigen Scan sichern")
+            return
         }
-        if pivot != nil { method = "Standscan" }
-        else if !pose.viaAR { method = "LiDAR · ICP" }
-        if sampleTime == 0 { sampleTime = time }
-        else { sampleCount += 1 }
-        let window = time-sampleTime
-        if window >= 1 {
-            let hz = Int((Double(sampleCount)/window).rounded())
-            let adaptiveInfo = adaptive && draft?.project.requestedVoxel != nil ? " · \(Int((cloud.voxel*1000).rounded())) mm" : ""
-            let text = method+" · \(hz) Hz"+adaptiveInfo
-            DispatchQueue.main.async { self.performance = text }
-            sampleCount = 0
-            sampleTime = time
+        let stats=surface.latest
+        if let overlay {
+            lastOverlay=time
+            let image=ScanDisplay.image(overlay,width:(depth.width+step-1)/step,height:(depth.height+step-1)/step)
+            DispatchQueue.main.async {
+                if self.active && !self.paused && !self.pointsOnly {self.overlayImage=image}
+            }
         }
-        let n = cloud.points.count
-        if n > 0 {
-            let manual = photoRequest != nil
-            let started = recorder?.capture(snapshot:depth,image:photo,gray:input == nil,pose:pose,time:time,
-                                             target:cloud.target,mask:mask,hot:hot,manual:manual) ?? false
+        if pivot != nil {method="Standscan"}
+        else if !pose.viaAR {method="LiDAR · ICP"}
+        if sampleTime==0 {sampleTime=time} else {sampleCount+=1}
+        let window=time-sampleTime
+        if window>=1 {
+            let hz=Int((Double(sampleCount)/window).rounded())
+            let text=method+" · "+String(hz)+" Hz"
+            DispatchQueue.main.async {self.performance=text}
+            sampleCount=0;sampleTime=time
+        }
+        let n=surface.count
+        if stats.used>0 {
+            let manual=photoRequest != nil
+            let started=recorder?.capture(snapshot:depth,image:photo,gray:input==nil,pose:pose,time:time,
+                              target:surface.target,mask:mask,hot:hot,manual:manual) ?? false
             if manual && started {
-                photoRequest = nil
-                photoFeedback(input == nil ? "Tiefenbild aufgenommen" : "Foto aufgenommen")
+                photoRequest=nil
+                photoFeedback(input==nil ? "Tiefenbild aufgenommen":"Foto aufgenommen")
             }
         }
-        if n == 0 { message("Kein Messpunkt im Ausschnitt") }
-        else if n >= Cloud.limit { message("Punktlimit erreicht · Einzelbilder prüfen") }
-        else if hot { message("iPhone warm · Leistung angepasst") }
+        if stats.full != 0 {message("Punktlimit · bestehende Punkte werden weiter verfeinert")}
+        else if stats.used==0 {
+            message(surface.minimum==2 ? "Keine sicheren Punkte · näher heran":"Keine Punkte im Bereich bis "+surface.maxRange.scanDistance)
+        }
+        else if hot {message("iPhone warm · Leistung angepasst")}
         else if let pivot {
             message("Nur drehen · "+String(Int((pivot.agreement*100).rounded()))+" % Tiefenübereinstimmung")
-        }
-        else if let alignment = pose.alignment {
-            let value = Int((alignment.overlap*100).rounded())
-            message("LiDAR-Abgleich · \(value) % Überlappung")
-        } else if mask != nil { message("Objekt erkannt · bis 5 m") }
-        else { message(input == nil ? "LiDAR in S/W · nah hell, fern dunkel" : "Aufnahme · bis 5 m") }
-        if n > before && journalOK {
-            do { try draft?.append(Array(cloud.points[before..<n])) }
-            catch {
-                journalOK = false
-                DispatchQueue.main.async { self.error = "Zwischenspeichern fehlgeschlagen. Bitte Scan stoppen und Speicher überprüfen." }
-            }
-        }
-        guard n > 0, replaced || before == 0 || time-lastRender >= 0.075 else { return }
-        lastRender = time
+        } else if scanPerson {message("Person erkannt · langsam umrunden")}
+        else if let alignment=pose.alignment {
+            let value=Int((alignment.overlap*100).rounded())
+            message("LiDAR-Abgleich · "+String(value)+" % Überlappung")
+        } else if mask != nil {message("Objekt erkannt · bis "+surface.maxRange.scanDistance)}
+        else {message(input==nil ? "LiDAR in S/W · nah hell, fern dunkel":"Aufnahme · bis "+surface.maxRange.scanDistance)}
+        // Atomically persist the current geometry, even when the point count
+        // stayed constant. An interrupted scan can never replay retired layers.
+        let interval=n>350000 ? 6.0:2.5
+        if n>0 && time-lastJournal>=interval {writeJournal();lastJournal=time}
+        guard n>0,time-lastRender>=0.075 else {return}
+        lastRender=time
         if time-lastMap>=0.25 && !hot {
-            guide.sweep = pivot?.coverage
-            guide.spatial = liveOrbit ? LiveCloud(cloud,pose:transform,gray:input==nil) : nil
-            guide.update(cloud,transform:transform,seconds:time-(firstScanTime ?? time))
-            lastMap = time
-            let sample = guide
-            DispatchQueue.main.async { self.scanMap = sample }
+            let sample=surface.sample(limit:24576)
+            guide.sweep=pivot?.coverage
+            guide.spatial=liveOrbit ? LiveCloud(sample,pose:transform,gray:input==nil,coverage:paintCoverage):nil
+            guide.update(sample,transform:transform,seconds:time-(firstScanTime ?? time))
+            lastMap=time
+            let overview=guide
+            DispatchQueue.main.async {self.scanMap=overview}
         }
-        let batch = cloud.points[chunkStart..<n]
-        let object = batch.isEmpty ? nil : geometry(batch,voxel:cloud.voxel,depthOnly:input==nil)
-        let seal = batch.count >= 24_000
-        if seal { chunkStart = n }
-        let visual: simd_float4x4 = ar.map { simd_mul($0,transform.inverse) } ?? matrix_identity_float4x4
-        let fx = depth.k.x
-        let resetDisplay = replaced
+        let object=renderPoints ? displayGeometry(surface,gray:input==nil):nil
+        let visual:simd_float4x4=ar.map{simd_mul($0,transform.inverse)} ?? matrix_identity_float4x4
+        let fx=depth.k.x
+        let shifts=surface.corrected,removed=surface.retired
+        let fraction=Int(stats.confirmed)*100/max(1,Int(stats.used))
         DispatchQueue.main.async {
-            if resetDisplay {
-                self.cloudRoot.childNodes.forEach { $0.removeFromParentNode() }
-                self.currentChunk = nil
-            }
             if self.direct {
-                let upright = simd_float4x4(columns:(SIMD4(0,1,0,0),SIMD4(-1,0,0,0),SIMD4(0,0,1,0),SIMD4(0,0,0,1)))
-                self.depthView.pointOfView?.simdTransform = simd_mul(transform,upright)
-                self.depthView.pointOfView?.camera?.fieldOfView = CGFloat(2*atan(0.5/Double(fx))*180/Double.pi)
-            } else { self.cloudRoot.simdTransform = visual }
-            if let object {
-                let node = self.currentChunk ?? SCNNode()
-                node.geometry = object
-                if node.parent == nil { self.cloudRoot.addChildNode(node) }
-                self.currentChunk = seal ? nil : node
-            }
-            self.count = n
+                let upright=simd_float4x4(columns:(SIMD4(0,1,0,0),SIMD4(-1,0,0,0),SIMD4(0,0,1,0),SIMD4(0,0,0,1)))
+                self.depthView.pointOfView?.simdTransform=simd_mul(transform,upright)
+                self.depthView.pointOfView?.camera?.fieldOfView=CGFloat(2*atan(0.5/Double(fx))*180/Double.pi)
+            } else {self.cloudRoot.simdTransform=visual}
+            self.install(object)
+            self.count=n
+            if self.actualPitch != stats.pitch {self.actualPitch=stats.pitch}
+            if self.corrections != shifts {self.corrections=shifts}
+            if self.retiredPoints != removed {self.retiredPoints=removed}
+            if self.confirmed != fraction {self.confirmed=fraction}
         }
+    }
+
+    private func displayGeometry(_ surface:ScanSurface,gray:Bool) -> SCNGeometry {
+        let sample=surface.sample(limit:180000)
+        return geometry(sample.points,voxel:sample.voxel,depthOnly:gray,hideBacks:true)
+    }
+    private func redrawPaused() {
+        guard let surface,surface.count>0 else {return}
+        let object=displayGeometry(surface,gray:wasGray)
+        DispatchQueue.main.async {self.install(object)}
+    }
+    private func install(_ geometry:SCNGeometry?) {
+        guard let geometry,pointsOnly else {return}
+        let node=currentChunk ?? SCNNode()
+        node.geometry=geometry
+        if node.parent==nil {cloudRoot.addChildNode(node)}
+        currentChunk=node
     }
 }
 

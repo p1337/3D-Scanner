@@ -11,15 +11,15 @@ struct LiveCloud {
     let object: Bool
     let count: Int
 
-    init?(_ cloud: Cloud, pose: simd_float4x4, gray: Bool) {
+    init?(_ cloud: SurfaceSample, pose: simd_float4x4, gray: Bool,coverage:Bool=false) {
         guard !cloud.points.isEmpty else {return nil}
-        let samples = cloud.displaySample()
+        let samples = cloud.points
         count = samples.count
         extent = cloud.extent
         device = pose
         object = cloud.target != nil
         let diagonal = max(0.01,simd_length(extent.high-extent.low))
-        mesh = geometry(samples,voxel:max(cloud.voxel,diagonal/160),depthOnly:gray)
+        mesh = geometry(samples,voxel:max(cloud.voxel,diagonal/160),depthOnly:gray,hideBacks:true,ortho:true,coverage:coverage)
         let element = mesh.elements[0]
         // The small viewport needs substantially smaller dots than the
         // main view, especially when looking through an enclosing wall.

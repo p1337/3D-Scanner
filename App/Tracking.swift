@@ -13,7 +13,7 @@ final class DepthSnapshot {
     var width: Int { Int(value.width) }
     var height: Int { Int(value.height) }
 
-    init?(depth: CVPixelBuffer, quality: CVPixelBuffer?, intrinsics: SIMD4<Float>) {
+    init?(depth: CVPixelBuffer, quality: CVPixelBuffer?, intrinsics: SIMD4<Float>,minimum:Int=1) {
         let w = CVPixelBufferGetWidth(depth), h = CVPixelBufferGetHeight(depth)
         guard w > 0, h > 0, CVPixelBufferGetPixelFormatType(depth) == kCVPixelFormatType_DepthFloat32,
               CVPixelBufferLockBaseAddress(depth,.readOnly) == kCVReturnSuccess else { return nil }
@@ -31,9 +31,9 @@ final class DepthSnapshot {
         defer { if let quality { CVPixelBufferUnlockBaseAddress(quality,.readOnly) } }
         let k = intrinsics
         range = RangeProbe.sample(data,width:w,height:h,pitch:row,confidence:q.map {UnsafeRawPointer($0)},qualityPitch:qRow,intrinsics:k)
-        let image = rsDepth(data.assumingMemoryBound(to:Float.self),Int32(row),
+        let image = rsDepthFiltered(data.assumingMemoryBound(to:Float.self),Int32(row),
                             q?.assumingMemoryBound(to:UInt8.self),Int32(qRow),
-                            Int32(w),Int32(h),k.x,k.y,k.z,k.w)
+                            Int32(w),Int32(h),k.x,k.y,k.z,k.w,Int32(minimum))
         guard image.owner != nil else { return nil }
         self.value = image
         self.k = k
@@ -301,7 +301,8 @@ final class DepthTracker {
         return simd_float4x4(columns:(SIMD4(axis.z,0,-axis.x,0),SIMD4(0,1,0,0),SIMD4(axis,0),pose[3]))
     }
 
-    func next(depth: DepthSnapshot, time: Double, ar: simd_float4x4?, motion: MotionReading?) -> ScanPose? {
+    func next(depth: DepthSnapshot, time: Double, ar: simd_float4x4?, motion: MotionReading?,
+              refine:((simd_float4x4)->simd_float4x4)?=nil) -> ScanPose? {
         guard depth.value.count >= 80 else { return nil }
         let dt = Float(time-lastTime)
         let previousRecovery = recoveries
@@ -327,6 +328,14 @@ final class DepthTracker {
                 current = pose
                 aligned = quality
                 if let ar { fromAR = simd_mul(current,ar.inverse) }
+            }
+            // Correct the common camera pose before deriving the velocity,
+            // recording a keyframe or publishing it to the photo writer. A
+            // relocalized AR session inherits exactly the same correction.
+            if let refine {
+                let updated=refine(current)
+                if let ar,updated != current {fromAR=simd_mul(updated,ar.inverse)}
+                current=updated
             }
             if dt>0.005 && dt<0.15 {
                 let v = (xyz(current[3])-xyz(last[3]))/dt

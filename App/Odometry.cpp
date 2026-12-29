@@ -1,4 +1,4 @@
-#include "Odometry.h"
+#include "DepthGeometry.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -7,84 +7,7 @@
 #include <vector>
 
 namespace {
-struct V {
-    float x=0,y=0,z=0;
-    V operator+(V a) const { return {x+a.x,y+a.y,z+a.z}; }
-    V operator-(V a) const { return {x-a.x,y-a.y,z-a.z}; }
-    V operator*(float s) const { return {x*s,y*s,z*s}; }
-    float dot(V a) const { return x*a.x+y*a.y+z*a.z; }
-    V cross(V a) const { return {y*a.z-z*a.y,z*a.x-x*a.z,x*a.y-y*a.x}; }
-    float sq() const { return dot(*this); }
-};
-
-struct Frame {
-    int width,height;
-    float fx,fy,cx,cy;
-    std::vector<V> points,normals;
-    std::vector<uint8_t> gray,confidence;
-    double spatialSupport=0;
-    Frame(int w,int h,float f,float g,float x,float y):
-        width(w),height(h),fx(f*w),fy(g*h),cx(x*w-0.5f),cy(y*h-0.5f),
-        points(w*h),gray(w*h),confidence(w*h) {}
-    void prepare() {
-        if(!normals.empty()) return;
-        normals.resize(points.size());
-        for(int y=1;y<height-1;y++) for(int x=1;x<width-1;x++) {
-            const int i=y*width+x;
-            const auto v=points[i];
-            if(v.z==0) continue;
-            const V a=points[i+1], b=points[i-1], c=points[i+width], d=points[i-width];
-            float gate=std::max(0.022f,-v.z*0.033f);
-            if(std::max({std::abs(v.z-a.z),std::abs(v.z-b.z),std::abs(v.z-c.z),std::abs(v.z-d.z)})>gate) continue;
-            V n=(a-b).cross(c-d);
-            float length=n.sq();
-            if(length>1e-14f) normals[i]=n*(1/std::sqrt(length));
-        }
-        // Depth noise on a flat wall creates random slopes at individual pixels.
-        // Estimate the independent directions again over coherent surface patches.
-        const int block=std::clamp(width/14,8,32);
-        double a=0,b=0,c=0,d=0,e=0,f=0,weight=0;
-        for(int y=0;y<height;y+=block) for(int x=0;x<width;x+=block) {
-            V sum;
-            int samples=0;
-            for(int j=y;j<std::min(height,y+block);j++) for(int i=x;i<std::min(width,x+block);i++) {
-                V n=normals[j*width+i];
-                if(n.sq()<0.5f) continue;
-                sum=sum+n;
-                samples++;
-            }
-            if(samples<block*block/5 || sum.sq()<0.25f*samples*samples) continue;
-            const V n=sum*(1/std::sqrt(sum.sq()));
-            a+=n.x*n.x; b+=n.x*n.y; c+=n.x*n.z; d+=n.y*n.y; e+=n.y*n.z; f+=n.z*n.z;
-            weight++;
-        }
-        if(weight>=8) spatialSupport=(a*(d*f-e*e)-b*(b*f-c*e)+c*(b*e-c*d))/(weight*weight*weight);
-    }
-};
-
-struct Pose {
-    V a,b,c,t;
-    explicit Pose(const float *m):a{m[0],m[1],m[2]},b{m[4],m[5],m[6]},c{m[8],m[9],m[10]},t{m[12],m[13],m[14]} {}
-    V apply(V v) const { return a*v.x+b*v.y+c*v.z+t; }
-    bool sane() const {
-        return t.sq()<1.0f && std::abs(a.sq()-1)<0.02f && std::abs(b.sq()-1)<0.02f &&
-               std::abs(c.sq()-1)<0.02f && a.cross(b).dot(c)>0.98f;
-    }
-    void store(float *out) const {
-        const float matrix[16]={a.x,a.y,a.z,0,b.x,b.y,b.z,0,c.x,c.y,c.z,0,t.x,t.y,t.z,1};
-        std::memcpy(out,matrix,sizeof(matrix));
-    }
-    void step(V axis,V translation) {
-        const float r=std::sqrt(axis.sq());
-        const float sine=r<1.e-4f?1.f:std::sin(r)/r;
-        const float cosine=r<1.e-4f?0.5f:(1-std::cos(r))/(r*r);
-        auto rotate=[=](V v) {
-            V cross=axis.cross(v);
-            return v+cross*sine+axis.cross(cross)*cosine;
-        };
-        a=rotate(a); b=rotate(b); c=rotate(c); t=rotate(t)+translation;
-    }
-};
+using namespace rsdepth;
 
 struct ProjectedPoint { float x,y,z; uint32_t rgb; };
 static_assert(sizeof(ProjectedPoint)==16,"Unexpected Metal output layout");
@@ -165,6 +88,12 @@ Equations match(const Frame& ref,const Frame& cur,const Pose& pose,int step,floa
 
 RSDepth rsDepth(const float *depth,int32_t zRow,const uint8_t *quality,int32_t qRow,
                 int32_t w,int32_t h,float fx,float fy,float cx,float cy) {
+    return rsDepthFiltered(depth,zRow,quality,qRow,w,h,fx,fy,cx,cy,1);
+}
+
+RSDepth rsDepthFiltered(const float *depth,int32_t zRow,const uint8_t *quality,int32_t qRow,
+                        int32_t w,int32_t h,float fx,float fy,float cx,float cy,int32_t minimum) {
+    if(minimum<0 || minimum>2) return {};
     if(!depth || w<8 || h<8 || w>2048 || h>2048 || w*h>1500000 ||
        zRow<w*4 || (quality && qRow<w) || !(fx>0 && fy>0 && fx<12 && fy<12 &&
        cx>0 && cx<1 && cy>0 && cy<1)) return {};
@@ -177,12 +106,13 @@ RSDepth rsDepth(const float *depth,int32_t zRow,const uint8_t *quality,int32_t q
             for(int x=0;x<w;x++) {
                 float z;
                 std::memcpy(&z,row+x*4,4);
-                if(!(z>=0.2f && z<=5) || (quality && quality[size_t(y)*qRow+x]<1)) continue;
+                if(!(z>=0.2f && z<=5) || (quality && quality[size_t(y)*qRow+x]<minimum)) continue;
                 V q{(x-frame->cx)*z/frame->fx,ry*z,-z};
                 const float squared=q.sq();
                 if(!(squared<=25)) continue;
                 frame->points[y*w+x]=q;
-                frame->confidence[y*w+x]=quality?std::min<int>(quality[size_t(y)*qRow+x],2):3;
+                const int qLevel=quality?std::min<int>(quality[size_t(y)*qRow+x],2):3;
+                frame->confidence[y*w+x]=qLevel==0?5:qLevel;
                 const float range=std::sqrt(squared);
                 frame->gray[y*w+x]=uint8_t(std::clamp(275.0f-104.5f*std::log1p(range*1.6f),35.0f,255.0f));
                 valid++;
@@ -262,6 +192,29 @@ int32_t rsFramePixels(RSDepth image,const uint8_t *luma,int32_t yRow,const uint8
         }
     }
     return 1;
+}
+
+namespace {
+int32_t selection(RSDepth image,float range,int32_t minimum,uint8_t *buffer,int32_t bytes,bool mask) {
+    if(!(range>=0.3f && range<=5) || minimum<0 || minimum>2 || !image.owner || !buffer) return -1;
+    const auto& f=*static_cast<const Frame*>(image.owner);
+    if(bytes!=int(f.points.size())*(mask?1:8))return -1;
+    int kept=0;
+    for(int i=0;i<int(f.points.size());i++) {
+        const int q=f.confidence[i];
+        const bool ok=q && (q==5 ? minimum==0:q>=minimum) && f.points[i].sq()<=range*range;
+        if(mask) buffer[i]=ok ? 0:154;
+        else if(!ok)std::memset(buffer+8*i,0,8);
+        kept+=ok;
+    }
+    return kept;
+}
+}
+int32_t rsClipPixels(RSDepth image,float range,int32_t minimum,uint8_t *buffer,int32_t bytes) {
+    return selection(image,range,minimum,buffer,bytes,false);
+}
+int32_t rsRangePreview(RSDepth image,float range,int32_t minimum,uint8_t *buffer,int32_t bytes) {
+    return selection(image,range,minimum,buffer,bytes,true);
 }
 
 int32_t rsGrayPoints(RSDepth image,const float *toScan,void *output,int32_t capacity) {

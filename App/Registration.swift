@@ -131,7 +131,7 @@ extension Project {
                     guard cloud.voxel<0.0799 else { throw RecordIssue.tooManyPoints }
                     cloud = cloud.coarsened()
                 }
-                cloud.insert(p,color:sample.rgb)
+                cloud.insert(p,color:sample.rgb,view:sample.facing(pose.rotate(sample.direction)))
                 accepted += 1
             }
             guard accepted>0 else { throw ScanError.empty }
@@ -144,6 +144,12 @@ extension Project {
         copy.extent = cloud.extent
         copy.crop = cloud.extent
         copy.fixedStation = nil
+        copy.hasViewData = hasViewData==true || second.hasViewData==true ? true:nil
+        copy.minimumConfidence = min(minimumConfidence ?? 1,second.minimumConfidence ?? 1)
+        copy.maxRange = max(maxRange ?? 5,second.maxRange ?? 5)
+        copy.correctedFrames=nil
+        copy.retiredPoints=nil
+        copy.personMask=nil
         copy.count = cloud.points.count
         copy.voxelSize = cloud.voxel
         copy.requestedVoxel = cloud.voxel>spacing ? spacing:nil

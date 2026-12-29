@@ -15,6 +15,7 @@ struct ScannerHome: View {
     @State private var allowFallback = true
     @State private var library = false
     @State private var saved: Project?
+    @State private var finishedScan:UUID?
     @State private var recovered = false
     @State private var recoveryError = false
 
@@ -32,6 +33,7 @@ struct ScannerHome: View {
                     if storage.automatic { storage.backup(project) }
                     automaticDepth = false
                     allowFallback = true
+                    finishedScan=project.id
                     saved = project
                 }.id(cycle).environmentObject(storage)
             } else { ProgressView() }
@@ -57,7 +59,7 @@ struct ScannerHome: View {
         }
         .fullScreenCover(item: $saved) { project in
             NavigationStack {
-                Editor(project: project)
+                Editor(project:project,buildMesh:finishedScan==project.id)
                     .toolbar {
                         ToolbarItem(placement: .topBarLeading) { Button("Fertig") { saved = nil } }
                     }
@@ -88,7 +90,11 @@ struct Capture: View {
         _scanner = StateObject(wrappedValue:Scanner(forceDirect:forceDirect))
     }
     @AppStorage("objectRadius") private var radius = 1.0
-    @AppStorage("roomMode") private var room = false
+    @AppStorage("roomMode") private var room = true
+    @AppStorage("personMask") private var person=false
+    @AppStorage("scanRange") private var range=5.0
+    @AppStorage("minDepthQuality") private var minimum=1
+    @AppStorage("liveCoverage") private var coverage=true
     @State private var options = false
     @State private var guidance = false
     @State private var detent = PresentationDetent.medium
@@ -108,6 +114,25 @@ struct Capture: View {
     @AppStorage("lampLevel") private var level = 0.5
     @Environment(\.scenePhase) private var phase
 
+    private var subject:ScanSubject {
+        room ? .room:person && !scanner.direct ? .person:.object
+    }
+    private func configure() {
+        scanner.configure(range:Float(range),minimum:minimum,coverage:coverage)
+    }
+    private var adjustments:AnyView {
+        if scanner.active {
+            return AnyView(ScanStatus(scanner:scanner,coverage:$coverage,subject:subject,range:range))
+        }
+        let mode=Binding<ScanSubject>(get:{subject},set:{ value in
+            room=value == .room
+            person=value == .person
+            if !room {station=false}
+        })
+        return AnyView(ScanOptions(spacing:$spacing,distance:$range,minimum:$minimum,subject:mode,
+                                   filter:$depthFilter,direct:scanner.direct))
+    }
+
     private var fixed: Bool { scanner.direct && room && station }
     private var ready: Bool { scanner.ready && (!fixed || scanner.health.orientation) }
     private var prompt: String {
@@ -126,18 +151,24 @@ struct Capture: View {
                         .frame(width:geo.size.width,height:geo.size.height).clipped()
                 }.ignoresSafeArea().allowsHitTesting(false)
             }
+            if !scanner.pointsOnly,let overlay=scanner.overlayImage, !scanner.active || (coverage && !scanner.paused) {
+                GeometryReader { geo in
+                    Image(uiImage:overlay).resizable().scaledToFill()
+                        .frame(width:geo.size.width,height:geo.size.height).clipped()
+                }.ignoresSafeArea().allowsHitTesting(false)
+            }
             ViewfinderShade()
             ScanControls(active: scanner.active, paused: scanner.paused, pointsOnly: scanner.pointsOnly, depthOnly:scanner.grayscale,
                          room: room, ready: scanner.active || ready,
                          title: scanner.name ?? "RaumScan",
                          status: prompt,
                          distance: scanner.active ? "\(scanner.count.formatted()) Punkte" : scanner.distance,
-                         info: scanner.active ? scanner.performance : (scanner.grayscale ? "LiDAR S/W · 5 m" : "LiDAR · 5 m"),
+                         info: scanner.active ? scanner.performance : (scanner.grayscale ? "LiDAR S/W":"LiDAR"),
                          primary: shutter, left: {
                 if scanner.active { scanner.togglePause() } else { openLibrary() }
             }, right: {
                 if scanner.active { scanner.togglePoints() } else { detent = .medium; options = true }
-            }, select: { room = $0 }, unavailable: { guidance = true })
+            }, select: { room = $0 }, unavailable: { guidance = true },adjustment:adjustments)
             VStack {
                 LightBar(scanner:scanner,lamp:scanner.lamp,level:level) {
                     scanner.close()
@@ -178,6 +209,7 @@ struct Capture: View {
         }
         .disabled(scanner.busy)
         .onAppear {
+            configure()
             scanner.setOverview(map && orbitOverview)
             scanner.prepare()
         }
@@ -192,6 +224,9 @@ struct Capture: View {
             scanner.close()
             openDocument(item)
         }
+        .onChange(of:range) { _,_ in configure() }
+        .onChange(of:minimum) { _,_ in configure() }
+        .onChange(of:coverage) { _,_ in configure() }
         .onChange(of:map) { _, enabled in scanner.setOverview(enabled && orbitOverview) }
         .onChange(of:orbitOverview) { _, enabled in scanner.setOverview(map && enabled) }
         .onDisappear { scanner.close() }
@@ -227,13 +262,19 @@ struct Capture: View {
                         }
                     }
                     Section {
+                        Toggle("Abdeckung farbig anzeigen",isOn:$coverage)
+                        if coverage {CoverageKey()}
+                    } header:{Text("Darstellung")} footer:{
+                        Text("Die Punktwolke und das 3D-Modell entstehen automatisch. Splats kannst du danach separat berechnen. Die Anzeige verändert keine Exportfarben.")
+                    }
+                    Section {
                         Picker("Objektradius", selection: $radius) {
                             Text("0,5 m").tag(0.5)
                             Text("1 m").tag(1.0)
                             Text("2 m").tag(2.0)
                         }.pickerStyle(.segmented)
                     } header: { Text("Objekt") } footer: {
-                        Text("Der Radius beginnt am anvisierten Punkt. Wähle genug Platz für die Rückseite. Im Raummodus gilt nur die Reichweite von 5 m.")
+                        Text("Der Radius beginnt am anvisierten Punkt. Wähle genug Platz für die Rückseite. Im Raum gilt die eingestellte Reichweite. Personen brauchen Kameralicht. Bei fehlender Personenmaske pausiert die Erfassung.")
                     }
                     if scanner.direct {
                         Section {
@@ -270,12 +311,8 @@ struct Capture: View {
                         }
                         Toggle("Haptik bei Trackingverlust und Rückkehr",isOn:$feedback)
                         Toggle("Immer S/W-Tiefenbild",isOn:$forceGray).disabled(scanner.direct)
-                        Toggle("Objekt mit Vision freistellen",isOn:$useVision).disabled(room || scanner.direct)
-                        Picker("Punktabstand",selection:$spacing) {
-                            Text("5 mm").tag(0.005)
-                            Text("10 mm").tag(0.01)
-                            Text("20 mm").tag(0.02)
-                        }.pickerStyle(.segmented)
+                        Toggle("Objekt mit Vision freistellen",isOn:$useVision).disabled(subject != .object || scanner.direct)
+                        Text("Ein kleinerer Punktabstand speichert mehr Punkte. Die tatsächliche Genauigkeit hängt von Abstand, Licht und Oberfläche ab.").font(.footnote)
                         if room {
                             Toggle("Raster für große Räume anpassen",isOn:$adaptiveRoom)
                             if adaptiveRoom {
@@ -345,7 +382,11 @@ struct Capture: View {
     private func shutter() {
         if !scanner.active {
             guard ready else {return}
-            scanner.start(radius:room ? nil : Float(radius),spacing:Float(spacing),vision:useVision,frequency:frequency,adaptive:adaptiveRoom,station:fixed)
+            let person=subject == .person
+            let extent=person ? max(1.35,Float(radius)):Float(radius)
+            scanner.start(radius:room ? nil:extent,spacing:Float(spacing),vision:useVision,
+                          frequency:frequency,adaptive:adaptiveRoom,station:fixed,
+                          maxRange:Float(range),minimum:minimum,person:person)
         } else if scanner.count == 0 {
             discard = true
         } else { scanner.save(done: completed) }
@@ -410,7 +451,13 @@ struct Editor: View {
     @State private var newName = ""
     @State private var activity = ""
     @State private var measurement = "Zwei Punkte für den Abstand antippen"
-    init(project: Project) { _project = State(initialValue: project) }
+    @AppStorage("hidePointBacks") private var hideBacks=true
+    @State private var showQuality=false
+    @State private var buildMesh:Bool
+    init(project:Project,buildMesh:Bool=false) {
+        _project=State(initialValue:project)
+        _buildMesh=State(initialValue:buildMesh)
+    }
     func update() {
         surface = nil
         retained = false
@@ -677,9 +724,29 @@ struct Editor: View {
 
     private var sceneCard: some View {
         Viewer(points:visible,bounds:project.crop,model:viewingMesh ? surface:nil,
-               measurement:$measurement,voxel:project.voxelSize ?? 0.01,fitView:true)
+               measurement:$measurement,voxel:project.voxelSize ?? 0.01,
+               style:showQuality ? .coverage:.original,fitView:true,hideBacks:hideBacks)
             .id(revision)
             .frame(height:342).clipShape(RoundedRectangle(cornerRadius:20))
+            .overlay(alignment:.topLeading) {
+                if !viewingMesh {
+                    Button {hideBacks.toggle()} label:{
+                        Label(hideBacks ? "Durchblick":"Alle Seiten",systemImage:hideBacks ? "cube.transparent":"cube")
+                            .font(.caption.bold()).padding(.horizontal,12).frame(height:44)
+                            .foregroundStyle(hideBacks ? Color.mint:Color.white)
+                            .background(.black.opacity(0.72),in:Capsule())
+                    }.padding(10).accessibilityLabel(hideBacks ? "Beide Wandseiten zeigen":"Rückseiten ausblenden")
+                }
+            }
+            .overlay(alignment:.bottomTrailing) {
+                if project.hasViewData==true && !viewingMesh {
+                    Button {showQuality.toggle()} label:{
+                        Label(showQuality ? "Original":"Qualität",systemImage:"circle.lefthalf.filled")
+                            .font(.caption.bold()).padding(.horizontal,12).frame(height:40)
+                            .foregroundStyle(.white).background(.black.opacity(0.7),in:Capsule())
+                    }.padding(8)
+                }
+            }
             .overlay(alignment:.topTrailing) {
                 Button { surveying = true } label: {
                     Image(systemName:"arrow.up.left.and.arrow.down.right").font(.subheadline.bold())
@@ -710,6 +777,7 @@ struct Editor: View {
                 if !visible.isEmpty {
                     displayMode
                     sceneCard
+                    if showQuality && !viewingMesh {CoverageKey()}
                     Text(measurement).font(.footnote.monospacedDigit()).foregroundStyle(.mint)
                     primaryActions
                 }
@@ -728,6 +796,18 @@ struct Editor: View {
                 if project.fixedStation == true {
                     Label("Standscan · fester Kameraursprung",systemImage:"arrow.triangle.2.circlepath.camera")
                         .font(.footnote).foregroundStyle(.mint)
+                }
+                if let corrected=project.correctedFrames,let retired=project.retiredPoints {
+                    DisclosureGroup("Scanqualität") {
+                        VStack(spacing:6) {
+                            if let range=project.maxRange {LabeledContent("Reichweite",value:range.scanDistance)}
+                            if let pitch=project.voxelSize {
+                                LabeledContent("Punktabstand",value:String(Int((pitch*1000).rounded()))+" mm")
+                            }
+                            LabeledContent("Korrigierte Kamerapositionen",value:corrected.formatted())
+                            LabeledContent("Entfernte Fehlpunkte",value:retired.formatted())
+                        }.font(.footnote.monospacedDigit())
+                    }
                 }
                 if let original = project.requestedVoxel, let actual = project.voxelSize {
                     Text("Raumraster von \(Int((original*1000).rounded())) auf \(Int((actual*1000).rounded())) mm angepasst")
@@ -842,7 +922,7 @@ struct Editor: View {
             loadedID = nil
             do {
                 let loaded = try await Task.detached(priority:.userInitiated) {
-                    let points = try input.load()
+                    let points = try input.displayPoints()
                     return (points,ScanModel.restore(input,points:points))
                 }.value
                 guard !Task.isCancelled, input.id == project.id else { return }
@@ -853,6 +933,10 @@ struct Editor: View {
                     surface = saved
                     retained = true
                     viewingMesh = true
+                }
+                if buildMesh && !visible.isEmpty && surface==nil {
+                    buildMesh=false
+                    export(.preview,fusion:false)
                 }
             } catch { note = error.localizedDescription }
             loading = false

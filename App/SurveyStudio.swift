@@ -8,6 +8,7 @@ struct SurveyStudio: View {
     @Environment(\.dismiss) private var dismiss
     @State private var key = UUID()
     @State private var angle = ViewAngle.free
+    @AppStorage("hidePointBacks") private var hideBacks=true
     @State private var style = CloudTint.original
     @State private var pointScale: Float = 1
     @State private var wireframe = false
@@ -115,8 +116,9 @@ struct SurveyStudio: View {
             }
             Button("Einpassen",systemImage:"arrow.up.left.and.arrow.down.right") { key = UUID() }
             if model == nil {
+                Toggle("Rückseiten ausblenden",isOn:$hideBacks)
                 Picker("Darstellung",selection:$style) {
-                    ForEach(CloudTint.allCases,id:\.self) { Text($0.rawValue).tag($0) }
+                    ForEach(CloudTint.allCases.filter{$0 != .coverage || project.hasViewData==true},id:\.self) { Text($0.rawValue).tag($0) }
                 }
                 Picker("Punktgröße",selection:$pointScale) {
                     Text("Fein").tag(Float(0.6))
@@ -160,7 +162,7 @@ struct SurveyStudio: View {
         ZStack {
             Viewer(points:points,bounds:project.crop,model:model,measurement:$hint,voxel:pitch,
                    references:measuring ? survey.marks:[],onReference:pick,angle:angle,style:style,
-                   pointScale:pointScale,showWireframe:wireframe,closedChain:survey.closed,fitView:true)
+                   pointScale:pointScale,showWireframe:wireframe,closedChain:survey.closed,fitView:true,hideBacks:hideBacks)
                 .id(key)
             VStack(spacing:6) {
                 HStack {

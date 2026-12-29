@@ -20,7 +20,7 @@ struct FrameHeader: Codable {
     let width, height: Int
     let imageWidth, imageHeight: Int
     let intrinsics: SIMD4<Float>
-    let cameraToScan: [Float]
+    var cameraToScan: [Float]
     let seconds: Double
     let viaAR: Bool
     let hasImage: Bool
@@ -141,6 +141,7 @@ struct RebuildSettings {
     var highestConfidence = false
     var objectMask = true
     var useCrop = false
+    var align = true
     var cleanEdges = false
     var skip = Set<Int>()
 }
@@ -182,7 +183,7 @@ extension Project {
             }
             for i in 0..<(w*h) {
                 let v = i*8+7
-                if !mask { bytes[v] &= 3 }
+                if !mask { bytes[v] &= 7 }
                 if highest && bytes[v] & 3 < 2 { bytes[v] = 0 }
                 if edges && bytes[v] != 0 {
                     guard i>w, i<w*(h-1), i%w != 0, i%w != w-1 else { bytes[v] = 0; continue }
@@ -198,7 +199,7 @@ extension Project {
     /// Image data is immutable. New edits get a new ID and a self-contained
     /// frame tree. A hard link only shares file content, never a project folder.
     func derived(points: [Point], bounds: Bounds, suffix: String,
-                 configure: (inout Project) -> Void) throws -> Project {
+                 corrections:[Int:[Float]] = [:], configure: (inout Project) -> Void) throws -> Project {
         guard !points.isEmpty else { throw ScanError.empty }
         var copy = self
         copy.id = UUID()
@@ -218,6 +219,13 @@ extension Project {
                 try fm.createDirectory(at:next.folder,withIntermediateDirectories:true)
                 for file in [item.metadata,item.raw,item.photo] {
                     let to = next.folder.appendingPathComponent(file.lastPathComponent)
+                    if file==item.metadata,let pose=corrections[item.id] {
+                        var header=try item.header()
+                        header.cameraToScan=pose
+                        try header.validate()
+                        try JSONEncoder().encode(header).write(to:to,options:.atomic)
+                        continue
+                    }
                     do { try fm.linkItem(at:file,to:to) }
                     catch { try fm.copyItem(at:file,to:to) }
                 }
@@ -234,62 +242,42 @@ extension Project {
     func rebuild(_ settings: RebuildSettings, progress: (Double) -> Void) throws -> Project {
         let images = try frames().filter { !settings.skip.contains($0.id) }
         guard !images.isEmpty else { throw RecordIssue.missing }
-        var cloud = Cloud(voxel:settings.spacing)
         let projectScale = scaleFromSensor ?? 1
-        guard (0.01...100).contains(projectScale) else { throw RecordIssue.corrupt }
-        cloud.target = target
-        cloud.radius = radius
-        var batch = [ProjectedPoint]()
+        guard (0.01...100).contains(projectScale),
+              let map=ScanSurface(pitch:settings.spacing,maxRange:maxRange ?? 5,
+                                  minimum:minimumConfidence ?? 1,adaptive:settings.adaptive,radius:radius)
+        else {throw RecordIssue.corrupt}
+        var reference=self
+        reference.highConfidenceOnly=settings.highestConfidence
+        reference.useFrameMasks=settings.objectMask
+        reference.filterDepthEdges=settings.cleanEdges
+        var corrections=[Int:[Float]]()
+        var focus=target
+        let cuts=Set(cameraCuts ?? [])
         for (index,file) in images.enumerated() {
             try Task.checkCancellation()
-            let header = try file.header()
-            let scale = header.metricScale(projectScale)
-            guard (0.01...100).contains(scale) else { throw RecordIssue.corrupt }
-            if cloud.target == nil, let center = header.target { cloud.target = center*scale }
-            let raw = try FrameItem.checkedData(file.raw,max:header.payloadSize)
-            guard raw.count == header.payloadSize else { throw RecordIssue.corrupt }
-            let w = header.width, h = header.height
-            batch.removeAll(keepingCapacity:true)
-            batch.reserveCapacity(w*h)
-            raw.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
-                func depth(_ i: Int) -> Float {
-                    Float(bitPattern:UInt32(littleEndian:bytes.loadUnaligned(fromByteOffset:i*8,as:UInt32.self)))
-                }
-                for i in 0..<(w*h) {
-                    let offset = i*8, flags = bytes[offset+7]
-                    let confidence = flags & 3
-                    guard confidence != 0, !settings.highestConfidence || confidence >= 2,
-                          !settings.objectMask || flags & 128 == 0 else { continue }
-                    let z = depth(i)
-                    if settings.cleanEdges {
-                        guard i>w, i<w*(h-1), i%w != 0, i%w != w-1 else { continue }
-                        let gate = max(0.018,z*0.035)
-                        if abs(z-depth(i-1))>gate || abs(z-depth(i+1))>gate ||
-                           abs(z-depth(i+w))>gate || abs(z-depth(i-w))>gate { continue }
-                    }
-                    guard let native = header.point(at:i,z:z) else { continue }
-                    let p = native*scale
-                    guard !settings.useCrop || crop.contains(p) else { continue }
-                    let rgb: UInt32 = UInt32(littleEndian:bytes.loadUnaligned(fromByteOffset:offset+4,as:UInt32.self))
-                    batch.append(ProjectedPoint(x:p.x,y:p.y,z:p.z,rgb:rgb))
-                }
+            let header=try file.header()
+            let scale=header.metricScale(projectScale)
+            guard (0.01...100).contains(scale) else {throw RecordIssue.corrupt}
+            if focus==nil,let hit=header.target {focus=hit*scale}
+            guard radius==nil || focus != nil,
+                  map.clip(target:focus,bounds:settings.useCrop ? crop:nil) else {throw RecordIssue.corrupt}
+            // Registered scans already have independent poses. Preserve the
+            // common control points and the fixed station exactly.
+            let align=settings.align && fixedStation != true && cuts.isEmpty && index>0
+            let raw=try reference.fittingPixels(file,header)
+            if let pose=try map.replay(header,pixels:raw,scale:scale,align:align) {
+                corrections[file.id]=pose
             }
-            while settings.adaptive && cloud.needsSpace(for:batch.count) {
-                try Task.checkCancellation()
-                cloud = cloud.coarsened()
-            }
-            batch.withUnsafeBufferPointer(cloud.merge)
-            while settings.adaptive && cloud.points.count >= Cloud.limit && cloud.voxel<0.0799 {
-                try Task.checkCancellation()
-                cloud = cloud.coarsened()
-                batch.withUnsafeBufferPointer(cloud.merge)
-            }
-            if cloud.points.count >= Cloud.limit { throw RecordIssue.tooManyPoints }
             progress(Double(index+1)/Double(images.count))
         }
-        return try derived(points:cloud.points,bounds:cloud.extent,suffix:"Neu berechnet") { result in
-            result.voxelSize = cloud.voxel
-            result.requestedVoxel = cloud.voxel == settings.spacing ? nil : settings.spacing
+        let cloud=map.sample()
+        return try derived(points:cloud.points,bounds:cloud.extent,suffix:"Neu berechnet",corrections:corrections) { result in
+            result.voxelSize=cloud.voxel
+            result.requestedVoxel=cloud.voxel==settings.spacing ? nil:settings.spacing
+            result.correctedFrames=map.corrected
+            result.retiredPoints=map.retired
+            result.hasViewData=true
             result.cleanedGeometry = nil
             result.target = cloud.target
             result.excludedFrames = settings.skip.sorted()

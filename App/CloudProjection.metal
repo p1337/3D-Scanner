@@ -9,6 +9,7 @@ struct ProjectionParameters {
     float4 maskIntrinsics;
     float4 targetRadius;
     uint4 sampling;
+    float4 limits;
 };
 struct Sample { packed_float3 p; uint rgb; };
 
@@ -29,12 +30,12 @@ kernel void projectDepth(
     uint index=gid.y*u.sampling.y+gid.x;
     output[index].rgb=0;
     float z=depth.read(pixel).x;
-    if(!(z>=0.2f && z<=5.0f) || confidence.read(pixel).x<1) return;
+    if(!(z>=0.2f && z<=5.0f) || confidence.read(pixel).x<uint(u.limits.y)) return;
     uint2 cameraSize(yPlane.get_width(),yPlane.get_height());
     float2 uv=(float2(pixel)+0.5f)/float2(size);
     float2 ray=(uv-u.intrinsics.zw)/u.intrinsics.xy;
     float3 q=float3(ray.x,-ray.y,-1.0f)*z;
-    if(dot(q,q)>25.0f) return;
+    if(dot(q,q)>u.limits.x) return;
     float3 p=(u.toScan*float4(q,1)).xyz;
     float3 delta=p-u.targetRadius.xyz;
     if(u.targetRadius.w>0 && dot(delta,delta)>u.targetRadius.w) return;

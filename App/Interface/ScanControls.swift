@@ -33,6 +33,7 @@ struct ScanControls: View {
     var right: () -> Void
     var select: (Bool) -> Void
     var unavailable: (() -> Void)? = nil
+    var adjustment: AnyView? = nil
 
     var accent: Color { Color(red: 0.41, green: 0.98, blue: 0.83) }
     var red: Color { Color(red: 1, green: 0.18, blue: 0.22) }
@@ -57,8 +58,10 @@ struct ScanControls: View {
                     }
                     Text(status).font(.subheadline).lineLimit(2)
                         .multilineTextAlignment(.center).padding(.horizontal, 14)
-                        .padding(.bottom, compact ? 6 : 16)
-                    if !active {
+                        .padding(.bottom, compact ? 5 : 10)
+                    if let adjustment {
+                        adjustment
+                    } else if !active {
                         HStack(spacing: 4) {
                             mode("Objekt", false)
                             mode("Raum", true)
@@ -83,7 +86,7 @@ struct ScanControls: View {
                         .accessibilityLabel(active ? "Stopp" : ready ? "Start Scan":"Sensorcheck öffnen")
                         side(active ? (pointsOnly ? (depthOnly ? "Tiefe":"Kamera") : "Punkte") : "Optionen",
                              active ? (pointsOnly ? (depthOnly ? "circle.lefthalf.filled":"camera") : "cube") : "slider.horizontal.3", right)
-                    }.padding(.top, compact ? 9 : 22).padding(.bottom, compact ? 6 : 20)
+                    }.padding(.top, compact ? 6 : 13).padding(.bottom, compact ? 6 : 14)
                 }
                 if !compact {
                     ZStack {

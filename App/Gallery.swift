@@ -176,12 +176,14 @@ struct Gallery: View {
     private var processing: some View {
         Form {
             Section {
-                Picker("Punktabstand",selection:$settings.spacing) {
-                    Text("5 mm").tag(Float(0.005))
-                    Text("10 mm").tag(Float(0.01))
-                    Text("20 mm").tag(Float(0.02))
-                }.pickerStyle(.segmented)
+                LabeledContent("Punktabstand",value:String(Int((settings.spacing*1000).rounded()))+" mm")
+                Slider(value:Binding(get:{(settings.spacing*1000).rounded()},set:{settings.spacing=$0/1000}),in:3...80,step:1)
+                    .accessibilityLabel("Punktabstand in Millimetern")
                 Toggle("Raster bei Platzbedarf vergrößern",isOn:$settings.adaptive)
+                if project.fixedStation != true && (project.cameraCuts ?? []).isEmpty {
+                    Toggle("Bilder an vorhandenen Flächen ausrichten",isOn:$settings.align)
+                    Text("Kleine Versätze werden nur bei gutem Tiefenabgleich korrigiert. Das Original bleibt erhalten.").font(.footnote).foregroundStyle(.secondary)
+                }
                 Toggle("Nur hohe Konfidenz",isOn:$settings.highestConfidence)
                 Toggle("Tiefensprünge filtern",isOn:$settings.cleanEdges)
                 if project.radius != nil { Toggle("Gespeicherte Objektmaske",isOn:$settings.objectMask) }
@@ -268,7 +270,7 @@ struct Gallery: View {
                     settings.highestConfidence = snapshot.highConfidenceOnly ?? false
                     settings.cleanEdges = snapshot.filterDepthEdges ?? false
                     let pitch = snapshot.voxelSize ?? 0.01
-                    settings.spacing = [Float(0.005),0.01,0.02].min(by:{ abs($0-pitch)<abs($1-pitch) }) ?? 0.01
+                    settings.spacing=min(0.08,max(0.003,pitch))
                     files = all
                 }
                 catch { note = error.localizedDescription }

@@ -14,12 +14,24 @@ enum ViewAngle: String,CaseIterable {
     }
 }
 
+extension Point {
+    var scanColor:SIMD3<UInt8> {
+        switch grade {
+        case 1:return SIMD3(255,170,40)
+        case 2:return SIMD3(37,146,255)
+        case 3:return SIMD3(25,243,169)
+        default:return rgb
+        }
+    }
+}
+
 enum CloudTint: String,CaseIterable {
-    case original = "Punktfarben", elevation = "Höhenfarben", monochrome = "Einfarbig"
+    case original = "Punktfarben", coverage = "Scanqualität", elevation = "Höhenfarben", monochrome = "Einfarbig"
     func display(_ data: [Point],bounds: Bounds) -> [Point] {
         switch self {
         case .original: return data
-        case .monochrome: return data.map { Point(p:$0.p,rgb:SIMD3<UInt8>(209,224,234)) }
+        case .coverage: return data.map {Point(p:$0.p,rgb:$0.scanColor,view:$0.view)}
+        case .monochrome: return data.map { Point(p:$0.p,rgb:SIMD3<UInt8>(209,224,234),view:$0.view) }
         case .elevation:
             let range = max(0.0001,bounds.high.y-bounds.low.y)
             let stops: [V] = [V(86,86,234),V(38,168,250),V(32,222,186),V(235,219,94),V(248,89,51)]
@@ -33,7 +45,7 @@ enum CloudTint: String,CaseIterable {
             }
             return data.map { item in
                 let t = max(0,min(1,(item.p.y-bounds.low.y)/range))
-                return Point(p:item.p,rgb:colors[Int(t*256)])
+                return Point(p:item.p,rgb:colors[Int(t*256)],view:item.view)
             }
         }
     }
@@ -105,6 +117,11 @@ struct Viewer: UIViewRepresentable {
     var showWireframe = false
     var closedChain: Bool?
     var fitView = false
+    var hideBacks = true
+    private func cloudGeometry() -> SCNGeometry {
+        geometry(style.display(points,bounds:bounds),voxel:voxel*pointScale,
+                 hideBacks:hideBacks,ortho:angle != .free)
+    }
     func makeCoordinator() -> PickerDelegate { PickerDelegate(self) }
     final class PickerDelegate: NSObject {
         var owner: Viewer
@@ -209,7 +226,9 @@ struct Viewer: UIViewRepresentable {
             let radius = ortho ? 2*Float(camera.camera?.orthographicScale ?? 1)*pixel : 0
             let nearRadius = min(0.005,max(0.0005,owner.voxel*0.52))
             guard let p = closestPoint(owner.points,start:start,direction:ray,
-                                      tolerance:ortho ? 0:pixel,minimumRadius:max(radius,nearRadius)) else {
+                                      tolerance:ortho ? 0:pixel,minimumRadius:max(radius,nearRadius),
+                                      hideBacks:owner.model==nil && owner.hideBacks,
+                                      eye:ortho ? nil:camera.presentation.simdWorldPosition) else {
                 owner.measurement = "Kein Treffer · näher heranzoomen"
                 return
             }
@@ -235,7 +254,7 @@ struct Viewer: UIViewRepresentable {
             scene.rootNode.addChildNode(SCNNode(geometry: model.sceneGeometry()))
             illuminate(scene)
         } else {
-            let node = SCNNode(geometry:geometry(style.display(points,bounds:bounds),voxel:voxel*pointScale))
+            let node = SCNNode(geometry:cloudGeometry())
             scene.rootNode.addChildNode(node)
             context.coordinator.cloudNode = node
         }
@@ -264,8 +283,8 @@ struct Viewer: UIViewRepresentable {
     }
     func updateUIView(_ uiView: SCNView, context: Context) {
         let owner = context.coordinator.owner
-        if model == nil && (selectionID != owner.selectionID || owner.style != style) {
-            context.coordinator.cloudNode?.geometry = geometry(style.display(points,bounds:bounds),voxel:voxel*pointScale)
+        if model == nil && (selectionID != owner.selectionID || owner.style != style || owner.hideBacks != hideBacks) {
+            context.coordinator.cloudNode?.geometry = cloudGeometry()
             uiView.setNeedsDisplay()
         }
         if let element = context.coordinator.cloudNode?.geometry?.elements.first {

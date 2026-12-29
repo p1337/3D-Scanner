@@ -4,6 +4,20 @@ typealias V = SIMD3<Float>
 struct Point: Codable {
     let p: V
     let rgb: SIMD3<UInt8>
+    // The disk XYZRGB payload stays byte-compatible. Direction and acquisition
+    // grade live in an optional, checked sidecar, never in the export colour.
+    var view: UInt32 = 0
+    var grade: Int { Int(view>>24) }
+    var direction: V {
+        V(Float(Int8(truncatingIfNeeded:view)),Float(Int8(truncatingIfNeeded:view>>8)),
+          Float(Int8(truncatingIfNeeded:view>>16)))/127
+    }
+    func facing(_ n: V) -> UInt32 {
+        func byte(_ f:Float) -> UInt32 {
+            UInt32(UInt8(bitPattern:Int8(clamping:Int((f*127).rounded()))))
+        }
+        return byte(n.x) | byte(n.y)<<8 | byte(n.z)<<16 | (view & 0xff000000)
+    }
 }
 
 struct Bounds: Codable {
@@ -127,6 +141,12 @@ struct Project: Identifiable, Codable {
     var radius: Float?
     var voxelSize: Float?
     var requestedVoxel: Float?
+    var maxRange: Float?
+    var minimumConfidence: Int?
+    var hasViewData: Bool?
+    var correctedFrames: Int?
+    var retiredPoints: Int?
+    var personMask: Bool?
     var fixedStation: Bool?
     var frameCount: Int?
     var target: V?
@@ -171,17 +191,25 @@ struct Project: Identifiable, Codable {
         }
         return data
     }
+    var viewURL: URL { folder.appendingPathComponent("view.bin") }
+    static func encodeViews(_ points:[Point]) -> Data {
+        points.map { $0.view.littleEndian }.withUnsafeBytes { Data($0) }
+    }
     func save(_ points: [Point]? = nil) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         if let points {
+            if hasViewData==true {
+                guard points.count==count else {throw CocoaError(.fileWriteUnknown)}
+                try Self.encodeViews(points).write(to:viewURL,options:.atomic)
+            }
             try Self.encode(points).write(to: folder.appendingPathComponent("cloud.bin"), options: .atomic)
         }
         try JSONEncoder().encode(self).write(to: folder.appendingPathComponent("project.json"), options: .atomic)
     }
-    func load() throws -> [Point] {
+    func load(includingView:Bool = true) throws -> [Point] {
         let data = try Data(contentsOf: folder.appendingPathComponent("cloud.bin"))
         guard data.count % 15 == 0, data.count / 15 == count else { throw CocoaError(.fileReadCorruptFile) }
-        return data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> [Point] in
+        var points = data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> [Point] in
             func value(_ i: Int) -> Float {
                 Float(bitPattern: UInt32(littleEndian: bytes.loadUnaligned(fromByteOffset: i, as: UInt32.self)))
             }
@@ -189,6 +217,16 @@ struct Project: Identifiable, Codable {
                 Point(p: V(value(i), value(i+4), value(i+8)), rgb: SIMD3(bytes[i+12], bytes[i+13], bytes[i+14]))
             }
         }
+        if includingView && hasViewData==true {
+            let buffer = try Data(contentsOf:viewURL,options:.mappedIfSafe)
+            guard buffer.count==count*4 else {throw CocoaError(.fileReadCorruptFile)}
+            buffer.withUnsafeBytes { (raw:UnsafeRawBufferPointer) in
+                for i in points.indices {
+                    points[i].view=UInt32(littleEndian:raw.loadUnaligned(fromByteOffset:i*4,as:UInt32.self))
+                }
+            }
+        }
+        return points
     }
     func export(_ points: [Point], ply: Bool) throws -> URL {
         let filtered = points.filter { crop.contains($0.p) }
@@ -275,10 +313,10 @@ final class Cloud {
         workers[Int((key.x ^ key.y ^ key.z) & 3)]
     }
 
-    func insert(_ p: V, color: @autoclosure () -> SIMD3<UInt8>) {
+    func insert(_ p: V, color: @autoclosure () -> SIMD3<UInt8>, view: UInt32 = 0) {
         guard points.count < Self.limit, let key = cell(p),
               worker(key).seen.insert(key).inserted else { return }
-        points.append(Point(p:p,rgb:color()))
+        points.append(Point(p:p,rgb:color(),view:view))
         extent.add(p)
     }
 
@@ -315,7 +353,7 @@ final class Cloud {
         compact.target = target
         compact.radius = radius
         compact.points.reserveCapacity(points.count/2)
-        for p in points { compact.insert(p.p,color:p.rgb) }
+        for p in points { compact.insert(p.p,color:p.rgb,view:p.view) }
         return compact
     }
 
@@ -341,10 +379,15 @@ final class Cloud {
 }
 
 func closestPoint(_ points: [Point], start: V, direction: V, tolerance: Float,
-                  minimumRadius: Float = 0.006) -> V? {
+                  minimumRadius: Float = 0.006, hideBacks: Bool = false, eye: V? = nil) -> V? {
     var best: V?
     var nearest = Float.infinity
     for point in points {
+        // The pick ray must pass through the same walls as the renderer.
+        if hideBacks && point.view & 0xffffff != 0 {
+            let look = eye.map { $0-point.p } ?? -direction
+            if (point.direction*look).sum()<0 {continue}
+        }
         let v = point.p - start
         let distance = (v * direction).sum()
         guard distance > 0, distance < nearest else { continue }

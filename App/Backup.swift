@@ -42,6 +42,9 @@ enum ProjectBackup {
               (0.01...100).contains(p.scaleFromSensor ?? 1),
               (0.00001...10).contains(p.voxelSize ?? 0.01),
               (0.00001...10).contains(p.requestedVoxel ?? 0.01),
+              (0.3...5).contains(p.maxRange ?? 5),
+              (0...2).contains(p.minimumConfidence ?? 1),
+              (p.correctedFrames ?? 0)>=0,(p.retiredPoints ?? 0)>=0,
               abs(p.date.timeIntervalSinceReferenceDate)<10_000_000_000,
               (p.labels?.count ?? 0) <= 1000 else { throw RecordIssue.corrupt }
         if let fix = p.location {
@@ -151,6 +154,11 @@ enum ProjectBackup {
             try writeBlock(pixels,to:file)
             try writeBlock(try FrameItem.checkedData(image.image(frame.suffix),max:maxPhoto),to:file)
         }
+        if p.hasViewData==true {
+            let views=try FrameItem.checkedData(p.viewURL,max:p.count*4)
+            guard views.count==p.count*4 else {throw RecordIssue.corrupt}
+            try writeBlock(views,to:file)
+        }
         try file.synchronize()
     }
 
@@ -172,7 +180,7 @@ enum ProjectBackup {
             guard let split = data.firstIndex(of:10), split <= maxProject else { throw RecordIssue.corrupt }
             p = try JSONDecoder().decode(Project.self,from:data.prefix(split))
             try validate(p)
-            guard (p.frameCount ?? 0) == 0 else { throw RecordIssue.corrupt }
+            guard (p.frameCount ?? 0) == 0,p.hasViewData != true else { throw RecordIssue.corrupt }
             cloud = Data(data.dropFirst(split+1))
         }
         guard cloud.count == p.count*15 else { throw RecordIssue.corrupt }
@@ -190,7 +198,7 @@ enum ProjectBackup {
         do {
             if original == nil {
                 try cloud.write(to:p.folder.appendingPathComponent("cloud.bin"))
-                let points = try p.load()
+                let points = try p.load(includingView:false)
                 var bounds = Bounds()
                 for point in points {
                     for i in 0..<3 where abs(point.p[i]) > 10_000 || !point.p[i].isFinite { throw RecordIssue.corrupt }
@@ -216,6 +224,13 @@ enum ProjectBackup {
                         guard try Data(contentsOf:item.metadata) == metadata, try Data(contentsOf:item.raw) == pixels,
                               try Data(contentsOf:item.image(header.suffix)) == photo else { throw RecordIssue.corrupt }
                     } else { try p.frame(i+1).save(header:header,pixels:pixels,image:photo) }
+                }
+                if p.hasViewData==true {
+                    let views=try block(file,max:p.count*4)
+                    guard views.count==p.count*4 else {throw RecordIssue.corrupt}
+                    if let original {
+                        guard try Data(contentsOf:original.viewURL)==views else {throw RecordIssue.corrupt}
+                    } else {try views.write(to:p.viewURL)}
                 }
                 if let trailing = try file.read(upToCount:1), !trailing.isEmpty { throw RecordIssue.corrupt }
             }

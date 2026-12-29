@@ -51,6 +51,7 @@ private struct ProjectionParameters {
     var maskIntrinsics: SIMD4<Float>
     var targetRadius: SIMD4<Float>
     var sampling: SIMD4<UInt32>
+    var limits: SIMD4<Float>
 }
 
 /// Reuse shared storage for every frame. Only the depth worker accesses this instance.
@@ -64,7 +65,7 @@ final class DepthProjector {
     private var maskStamp = -Double.infinity
 
     init?() {
-        guard MemoryLayout<ProjectionParameters>.stride == 192,
+        guard MemoryLayout<ProjectionParameters>.stride == 208,
               MemoryLayout<ProjectedPoint>.stride == 16,
               let gpu = MTLCreateSystemDefaultDevice(),
               let commands = gpu.makeCommandQueue(),
@@ -80,6 +81,11 @@ final class DepthProjector {
 
     func merge(_ frame: FrameInput, toScan: simd_float4x4, stride: Int,
                mask: ObjectMask?, into cloud: Cloud) -> Bool {
+        project(frame,toScan:toScan,stride:stride,mask:mask,target:cloud.target,radius:cloud.radius,consume:cloud.merge)
+    }
+    func project(_ frame: FrameInput, toScan:simd_float4x4, stride:Int, mask:ObjectMask?,
+                 target:V?,radius:Float?, maxRange:Float=5, minimum:Int=1,
+                 consume:(UnsafeBufferPointer<ProjectedPoint>) throws -> Void) rethrows -> Bool {
         let w = (frame.width+stride-1)/stride, h = (frame.height+stride-1)/stride
         let capacity = w*h*MemoryLayout<ProjectedPoint>.stride
         if output == nil || output!.length < capacity {
@@ -111,11 +117,12 @@ final class DepthProjector {
               let y = texture(frame.color,.r8Unorm), let chroma = texture(frame.color,.rg8Unorm,1),
               let command = commands.makeCommandBuffer(),
               let encoder = command.makeComputeCommandEncoder() else { return false }
-        let radius = cloud.radius ?? 0
+        let r = radius ?? 0
         var uniforms = ProjectionParameters(toScan:toScan,toMask:mask?.toCamera ?? matrix_identity_float4x4,
             intrinsics:frame.k,maskIntrinsics:mask?.intrinsics ?? .zero,
-            targetRadius:SIMD4<Float>(cloud.target ?? .zero,radius*radius),
-            sampling:SIMD4<UInt32>(UInt32(stride),UInt32(w),UInt32(mask?.width ?? 0),UInt32(mask?.height ?? 0)))
+            targetRadius:SIMD4<Float>(target ?? .zero,r*r),
+            sampling:SIMD4<UInt32>(UInt32(stride),UInt32(w),UInt32(mask?.width ?? 0),UInt32(mask?.height ?? 0)),
+            limits:SIMD4(maxRange*maxRange,Float(minimum),0,0))
         encoder.setComputePipelineState(pipeline)
         encoder.setTexture(depth,index:0)
         encoder.setTexture(confidence,index:1)
@@ -133,7 +140,7 @@ final class DepthProjector {
         withExtendedLifetime(references) { command.waitUntilCompleted() }
         guard command.status == .completed else { return false }
         let base = output.contents().bindMemory(to:ProjectedPoint.self,capacity:w*h)
-        cloud.merge(UnsafeBufferPointer(start:base,count:w*h))
+        try consume(UnsafeBufferPointer(start:base,count:w*h))
         return true
     }
 }
@@ -142,6 +149,11 @@ extension FrameInput {
     /// Fallback for non-Metal-compatible CVPixelBuffers. Keep the same optical
     /// model, radial range, confidence, preview color and historical cutout.
     func mergeCPU(toScan: simd_float4x4, step: Int, mask: ObjectMask?, into cloud: Cloud) -> Bool {
+        projectCPU(toScan:toScan,step:step,mask:mask,consume:cloud.merge)
+    }
+
+    func projectCPU(toScan:simd_float4x4,step:Int,mask:ObjectMask?,maxRange:Float=5,minimum:Int=1,
+                    consume:(UnsafeBufferPointer<ProjectedPoint>) throws -> Void) rethrows -> Bool {
         guard CVPixelBufferLockBaseAddress(depth,.readOnly) == kCVReturnSuccess else { return false }
         defer { CVPixelBufferUnlockBaseAddress(depth,.readOnly) }
         guard CVPixelBufferLockBaseAddress(confidence,.readOnly) == kCVReturnSuccess else { return false }
@@ -156,16 +168,16 @@ extension FrameInput {
         let cw = CVPixelBufferGetWidthOfPlane(color,0), ch = CVPixelBufferGetHeightOfPlane(color,0)
         let sx = Float(cw)/Float(width), sy = Float(ch)/Float(height)
         func byte(_ f: Float) -> UInt32 { UInt32(UInt8(clamping:Int(f.rounded()))) }
-        var result = [ProjectedPoint]()
-        result.reserveCapacity(width*height/(step*step))
+        let w=(width+step-1)/step,h=(height+step-1)/step
+        var result = [ProjectedPoint](repeating:.missing,count:w*h)
         for y in stride(from:0,to:height,by:step) {
             let j = min(ch-1,Int((Float(y)+0.5)*sy))
             for x in stride(from:0,to:width,by:step) {
-                guard q.load(fromByteOffset:y*qw+x,as:UInt8.self) >= 1 else { continue }
+                guard q.load(fromByteOffset:y*qw+x,as:UInt8.self) >= minimum else { continue }
                 let z = d.load(fromByteOffset:y*dw+4*x,as:Float.self)
                 guard (0.2...5).contains(z) else { continue }
                 let local = cameraPoint(x,y,z)
-                guard simd_length_squared(local) <= 25 else { continue }
+                guard simd_length_squared(local) <= maxRange*maxRange else { continue }
                 let p: SIMD4<Float> = simd_mul(toScan,SIMD4<Float>(local,1))
                 if let mask, !mask.contains(V(p.x,p.y,p.z)) { continue }
                 let i = min(cw-1,Int((Float(x)+0.5)*sx))
@@ -177,10 +189,10 @@ extension FrameInput {
                 let g = byte(l-0.344136*cb-0.714136*cr)
                 let b = byte(l+1.772*cb)
                 let rgb: UInt32 = 0x01000000 | (b << 16) | (g << 8) | r
-                result.append(ProjectedPoint(x:p.x,y:p.y,z:p.z,rgb:rgb))
+                result[(y/step)*w+x/step]=ProjectedPoint(x:p.x,y:p.y,z:p.z,rgb:rgb)
             }
         }
-        result.withUnsafeBufferPointer(cloud.merge)
+        try result.withUnsafeBufferPointer(consume)
         return true
     }
 }

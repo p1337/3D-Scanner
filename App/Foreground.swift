@@ -37,9 +37,10 @@ final class Foreground {
     private var latest: ObjectMask?
     private var lastSubmission = -Double.infinity
     private var request: VNGenerateForegroundInstanceMaskRequest?
+    private var people: VNGeneratePersonInstanceMaskRequest?
 
     func current(image: CVPixelBuffer, time: Double, toCamera: simd_float4x4,
-                 intrinsics: SIMD4<Float>, target: V) -> ObjectMask? {
+                 intrinsics: SIMD4<Float>, target: V, person:Bool = false) -> ObjectMask? {
         guard let uv = ObjectMask.project(target,toCamera:toCamera,k:intrinsics) else { return nil }
         lock.lock()
         let current = latest
@@ -53,7 +54,7 @@ final class Foreground {
             // Retain a single image, never an ARFrame or a history of camera images.
             queue.async {
                 let result = autoreleasepool {
-                    self.makeMask(image:image,time:time,toCamera:toCamera,intrinsics:intrinsics,uv:uv)
+                    self.makeMask(image:image,time:time,toCamera:toCamera,intrinsics:intrinsics,uv:uv,person:person)
                 }
                 self.lock.lock()
                 self.latest = result
@@ -85,12 +86,22 @@ final class Foreground {
     }
 
     private func makeMask(image: CVPixelBuffer, time: Double, toCamera: simd_float4x4,
-                          intrinsics: SIMD4<Float>, uv: SIMD2<Float>) -> ObjectMask? {
-        let v = configuredRequest()
+                          intrinsics: SIMD4<Float>, uv: SIMD2<Float>,person:Bool) -> ObjectMask? {
+        let handler=VNImageRequestHandler(cvPixelBuffer:image,orientation:.right,options:[:])
+        let instance:VNInstanceMaskObservation?
         do {
-            try VNImageRequestHandler(cvPixelBuffer:image,orientation:.right,options:[:]).perform([v])
+            if person {
+                let v=people ?? VNGeneratePersonInstanceMaskRequest()
+                people=v
+                try handler.perform([v])
+                instance=v.results?.first
+            } else {
+                let v=configuredRequest()
+                try handler.perform([v])
+                instance=v.results?.first
+            }
         } catch { return nil }
-        guard let buffer = v.results?.first?.instanceMask,
+        guard let buffer = instance?.instanceMask,
               CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_OneComponent8,
               CVPixelBufferLockBaseAddress(buffer,.readOnly) == kCVReturnSuccess else { return nil }
         defer { CVPixelBufferUnlockBaseAddress(buffer,.readOnly) }

@@ -58,6 +58,11 @@ def validate(path):
             errors.append(measure(points@m[:3,:3].T))
         assert np.allclose(np.diff(times),0.6)
         assert np.allclose(np.diff(np.unwrap(angles)),np.pi/12,atol=1.e-5)
+        if p.get("hasViewData"):
+            packed=np.frombuffer(block(),dtype=np.int8).reshape((-1,4))
+            assert len(packed)==len(cloud)
+            assert np.all((packed[:,3]>=1)&(packed[:,3]<=3))
+            assert np.abs(np.linalg.norm(packed[:,:3].astype(float),axis=1)-127).max()<1.1
         assert not f.read(1)
         print('Fixed origin · full sweep · 25 PNG ·',total,'rays · max absolute error',max(errors),'m')
 

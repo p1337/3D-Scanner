@@ -8,7 +8,8 @@ final class Draft {
     private var length: UInt64 = 0
     private var mustRewrite = false
 
-    init(radius: Float?, location: Fix?, voxel: Float = 0.01, date: Date = Date(),fixedStation: Bool = false) throws {
+    init(radius: Float?, location: Fix?, voxel: Float = 0.01, date: Date = Date(),fixedStation: Bool = false,
+         maxRange: Float? = nil, minimumConfidence: Int? = nil, person:Bool = false) throws {
         let start = Bounds(low: .zero, high: .zero)
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "de_DE")
@@ -16,6 +17,9 @@ final class Draft {
         project = Project(name: "Scan " + formatter.string(from: date), date: date, location: location,
                           extent: start, crop: start, count: 0, radius: radius, voxelSize:voxel)
         if fixedStation { project.fixedStation = true }
+        project.maxRange=maxRange
+        project.minimumConfidence=minimumConfidence
+        if person {project.personMask=true}
         let folder = project.folder
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         do {
@@ -40,12 +44,18 @@ final class Draft {
     /// Replace the journal atomically after changing the voxel grid. A failure
     /// leaves a recoverable cloud on disk and forces a complete save on finish.
     func replace(with cloud: Cloud) throws {
-        if project.requestedVoxel == nil { project.requestedVoxel = project.voxelSize }
-        project.voxelSize = cloud.voxel
+        try snapshot(Project.encode(cloud.points),voxel:cloud.voxel)
+    }
+
+    /// The live map moves and retires samples in place. The number of points
+    /// alone can never tell whether this checkpoint matches the final scan.
+    func snapshot(_ bytes:Data,voxel:Float,target:V? = nil) throws {
+        if project.requestedVoxel==nil && voxel != project.voxelSize { project.requestedVoxel=project.voxelSize }
+        project.voxelSize=voxel
+        project.target=target
         mustRewrite = true
         let folder = project.folder
         let path = folder.appendingPathComponent("cloud.bin")
-        let bytes = Project.encode(cloud.points)
         try file?.close()
         file = nil
         try bytes.write(to:path,options:.atomic)
@@ -62,7 +72,8 @@ final class Draft {
     }
 
     func finish(points: [Point], bounds: Bounds, location: Fix?, heading: Double?,
-                accuracy: Double?, height: Double?, pressure: Double?, frameCount: Int = 0, target: V? = nil, actualVoxel: Float? = nil) throws -> Project {
+                accuracy: Double?, height: Double?, pressure: Double?, frameCount: Int = 0, target: V? = nil, actualVoxel: Float? = nil,
+                correctedFrames:Int? = nil, retiredPoints:Int? = nil) throws -> Project {
         guard !points.isEmpty else { throw ScanError.empty }
         try file?.synchronize()
         try file?.close()
@@ -76,6 +87,12 @@ final class Draft {
             if project.requestedVoxel == nil { project.requestedVoxel = project.voxelSize }
             project.voxelSize = actualVoxel
             mustRewrite = true
+        }
+        if let correctedFrames {
+            project.correctedFrames=correctedFrames
+            project.retiredPoints=retiredPoints
+            project.hasViewData=true
+            mustRewrite=true
         }
         project.count = points.count
         project.frameCount = frameCount

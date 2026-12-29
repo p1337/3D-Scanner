@@ -50,7 +50,7 @@ final class Recorder {
                     let columns = withUnsafeBytes(of:&transform) { Array($0.bindMemory(to:Float.self)) }
                     let width = image.map { CVPixelBufferGetHeight($0) } ?? snapshot.height
                     let height = image.map { CVPixelBufferGetWidth($0) } ?? snapshot.width
-                    let header = FrameHeader(width:snapshot.width,height:snapshot.height,
+                    var header = FrameHeader(width:snapshot.width,height:snapshot.height,
                         imageWidth:width,imageHeight:height,intrinsics:snapshot.k,cameraToScan:columns,
                         seconds:seconds,viaAR:pose.viaAR,hasImage:image != nil,gray:gray,
                         masked:mask != nil,overlap:pose.alignment?.overlap,target:target,manual:manual,
@@ -58,6 +58,12 @@ final class Recorder {
                         depthFraction:Float(snapshot.value.count)/Float(snapshot.width*snapshot.height))
                     try header.validate()
                     var packed = try self.pack(snapshot, color:gray ? nil : image)
+                    let kept=packed.withUnsafeMutableBytes { (bytes:UnsafeMutableRawBufferPointer) in
+                        rsClipPixels(snapshot.value,self.project.maxRange ?? 5,Int32(self.project.minimumConfidence ?? 1),
+                                     bytes.bindMemory(to:UInt8.self).baseAddress,Int32(bytes.count))
+                    }
+                    guard kept>=0 else {throw RecordIssue.encoded}
+                    header.depthFraction=Float(kept)/Float(snapshot.width*snapshot.height)
                     if let mask { header.applyMask(to:&packed,visible:mask.contains) }
                     let photo = try self.encode(snapshot,image:image)
                     let item = self.project.frame(self.count+1)

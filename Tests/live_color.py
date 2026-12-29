@@ -33,6 +33,11 @@ def unpack(path):
             assert img.size == (header["imageWidth"], header["imageHeight"])
             img.load()
             files.append((header, data.reshape(header["height"], header["width"]), img))
+        if project.get("hasViewData"):
+            packed=np.frombuffer(block(),dtype=np.int8).reshape((-1,4))
+            assert len(packed)==len(cloud)
+            assert np.all((packed[:,3]>=1)&(packed[:,3]<=3))
+            assert np.abs(np.linalg.norm(packed[:,:3].astype(float),axis=1)-127).max()<1.1
         assert not f.read(1)
         return project, cloud, files
 
