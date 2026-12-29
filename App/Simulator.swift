@@ -123,6 +123,7 @@ struct SimulatorHarness: View {
                 switch Fixture.mode {
                 case "print": PrintStudio(points:points,voxel:0.004)
                 case "projects": Library()
+                case "splats": SplatStudio(points:points,project:test)
                 case "photos": Gallery(project:.constant(test))
                 default: NavigationStack { Editor(project:test) }
                 }

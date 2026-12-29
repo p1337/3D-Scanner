@@ -300,6 +300,7 @@ struct Editor: View {
     @State private var viewingMesh = false
     @State private var movieProgress: Double?
     @State private var printSheet = false
+    @State private var splats = false
     @State private var pictures = false
     @State private var reference = false
     @State private var loading = true
@@ -369,12 +370,14 @@ struct Editor: View {
     }
 
     private var displayMode: some View {
-        Picker("Ansicht",selection: Binding(get: { viewingMesh }, set: { mesh in
-            if mesh { export("3D") }
+        Picker("Ansicht",selection: Binding(get: { viewingMesh ? 1 : 0 }, set: { mode in
+            if mode==2 { splats = true }
+            else if mode==1 { export("3D") }
             else { viewingMesh = false; revision = UUID() }
         })) {
-            Text("Punktwolke").tag(false)
-            Text("3D-Modell").tag(true)
+            Text("Punktwolke").tag(0)
+            Text("3D-Modell").tag(1)
+            Text("Splats").tag(2)
         }.pickerStyle(.segmented)
     }
 
@@ -385,6 +388,7 @@ struct Editor: View {
             }
             Button("3D-Druck · 3MF und STL",systemImage:"printer.fill") { printSheet = true }
             Section("3D-Modell") {
+                Button("Gaussian Splatting · PLY / SPLAT",systemImage:"sparkles") { splats = true }
                 Button("USDZ · Apple AR",systemImage:"arkit") { export("USDZ") }
                 Button("MP4 · 360°-Video", systemImage:"video") { export("MP4") }
             }
@@ -534,6 +538,9 @@ struct Editor: View {
                 update()
             } catch { note = error.localizedDescription }
             loading = false
+        }
+        .fullScreenCover(isPresented:$splats) {
+            SplatStudio(points:visible,project:project)
         }
         .sheet(isPresented:$reference) {
             ReferenceSheet(project:$project,points:points,visible:visible).environmentObject(storage)
