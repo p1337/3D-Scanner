@@ -1,6 +1,36 @@
 import Foundation
 
 func testFeed() {
+    var testPixels = [Float](repeating:1.4,count:10*12)
+    for (i,p) in [Float.nan,-Float.infinity,Float.infinity,-2.0,0.19,0.20,1.8,5,5.01,12].enumerated() { testPixels[i] = p }
+    testPixels.withUnsafeBytes { raw in
+        let data = RangePreview.render(raw.baseAddress!,width:10,height:10,stride:48)!
+        precondition(data.count==100 && data[0...4].allSatisfy{$0==0} && data[5]>data[6] && data[6]>data[7])
+        precondition(data[7]>0 && data[8]==0 && data[9]==0 && data[10]>0)
+        precondition(RangePreview.render(raw.baseAddress!,width:10,height:10,stride:39)==nil)
+    }
+    var view = ViewCoverage()
+    for i in 0..<12 {
+        let a = Float(i)*Float.pi/6
+        let pos = V(sin(a),0,cos(a))
+        view.update(camera:pos,direction:pos,target:.zero)
+        precondition(view.directions==0)
+    }
+    for i in 0..<12 {
+        let a = Float(i)*Float.pi/6
+        let pos = V(sin(a),0,cos(a))
+        view.update(camera:pos,direction:-pos,target:.zero)
+    }
+    precondition(view.directions==12 && view.upper==0 && view.lower==0)
+    for h in [-0.8,0.8] {
+        for i in 0..<12 {
+            let a = Float(i)*Float.pi/6
+            let pos = V(sin(a),Float(h),cos(a))
+            view.update(camera:pos,direction:-pos,target:.zero)
+        }
+    }
+    precondition(view.upper==12 && view.lower==12 && view.directions==12)
+    print("Depth-only preview, 36 camera directions and rejected backs OK")
     var monitor = FeedHealth(started:10)
     precondition(!monitor.missing(at:13.9))
     precondition(monitor.missing(at:14))

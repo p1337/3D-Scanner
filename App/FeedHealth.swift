@@ -91,3 +91,60 @@ struct TrackingSignal {
         return nil
     }
 }
+
+/// The raw Z image can remain visible during lens startup. Without calibration
+/// it cannot set the origin, estimate the range to a ray, or contribute points.
+enum RangePreview {
+    private static let intensity: [UInt8] = (0...5000).map { mm in
+        let t = Float(mm)*0.001
+        return UInt8(min(255,max(35,275-104.5*log1p(t*1.6))))
+    }
+    static func render(_ source: UnsafeRawPointer,width: Int,height: Int,stride: Int) -> Data? {
+        guard width>=8,height>=8,width<=2048,height<=2048,width*height<=1500000,
+              stride>=width*4,stride<=262144 else { return nil }
+        var result = Data(count:width*height)
+        let count = result.withUnsafeMutableBytes { raw -> Int in
+            let dst = raw.bindMemory(to:UInt8.self)
+            var found = 0
+            for y in 0..<height {
+                for x in 0..<width {
+                    let z = source.loadUnaligned(fromByteOffset:y*stride+x*4,as:Float.self)
+                    if z>=0.2 && z<=5 {
+                        found += 1
+                        dst[y*width+x] = intensity[Int(z*1000)]
+                    }
+                }
+            }
+            return found>8 ? found:0
+        }
+        return count>0 ? result:nil
+    }
+}
+
+/// 12 azimuth sectors in three elevation bands. A sector is credited only
+/// while the object stays near the camera axis. The result describes where
+/// the camera has been, not whether an occluded surface is complete.
+struct ViewCoverage {
+    var rows = [UInt16](repeating:0,count:3)
+    var directions: Int { (rows[0]|rows[1]|rows[2]).nonzeroBitCount }
+    var upper: Int { rows[0].nonzeroBitCount }
+    var lower: Int { rows[2].nonzeroBitCount }
+    var hint: String {
+        if directions<5 { return "Langsam umrunden" }
+        if upper<2 { return "Auch von oben" }
+        if lower<2 { return "Auch von unten" }
+        if directions<12 { return "Lücken ergänzen" }
+        return "Rückseite prüfen"
+    }
+    mutating func update(camera: V, direction: V, target: V) {
+        let v = camera-target
+        let length = (v*v).sum().squareRoot()
+        let forward = (direction*direction).sum().squareRoot()
+        guard length>0.08 && length<7, forward>0.1, (-v*direction).sum()>0.78*length*forward else { return }
+        let sine = v.y/length
+        let row = sine>0.30 ? 0:sine < -0.30 ? 2:1
+        let azimuth = atan2(v.x,v.z)+Float.pi
+        let bin = Int((azimuth*6/Float.pi).rounded())%12
+        rows[row] |= UInt16(1)<<max(0,bin)
+    }
+}

@@ -122,7 +122,7 @@ struct Capture: View {
                 }
                 Spacer()
             }.padding(.top,49).padding(.horizontal,18)
-            if scanner.timeout && !scanner.active && !scanner.ready && !scanner.permissionDenied {
+            if scanner.timeout && !scanner.active && !scanner.ready && !scanner.permissionDenied && !scanner.previewOnly {
                 VStack(spacing:12) {
                     Image(systemName:"sensor.fill").font(.title2).foregroundStyle(.mint)
                     Text("Noch kein Tiefenbild").font(.headline)

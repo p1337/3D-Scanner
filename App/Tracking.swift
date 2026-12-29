@@ -56,6 +56,18 @@ final class DepthSnapshot {
     deinit { rsFreeDepth(value) }
     var supportsTracking: Bool { rsSupportsTracking(value) != 0 }
 
+    static func previewOnly(_ depth: CVPixelBuffer) -> UIImage? {
+        guard CVPixelBufferGetPixelFormatType(depth) == kCVPixelFormatType_DepthFloat32,
+              CVPixelBufferLockBaseAddress(depth,.readOnly)==kCVReturnSuccess else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(depth,.readOnly) }
+        let w = CVPixelBufferGetWidth(depth), h = CVPixelBufferGetHeight(depth)
+        guard let input = CVPixelBufferGetBaseAddress(depth),
+              let data = RangePreview.render(input,width:w,height:h,stride:CVPixelBufferGetBytesPerRow(depth)) else {
+            return nil
+        }
+        return portrait(data,width:w,height:h)
+    }
+
     func preview(shaded: Bool = false) -> UIImage? {
         var bytes = Data(count:width*height)
         if shaded {
@@ -66,6 +78,10 @@ final class DepthSnapshot {
         } else {
             bytes = Data(bytes:value.gray!,count:width*height)
         }
+        return Self.portrait(bytes,width:width,height:height)
+    }
+
+    private static func portrait(_ bytes: Data,width: Int,height: Int) -> UIImage? {
         guard let provider = CGDataProvider(data:bytes as CFData),
               let image = CGImage(width:width,height:height,bitsPerComponent:8,bitsPerPixel:8,
                 bytesPerRow:width,space:CGColorSpaceCreateDeviceGray(),bitmapInfo:CGBitmapInfo(rawValue:0),

@@ -9,7 +9,7 @@ struct ScanMap {
     var center = SIMD2<Float>.zero
     var camera = SIMD2<Float>.zero
     var forward = SIMD2<Float>(0,-1)
-    var sectors = Set<Int>()
+    var coverage = ViewCoverage()
     var span: Float = 2
     var target: SIMD2<Float>?
     var duration = 0
@@ -30,11 +30,9 @@ struct ScanMap {
         span = max(0.35,b.x-a.x,b.y-a.y)*1.25
         if let point = cloud.target {
             let focus = SIMD2(point.x,point.z)
-            let offset = camera-focus
-            if simd_length_squared(offset)>0.005 && simd_dot(forward,simd_normalize(-offset)) > 0.62 {
-                let angle = atan2(offset.x,offset.y)+Float.pi
-                sectors.insert(Int((angle*6/Float.pi).rounded())%12)
-            }
+            let position = V(transform[3].x,transform[3].y,transform[3].z)
+            let direction = V(-transform[2].x,-transform[2].y,-transform[2].z)
+            coverage.update(camera:position,direction:direction,target:point)
             target = focus
         }
         // Equidistant positions in the append-only point sequence keep old
@@ -115,13 +113,22 @@ struct ScanGuide: View {
                 if !compact {
                     drawing.frame(width:112,height:110).clipped()
                     if map.target != nil {
-                        HStack(spacing:2) {
-                            ForEach(0..<12,id:\.self) { i in
-                                Capsule().fill(map.sectors.contains(i) ? Color.mint : Color.white.opacity(0.22))
-                                    .frame(width:7,height:4)
+                        VStack(spacing:3) {
+                            ForEach(0..<3,id:\.self) { row in
+                                HStack(spacing:2) {
+                                    Image(systemName:row==0 ? "arrow.down.right":row==1 ? "arrow.right":"arrow.up.right")
+                                        .font(.system(size:8,weight:.bold)).foregroundStyle(.white).frame(width:10)
+                                    ForEach(0..<12,id:\.self) { i in
+                                        let covered = map.coverage.rows[row] & (UInt16(1)<<i) != 0
+                                        Capsule().fill(covered ? Color.mint : Color.white.opacity(0.23))
+                                            .frame(width:6,height:4)
+                                    }
+                                }
                             }
                         }
-                        Text("\(map.sectors.count) / 12 Richtungen").font(.caption2).foregroundStyle(.white)
+                        Text("\(map.coverage.directions) / 12 Richtungen").font(.caption2).foregroundStyle(.white)
+                        Text(map.coverage.hint).font(.caption2.bold()).foregroundStyle(.mint)
+                            .lineLimit(1).minimumScaleFactor(0.75).frame(maxWidth:112)
                     }
                 }
             }.padding(compact ? 12 : 9)

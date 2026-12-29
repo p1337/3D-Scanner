@@ -260,7 +260,7 @@ struct LightBar: View {
                     Button { scanner.takePhoto() } label: {
                         HStack(spacing:8) {
                             if scanner.awaitingPhoto { ProgressView() }
-                            else { Image(systemName:"camera.badge.plus").font(.title3) }
+                            else { Image(systemName:"camera.fill").font(.title3) }
                             Text(scanner.savedImages.formatted())
                                 .font(.subheadline.monospacedDigit().bold()).contentTransition(.numericText())
                         }.padding(.horizontal,14).frame(minHeight:46)

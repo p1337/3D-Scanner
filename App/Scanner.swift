@@ -11,8 +11,13 @@ let displayRGB: [Float] = (0...255).map { value -> Float in
     return x<=0.04045 ? x/12.92 : pow((x+0.055)/1.055,2.4)
 }
 
-func geometry<C: Collection>(_ points: C, voxel: Float = 0.01) -> SCNGeometry where C.Element == Point {
+private let liveDepthRGB: [Float] = (0...255).map { i in
+    displayRGB[min(255,40+i)]
+}
+
+func geometry<C: Collection>(_ points: C, voxel: Float = 0.01, depthOnly: Bool = false) -> SCNGeometry where C.Element == Point {
     // One contiguous vertex/color buffer rather than an allocation for every color.
+    let ramp = depthOnly ? liveDepthRGB : displayRGB
     let stride = 28
     var buffer = Data(count:points.count*stride)
     buffer.withUnsafeMutableBytes { raw in
@@ -22,9 +27,9 @@ func geometry<C: Collection>(_ points: C, voxel: Float = 0.01) -> SCNGeometry wh
             floats[i] = p.p.x
             floats[i+1] = p.p.y
             floats[i+2] = p.p.z
-            floats[i+3] = displayRGB[Int(p.rgb.x)]
-            floats[i+4] = displayRGB[Int(p.rgb.y)]
-            floats[i+5] = displayRGB[Int(p.rgb.z)]
+            floats[i+3] = ramp[Int(p.rgb.x)]
+            floats[i+4] = ramp[Int(p.rgb.y)]
+            floats[i+5] = ramp[Int(p.rgb.z)]
             floats[i+6] = 1
             i += 7
         }
@@ -34,9 +39,9 @@ func geometry<C: Collection>(_ points: C, voxel: Float = 0.01) -> SCNGeometry wh
     let colors = SCNGeometrySource(data:buffer,semantic:.color,vectorCount:points.count,
         usesFloatComponents:true,componentsPerVector:4,bytesPerComponent:4,dataOffset:12,dataStride:stride)
     let element = SCNGeometryElement(data:nil,primitiveType:.point,primitiveCount:points.count,bytesPerIndex:0)
-    element.pointSize = CGFloat(max(0.001,min(0.09,voxel*1.15)))
-    element.minimumPointScreenSpaceRadius = 1.5
-    element.maximumPointScreenSpaceRadius = 6
+    element.pointSize = CGFloat(max(0.001,min(0.09,voxel*(depthOnly ? 1.65:1.15))))
+    element.minimumPointScreenSpaceRadius = depthOnly ? 3.8:1.5
+    element.maximumPointScreenSpaceRadius = depthOnly ? 12:6
     let mesh = SCNGeometry(sources:[vertices,colors],elements:[element])
     let material = SCNMaterial()
     material.lightingModel = .constant
@@ -146,6 +151,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     @Published var dark = false
     @Published var grayscale = false
     @Published var depthImage: UIImage?
+    @Published var previewOnly = false
     @Published var permissionDenied = false
 
     var ready: Bool { status == "Bereit" && !timeout }
@@ -440,6 +446,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         DispatchQueue.main.async {
             if self.dark != dark { self.dark = dark }
             if self.grayscale != gray { self.grayscale = gray }
+            if self.previewOnly { self.previewOnly = false }
             self.depthImage = photo
         }
     }
@@ -543,7 +550,16 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                 source = "Videokalibrierung"
             } else {
                 self.report(nil,time:time,dim:false,gray:true,tracking:"Wartet",calibration:"Fehlt")
-                self.message("LiDAR-Kalibrierung fehlt · „Auto“ wählen")
+                self.message("Nur Vorschau · Kamerakalibrierung fehlt")
+                if time-self.lastPreview>0.1 {
+                    self.lastPreview = time
+                    let image = DepthSnapshot.previewOnly(metric.depthDataMap)
+                    DispatchQueue.main.async {
+                        guard self.visible else { return }
+                        self.depthImage = image
+                        self.previewOnly = image != nil
+                    }
+                }
                 return
             }
             guard let depth = DepthSnapshot(depth:metric.depthDataMap,quality:nil,intrinsics:k) else {
@@ -680,7 +696,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             DispatchQueue.main.async { self.scanMap = sample }
         }
         let batch = cloud.points[chunkStart..<n]
-        let object = batch.isEmpty ? nil : geometry(batch,voxel:cloud.voxel)
+        let object = batch.isEmpty ? nil : geometry(batch,voxel:cloud.voxel,depthOnly:direct)
         let seal = batch.count >= 24_000
         if seal { chunkStart = n }
         let visual: simd_float4x4 = ar.map { simd_mul($0,transform.inverse) } ?? matrix_identity_float4x4
