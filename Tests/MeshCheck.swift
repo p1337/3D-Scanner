@@ -6,7 +6,7 @@ func testMesh(_ mesh:RSSurface,room:Project) throws {
     let result=try change.recipe(startingWith:current)
     precondition(result.steps.count==2 && !result.fusion && result.photos==8)
     let fresh=try MeshSettings(source:.depth).recipe(startingWith:current)
-    precondition(fresh.fusion && fresh.steps.isEmpty && fresh.photos==0)
+    precondition(fresh.fusion && fresh.steps.isEmpty && fresh.photos==0 && fresh.normalDistance==true)
     var copy=room
     copy.meshRecipe=result
     let restored=try JSONDecoder().decode(Project.self,from:JSONEncoder().encode(copy))

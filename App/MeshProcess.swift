@@ -55,7 +55,7 @@ struct MeshSettings: Equatable {
             guard let current else {throw SurfaceEditIssue.noResult}
             result=current
         } else {
-            result=MeshRecipe(fusion:source == .depth)
+            result=MeshRecipe(fusion:source == .depth,normalDistance:source == .depth ? true:nil)
         }
         result.photos=paint ? images:0
         if step.active {result.steps.append(step)}
@@ -90,7 +90,8 @@ extension MeshRecipe {
         if let input {model=input}
         else if fusion {
             progress("Tiefenbilder verbinden",0)
-            model=try ScanModel(fusing:points,project:project,quality:quality ?? .standard,adjustedSpacing:adjustedSpacing) {p in
+            model=try ScanModel(fusing:points,project:project,quality:quality ?? .standard,adjustedSpacing:adjustedSpacing,
+                                normalDistance:normalDistance==true) {p in
                 progress("Tiefenbilder verbinden",buildWeight*p/total)
             }
         } else {

@@ -8,6 +8,9 @@ extern "C" {
 void *rsBeginFusion(const float *xyz,int32_t count,float spacing);
 // Levels 1 and 2 use progressively finer, occupancy-packed TSDF samples.
 void *rsBeginFineFusion(const float *xyz,int32_t count,float spacing,int32_t level);
+// Switch on slope-aware projection and supported smoothing before the first
+// integration. Old saved recipes retain the original axial distance model.
+int32_t rsUseNormalDistance(void *owner);
 // If extraction exceeded the mesh budget, suggest one bounded retry.
 float rsRecommendedPitch(const void *owner);
 void rsFreeFusion(void *owner);

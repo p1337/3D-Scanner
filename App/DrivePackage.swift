@@ -23,6 +23,7 @@ struct DriveReport:Codable {
         let texturePercent:Int?
         let usesDepth:Bool
         let adjusted:Bool
+        let normalDistance:Bool?
         init(_ entry:ModelVersion) {
             stage=entry.stage
             quality=entry.recipe?.quality ?? (entry.recipe==nil ? nil:.standard)
@@ -32,6 +33,7 @@ struct DriveReport:Codable {
             texturePercent=entry.coverage
             usesDepth=entry.recipe?.fusion ?? false
             adjusted=entry.recipe?.adjustedSpacing != nil
+            normalDistance=entry.recipe?.normalDistance
         }
     }
     let schema:Int

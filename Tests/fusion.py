@@ -23,6 +23,8 @@ def load(tmp):
     lib.rsBeginFineFusion.restype=ptr
     lib.buildFineSurface.argtypes=[ptr,ptr,i,f,i]
     lib.buildFineSurface.restype=Mesh
+    lib.rsUseNormalDistance.argtypes=[ptr]
+    lib.rsUseNormalDistance.restype=i
     lib.rsFreeFusion.argtypes=[ptr]
     lib.rsFreeFusion.restype=None
     lib.rsIntegrate.argtypes=[ptr,ptr,i,i,i,ptr,ptr,f,i]
@@ -88,13 +90,14 @@ def plane(lib):
     assert not lib.rsBeginFusion(cloud.ctypes.data,len(cloud),.01)
 
 
-def sphere(lib,level=0):
+def sphere(lib,level=0,normal=False):
     r,d=.21,.68
     angles=np.linspace(0,2*np.pi,240,endpoint=False)
     t=np.linspace(-np.pi/2,np.pi/2,120)[:,None]
     xyz=np.stack((r*np.cos(t)*np.cos(angles),r*np.sin(t)+0*angles,r*np.cos(t)*np.sin(angles)),axis=2)
     cloud=np.ascontiguousarray(xyz.reshape(-1,3),dtype='f4')
     volume=lib.rsBeginFineFusion(cloud.ctypes.data,len(cloud),.007,level) if level else lib.rsBeginFusion(cloud.ctypes.data,len(cloud),.007)
+    if normal:assert lib.rsUseNormalDistance(volume)==1
     a=1+X*X+Y*Y
     disc=d*d-a*(d*d-r*r)
     z=np.where(disc>0,(d-np.sqrt(np.maximum(0,disc)))/a,0)
@@ -119,9 +122,61 @@ def sphere(lib,level=0):
               np.quantile(err*1000,[.5,.99]),'outward fraction',np.mean(outward>.8))
         assert len(faces)>20000 and np.quantile(err,.99)<.004 and np.mean(outward>.8)>.90
         assert np.allclose(vs[:,:3].max(axis=0),r,atol=.02)
-        return mesh.pitch,len(faces)
+        return mesh.pitch,len(faces),np.median(err),np.mean(outward>.8)
     finally:
         lib.freeSurface(mesh)
+
+
+def sloped(lib,level):
+    # A slope with a cutout and a separate, farther surface to the right.
+    # Neither a tilted view nor smoothing should invent an intermediate wall.
+    z=1.0/(1+1.30*X)
+    z[X>.21]=1.75
+    valid=(X>-.2)&(X<.36)&(np.abs(Y)<.3)
+    panel=np.stack((X*z,Y*z,-z),axis=2)
+    cloud=np.ascontiguousarray(panel[valid],dtype="f4")
+    blocked=(np.abs(X)<.064)&(np.abs(Y)<.093)
+    pose=np.eye(4,dtype="f4")
+    volume=lib.rsBeginFineFusion(cloud.ctypes.data,len(cloud),.016,level) if level else lib.rsBeginFusion(cloud.ctypes.data,len(cloud),.016)
+    assert volume and lib.rsUseNormalDistance(volume)==1
+    try:
+        for i in range(5):
+            # Synthetic calibrated subpixel translations across a fixed plane.
+            shift=(i-2)*.002
+            moved=(1.0-1.30*shift)/(1+1.30*X)
+            moved[X>.21]=1.75
+            rgba=np.zeros((H,W,8),dtype="u1")
+            rgba[:,:,:4]=np.ascontiguousarray(moved,dtype="f4").view("u1").reshape(H,W,4)
+            rgba[:,:,4:]=[255,85,255,2]
+            rgba[blocked,7]|=128
+            rgba[~valid,7]=0
+            pose[3,0]=shift
+            assert lib.rsIntegrate(volume,rgba.ctypes.data,rgba.size,W,H,K.ctypes.data,pose.ctypes.data,1,1)>3000
+            assert lib.rsUseNormalDistance(volume)==0
+            if not i:
+                assert not lib.rsExtractFusion(volume,2).owner
+        first=lib.rsExtractFusion(volume,2)
+        again=lib.rsExtractFusion(volume,2)
+        try:
+            v,f=data(first)
+            b,g=data(again)
+            assert np.array_equal(v,b) and np.array_equal(f,g)
+            assert len(f)>5000 and np.all(v[:,6]>.9999) and np.all(v[:,8]>.9999)
+            x,y,z=v[:,:3].T
+            assert not np.any((np.abs(x/z)<.049)&(np.abs(y/z)<.075))
+            assert np.max(np.ptp(v[f,2],axis=1))<.055
+            far=z<-1.60
+            assert far.sum()>500 and (~far).sum()>2000
+            assert np.max(np.abs(z[far]+1.75))<.0001
+            near=(~far)&(np.abs(x/z)<.18)&(np.abs(y/z)<.28)
+            error=np.abs(z[near]+1-1.3*x[near])/np.hypot(1,1.30)
+            assert np.quantile(error,.99)<.0025
+            print("Slope, mask, step, saturation, repeated extraction",level,len(f),"faces, p99 error [mm]",round(1000*np.quantile(error,.99),3))
+        finally:
+            lib.freeSurface(first)
+            lib.freeSurface(again)
+    finally:
+        lib.rsFreeFusion(volume)
 
 
 def corridor(lib):
@@ -164,4 +219,10 @@ if __name__=='__main__':
         plane(impl)
         sizes=[sphere(impl,i) for i in range(3)]
         assert sizes[0][0]>sizes[1][0]>sizes[2][0] and sizes[0][1]<sizes[1][1]<sizes[2][1]
+        assert impl.rsUseNormalDistance(None)==0
+        for i in range(3):
+            revised=sphere(impl,i,True)
+            assert revised[1]>sizes[i][1]
+            assert revised[2]<sizes[i][2] and revised[3]>=sizes[i][3]
+            sloped(impl,i)
         corridor(impl)

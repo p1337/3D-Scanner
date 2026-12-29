@@ -12,10 +12,24 @@ struct Voxel {
     float distance=0,weight=0;
     uint8_t r=0,g=0,b=0,enabled=0;
     uint16_t views=0;
+    // The two per-pass changes occupy the original two padding bytes.
+    // Measured distances stay immutable, even across repeated extraction.
+    int8_t correction[2]={0,0};
+    float field(int pass) const {
+        if(pass==0)return distance;
+        const int change=int(correction[0])+(pass==2 ? int(correction[1]):0);
+        const float value=distance+float(change)/512.f;
+        // An exactly aligned plane can have both signs of floating-point
+        // roundoff. Pick one side consistently for its crossing cells.
+        return std::abs(value)<.00003f?0.f:value;
+    }
     Vec color() const {return {float(r),float(g),float(b)};}
 };
 
+static_assert(sizeof(Voxel)==16,"The fusion memory budget assumes 16 bytes per entry");
+
 struct Volume {
+    bool normalDistance=false,started=false;
     Vec lo,hi,origin;
     float pitch=0,retry=0;
     int w,h,d,plane;
@@ -152,7 +166,7 @@ struct Image {
     int width,height;
     Vec right,up,back,eye;
     float scale,fx,fy,cx,cy;
-    bool useMask;
+    bool useMask,normalDistance;
     bool sample(int x,int y,float& depth,Vec& color,float& confidence) const {
         const auto *p=data+8*(x+y*width);
         int q=p[7]&3;
@@ -178,7 +192,10 @@ struct Image {
         if(!sample(x,y,depth,color,weight)) return false;
         const float truncation=std::max(2.6f*pitch,0.008f*scale);
         float distance=depth-z;
-        if(std::abs(distance)>truncation) return false;
+        // The extra search band is only used on a contiguous sloping patch.
+        // Cap its physical increase even for coarse room grids.
+        const float slack=normalDistance ? std::min(2.4f*truncation,.048f*scale):0.f;
+        if(std::abs(distance)>truncation+slack) return false;
         // Bilateral interpolation improves slanted surfaces without averaging
         // depths on opposite sides of a depth discontinuity.
         const int x1=u-x>0.5f?x+1:x-1, y1=v-y>0.5f?y+1:y-1;
@@ -191,8 +208,22 @@ struct Image {
                 const float d0=(1-s)*(1-t),d1=s*(1-t),d2=t*(1-s),d3=s*t;
                 distance=d0*depth+d1*da+d2*db+d3*dc-z;
                 color=color*d0+a*d1+b*d2+c*d3;
+                if(normalDistance) {
+                    // For a local patch z(u,v), a normal is proportional to
+                    // (fx*du, fy*dv, z-du*(u-cx)-dv*(v-cy)). Its normalized
+                    // dot product with the pixel ray converts the axial
+                    // residual into distance along the surface normal.
+                    const float du=((da-depth)*(1-t)+(dc-db)*t)*(x1-x);
+                    const float dv=((db-depth)*(1-s)+(dc-da)*s)*(y1-y);
+                    const float local=z+distance;
+                    const float ax=du*fx,ay=dv*fy,az=local-du*(u-cx)-dv*(v-cy);
+                    const float factor=std::clamp(local/std::sqrt(ax*ax+ay*ay+az*az),.295f,1.f);
+                    distance*=factor;
+                    weight*=.55f+factor*.45f;
+                }
             }
         }
+        if(normalDistance && std::abs(distance)>truncation) return false;
         const float value=std::clamp(distance/truncation,-1.f,1.f);
         weight*=1-0.57f*std::abs(value);
         const float total=weight+node.weight;
@@ -206,7 +237,39 @@ struct Image {
     }
 };
 
+// Use pairs of opposing, independently observed neighbours. A single
+// observed side, an excluded mask and a missing sample cannot grow a wall.
+// All reads are from the previous pass. No smoothing across missing cells.
+void refine(Volume& volume,int views) {
+    const int delta[3]={1,volume.w,volume.plane};
+    for(int pass=0;pass<2;pass++) {
+        for(const auto& span:volume.spans) {
+            const int base=volume.index(span.x,span.y,span.z);
+            for(int i=0;i<span.length;i++) {
+                auto& v=volume.voxels[span.offset+i];
+                v.correction[pass]=0;
+                if(v.views<views)continue;
+                const float value=v.field(pass);
+                if(std::abs(value)>.61f)continue;
+                float sum=0,wt=0;
+                for(int step:delta) {
+                    const auto &a=volume.at(base+i-step),&b=volume.at(base+i+step);
+                    if(a.views<views || b.views<views)continue;
+                    const float mean=(a.field(pass)+b.field(pass))*.5f;
+                    const float w=std::min(1.f,(a.weight+b.weight)*.8f/std::max(v.weight,.001f));
+                    sum+=w*(mean-value);
+                    wt+=w;
+                }
+                const float shift=std::clamp(sum/(.6f+wt),-.21f,.21f);
+                v.correction[pass]=int8_t(std::round(shift*512.f));
+            }
+        }
+    }
+}
+
 RSSurface extract(Volume& volume,int views) {
+    const int pass=volume.normalDistance ? 2:0;
+    if(pass)refine(volume,views);
     auto mesh=std::make_unique<Mesh>();
     const int w=volume.w,h=volume.h,plane=w*h;
     const int corner[8]={0,1,w,w+1,plane,plane+1,plane+w,plane+w+1};
@@ -227,6 +290,7 @@ RSSurface extract(Volume& volume,int views) {
         for(int x=span.x;x<span.x+span.length;x++) {
             const int base=volume.index(x,y,z);
             const Voxel *samples[8];
+            float field[8];
             if(volume.voxels[span.offset+x-span.x].views<views) continue;
             int inside=0;
             bool observed=true;
@@ -234,7 +298,8 @@ RSSurface extract(Volume& volume,int views) {
                 const auto& node=volume.at(base+corner[k]);
                 samples[k]=&node;
                 if(node.views<views) {observed=false;break;}
-                if(node.distance<0) inside|=1<<k;
+                field[k]=node.field(pass);
+                if(field[k]<0) inside|=1<<k;
             }
             if(!observed || !inside || inside==255) continue;
             crossingCount++;
@@ -245,8 +310,8 @@ RSSurface extract(Volume& volume,int views) {
                 if(i&bits[a]) continue;
                 const int j=i|bits[a];
                 const Voxel& p=*samples[i],&q=*samples[j];
-                if((p.distance<0)==(q.distance<0)) continue;
-                const float t=p.distance/(p.distance-q.distance);
+                if((field[i]<0)==(field[j]<0)) continue;
+                const float t=field[i]/(field[i]-field[j]);
                 const Vec start{float(i&1),float((i>>1)&1),float((i>>2)&1)};
                 sum=sum+start+axes[a]*t;
                 rgb=rgb+p.color()*(1-t)+q.color()*t;
@@ -259,7 +324,8 @@ RSSurface extract(Volume& volume,int views) {
             const Vec c=rgb*(1.f/(255*crossings));
             const auto id=uint32_t(mesh->vertices.size());
             cell(base)=id;
-            mesh->vertices.push_back({p.x,p.y,p.z,0,0,0,c.x,c.y,c.z,1});
+            mesh->vertices.push_back({p.x,p.y,p.z,0,0,0,std::clamp(c.x,0.f,1.f),
+                                      std::clamp(c.y,0.f,1.f),std::clamp(c.z,0.f,1.f),1});
             for(int a=0;a<3;a++) {
                 if(((inside>>bits[a])&1)==(inside&1)) continue;
                 const int u=steps[(a+1)%3],v=steps[(a+2)%3];
@@ -302,6 +368,13 @@ void *rsBeginFineFusion(const float *xyz,int32_t n,float spacing,int32_t level) 
         return volume.release();
     } catch(...) {return nullptr;}
 }
+int32_t rsUseNormalDistance(void *owner) {
+    if(!owner)return 0;
+    auto& volume=*static_cast<Volume*>(owner);
+    if(volume.started)return 0;
+    volume.normalDistance=true;
+    return 1;
+}
 float rsRecommendedPitch(const void *owner) {
     return owner ? static_cast<const Volume*>(owner)->retry:0;
 }
@@ -315,9 +388,10 @@ int32_t rsIntegrate(void *owner,const uint8_t *rgbd,int32_t count,int32_t width,
        !(k[0]>0 && k[0]<=12 && k[1]>0 && k[1]<=12 &&
          k[2]>=0 && k[2]<=1 && k[3]>=0 && k[3]<=1)) return -1;
     auto& volume=*static_cast<Volume*>(owner);
+    volume.started=true;
     const Image image{rgbd,width,height,{m[0],m[1],m[2]},{m[4],m[5],m[6]},{m[8],m[9],m[10]},
                       {m[12]*scale,m[13]*scale,m[14]*scale},scale,k[0]*width,k[1]*height,
-                      k[2]*width,k[3]*height,useMask!=0};
+                      k[2]*width,k[3]*height,useMask!=0,volume.normalDistance};
     try {
         const auto workers=std::clamp(int(std::thread::hardware_concurrency()),1,6);
         std::atomic<int> total{0};

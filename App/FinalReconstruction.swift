@@ -63,13 +63,13 @@ enum FinalReconstruction {
                     let candidate:ScanModel
                     var step:Float?
                     do {
-                        candidate=try ScanModel(fusing:points,project:project,quality:option) {p in
+                        candidate=try ScanModel(fusing:points,project:project,quality:option,normalDistance:true) {p in
                             progress(label,base+span*0.56*p)
                         }
                     } catch let FusionIssue.budget(spacing) where (0.00001...10).contains(spacing) {
                         try Task.checkCancellation()
                         step=spacing
-                        candidate=try ScanModel(fusing:points,project:project,quality:option,adjustedSpacing:spacing) {p in
+                        candidate=try ScanModel(fusing:points,project:project,quality:option,adjustedSpacing:spacing,normalDistance:true) {p in
                             progress("Raster anpassen",base+span*(0.56+0.38*p))
                         }
                     }
@@ -87,7 +87,8 @@ enum FinalReconstruction {
         }
         try Task.checkCancellation()
         let plan=MeshRecipe(fusion:source != nil,steps:edits,photos:photoLimit,
-                            quality:chosen == .standard ? nil:chosen,adjustedSpacing:adjusted)
+                            quality:chosen == .standard ? nil:chosen,adjustedSpacing:adjusted,
+                            normalDistance:source != nil ? true:nil)
         let offset=canFuse ? 0.46:0.0
         return try plan.calculate(points:points,project:project,startingWith:source,onGeometry:onGeometry) {name,p in
             progress(name,offset+(0.97-offset)*p)

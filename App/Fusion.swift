@@ -16,7 +16,7 @@ enum DepthFusion {
 
     /// A successful call transfers the mesh to the caller. The voxel volume is
     /// released on all exit paths, including explicit cancellation.
-    static func build(_ points: [Point], project: Project, quality:ModelQuality = .standard, adjustedSpacing:Float?=nil, progress: (Double) -> Void) throws
+    static func build(_ points: [Point], project: Project, quality:ModelQuality = .standard, adjustedSpacing:Float?=nil, normalDistance:Bool=false, progress: (Double) -> Void) throws
         -> (mesh: RSSurface, bounds: Bounds, views: Int) {
         try Task.checkCancellation()
         guard points.count >= 3, points.count <= Cloud.limit else { throw FusionIssue.setup }
@@ -37,6 +37,7 @@ enum DepthFusion {
             : rsBeginFineFusion(xyz,Int32(points.count),spacing,Int32(quality.rawValue))
         guard let volume=owner else { throw FusionIssue.setup }
         defer { rsFreeFusion(volume) }
+        if normalDistance,rsUseNormalDistance(volume) != 1 {throw FusionIssue.setup}
         var used = 0
         progress(0.06)
         for (i,item) in frames.enumerated() {
@@ -55,6 +56,10 @@ enum DepthFusion {
         try Task.checkCancellation()
         guard used>=2 else { throw FusionIssue.overlap }
         let mesh = rsExtractFusion(volume,2)
+        if Task.isCancelled {
+            freeSurface(mesh)
+            throw CancellationError()
+        }
         guard mesh.owner != nil && mesh.indexCount>0 else {
             freeSurface(mesh)
             let pitch=rsRecommendedPitch(volume)

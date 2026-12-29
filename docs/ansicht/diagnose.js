@@ -49,7 +49,7 @@ const ScanPacket = (() => {
       report.selected={stage:selected.stage,quality:count(selected.recipe?.quality,2),
         pitchMM:mm(selected.pitch),faces:count(selected.triangles,1000000),
         photos:count(selected.photos,10000),texturePercent:count(selected.coverage,100),
-        usesDepth:selected.recipe?.fusion===true};
+        usesDepth:selected.recipe?.fusion===true,normalDistance:selected.recipe?.normalDistance===true};
     }
     return report;
   }
