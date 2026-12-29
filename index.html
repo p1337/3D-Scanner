@@ -18,7 +18,7 @@
 .showcase .screens a{padding:0}
 .showcase .screens figcaption{text-align:center;padding-top:6px;color:#ededef}
 .showcase .practice{display:flex;align-items:center;gap:15px;margin-top:12px;border:1px solid #293746;background:#0c141d;padding:12px 14px;border-radius:20px}
-.showcase .practice img{width:24%;height:auto;aspect-ratio:3/4;border-radius:10px}
+.showcase .practice .ar{width:25%;flex-shrink:0}.showcase .practice img{width:100%;height:auto;aspect-ratio:3/4;border-radius:10px}
 .showcase .practice b{font-size:16px}
 .showcase .practice a{text-align:left;padding:6px 0}
 .showcase .practice p{margin:4px 0}
@@ -39,13 +39,15 @@
 <div class="showcase" id="demo">
 <h2>Ohne Kamera testen</h2>
 <div class="practice">
-<img src="demo/Orbit.jpg" alt="Astronaut im orangefarbenen Anzug">
+<a class="ar" href="demo/Orbit.usdz" rel="ar" aria-label="Orbit als USDZ in Apple Quick Look öffnen"><img src="demo/Orbit.jpg" alt="Astronaut im orangefarbenen Anzug"></a>
 <div><b>Orbit · Übungsprojekt</b>
 <p>23.734 Punkte aus 28 simulierten Ansichten</p>
 <a href="demo/Orbit.raumscan" download>Projekt laden · 4,9 MB</a>
+<a href="demo/Orbit.usdz">USDZ in 3D öffnen · 23,1 MB</a>
+<a href="demo/Orbit.glb" download>GLB laden · 20,7 MB</a>
 <a href="demo/Orbit-115mm.3mf" download>3MF mit Sockel · 9,8 MB</a></div>
 </div>
-<p>Tippe in „Projekte“ auf das Filtermenü und dann auf „Übungsprojekt öffnen“. Bei leerer Liste genügt „Ohne Kamera ausprobieren“. Die Datei oben lässt sich auch über „Dateien“ → „Projekt aus Datei laden“ importieren. Die Testfigur ist 364 mm hoch. Das Druckbeispiel misst mit Sockel 115 mm.</p>
+<p>Tippe in „Projekte“ auf das Filtermenü und dann auf „Übungsprojekt öffnen“. Bei leerer Liste genügt „Ohne Kamera ausprobieren“. Die Datei oben lässt sich auch über „Dateien“ → „Projekt aus Datei laden“ importieren. Die Testfigur ist 364 mm hoch. Das Druckbeispiel misst mit Sockel 115 mm. Mit einem Tipp auf das Bild kannst du das texturierte Modell direkt in Safari ansehen.</p>
 <h2 style="margin-top:24px">In 3D ausprobieren</h2>
 <p>Diese Beispielvase entstand aus 16.170 simulierten Messpunkten. In Safari kannst du das Modell auf deinem iPhone drehen oder in den Raum stellen.</p>
 <figure>
@@ -56,6 +58,7 @@
 <figure class="screens">
 <div><a href="demo/depth.png"><img src="demo/depth.png" loading="lazy" alt="Schwarz-Weiß-Tiefenbild mit hellem Vordergrund und dunklen Wänden"></a><figcaption>LiDAR in S/W</figcaption></div>
 <div><a href="demo/editor.png"><img src="demo/editor.png" loading="lazy" alt="Farbige Punktwolke im Editor mit Messfunktion"></a><figcaption>Punktwolke</figcaption></div>
+<div><a href="demo/practice.png"><img src="demo/practice.png" loading="lazy" alt="Übungsprojekt im iOS-Editor"></a><figcaption>Übungsprojekt</figcaption></div>
 <div><a href="demo/splats.png"><img src="demo/splats.png" loading="lazy" alt="Metal-Vorschau einer Vase aus 17.532 Gaußverteilungen"></a><figcaption>Gaussian Splatting</figcaption></div>
 <div><a href="demo/projects.png"><img src="demo/projects.png" loading="lazy" alt="Projektliste mit Suche und Sortierung"></a><figcaption>Projekte</figcaption></div>
 <div><a href="demo/photos.png"><img src="demo/photos.png" loading="lazy" alt="Drei auswählbare Einzelbilder"></a><figcaption>Einzelbilder</figcaption></div>
