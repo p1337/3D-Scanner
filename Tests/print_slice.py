@@ -1,6 +1,7 @@
 """Smoke-test RaumScan's Orbit exports with PrusaSlicer, without any printer.
 
 Use the output of round_stand.py or the simulator's QA/export directory.
+Use --editor to also exercise the HD preset proposed by the first gear tap.
 Do not pass unrelated 3MF projects to this test. Only use RaumScan fixtures.
 """
 from pathlib import Path
@@ -26,8 +27,10 @@ def inspect(tmp, path, height):
     assert data.get("manifold") == "yes" and data.get("number_of_parts") == "1", info
     dims = tuple(float(data[f"size_{axis}"]) for axis in "xyz")
     assert max(dims[:2]) < 198 and abs(dims[2] - height) < 0.001, dims
-    if height == 115:
-        assert abs(dims[0] - dims[1]) < 0.001 and 100 < dims[0] < 103, dims
+    if height in (115, 185):
+        # The 110 mm Max example and the 180 mm HD proposal are different meshes.
+        diameter = 101.612 if height == 115 else 165.087
+        assert abs(dims[0] - dims[1]) < 0.001 and abs(dims[0] - diameter) < 0.5, dims
     return int(data["number_of_facets"]), dims
 
 
@@ -45,15 +48,15 @@ def toolpaths(tmp, path, height):
     assert all(0 < upper - lower < 0.21 for lower, upper in zip(layers, layers[1:])), path
     assert b";TYPE:External perimeter" in raw and b";TYPE:Support material" in raw, path
     # The entire 5 mm pedestal needs external walls, not just removable supports.
-    if height == 115:
+    if height in (115, 185):
         base = raw.split(b";LAYER_CHANGE")[1:26]
         assert len(base) == 25 and all(b";TYPE:External perimeter" in layer for layer in base)
     print(f"{path.name} · {len(layers)} layers · {layers[-1]} mm · supports present", flush=True)
     return layers
 
 
-def verify(folder):
-    for name, height in (("Orbit-Rund", 115), ("Orbit-Ohne", 110)):
+def verify(folder, motif=110):
+    for name, height in (("Orbit-Rund", motif + 5), ("Orbit-Ohne", motif)):
         outputs = []
         for extension in (".3mf", ".stl"):
             path = folder / (name + extension)
@@ -66,7 +69,30 @@ def verify(folder):
         print(f"{name} · 3MF and STL match in dimensions, facet count and layer heights", flush=True)
 
 
+def verify_editor():
+    # Keep generated files separate from the downloadable 110 mm examples.
+    import practice
+    import print_colors
+    import print_mesh
+    import round_stand
+    with tempfile.TemporaryDirectory() as work:
+        lib = print_colors.api(print_mesh.library(work))
+        project, orbit = practice.read()
+        folder = Path(work).resolve() / "editor"
+        for stand in (True, False):
+            round_stand.check(lib, orbit["xyz"], project["voxelSize"], 180, stand, 0,
+                              orbit["rgb"], folder, feet=True)
+        verify(folder, 180)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("folder", type=Path)
-    verify(parser.parse_args().folder.resolve())
+    parser.add_argument("folder", type=Path, nargs="?")
+    parser.add_argument("--editor", action="store_true", help="Build and slice the 180 mm HD preset")
+    args = parser.parse_args()
+    if not (args.folder or args.editor):
+        parser.error("Provide the simulator export directory or --editor")
+    if args.folder:
+        verify(args.folder.resolve())
+    if args.editor:
+        verify_editor()

@@ -188,7 +188,7 @@ Mit **Grundriss und Schnitt** entsteht ein horizontales oder vertikales Schnittb
 
 1. Das Objekt von allen Seiten erfassen. Boden und Umgebung freistellen und die Standfläche nach unten ausrichten. Beim Drucken bleibt der größte zusammenhängende Körper.
 2. In der App ab 0.28.0 das **Zahnrad rechts neben Berechnen** öffnen. **Löcher schließen** aktiviert das Druckmodell. **Runder Sockel** schließt die Oberfläche automatisch. Beim Abschalten bleibt die Figur geschlossen.
-3. **Motivhöhe** in Millimetern angeben. Der Sockel erhöht das Gesamtmaß um genau 5 mm. Sein Durchmesser ist das 1,5-Fache des Durchmessers des kleinsten Kreises um den Schatten des fertigen Motivs in Draufsicht. Sockel und Figur teilen sich die Kontaktkontur.
+3. **Motivhöhe** prüfen und bei Bedarf in Millimetern eingeben. Ab 0.29.3 richtet sich der Vorschlag beim ersten Öffnen nach dem sichtbaren Ausschnitt und ist auf 180 mm begrenzt. Der Sockel erhöht das Gesamtmaß um genau 5 mm. Sein Durchmesser ist das 1,5-Fache des Durchmessers des kleinsten Kreises um den Schatten des fertigen Motivs in Draufsicht. Sockel und Figur teilen sich die Kontaktkontur.
 4. **Berechnen** antippen. Das fertige Modell lässt sich drehen und direkt als **3MF** oder **STL** teilen. Der Verlauf merkt sich Ausschnitt, Druckeinstellungen und Farben. Die Messdaten und das Fotomodell behalten ihren Maßstab.
 
 In Safari genügt **Teilen → RaumScan-Projekt teilen → Nur sichtbare Punkte und Farben → In Dateien sichern**. Alternativ funktionieren **Teilen → PLY · RGB** und **PTS · ReCap / Revit** aus RaumScan. Beide enthalten nur Punkte und Farben. Für den ursprünglichen Punktabstand wähle das Projekt. Das Druckwerkzeug akzeptiert auch vollständige Projekte und die kompakte RaumScan-Diagnose als ZIP oder binäres PLY. Es liest nur die ersten zwei Projektblöcke und lädt keine Scans hoch. Die Website verwendet denselben C++-Code für die geschlossene Oberfläche, die Topologieprüfung und beide Dateiformate. Über die Maßangabe lassen sich die Farben des 3MF ändern.
@@ -296,7 +296,7 @@ Projekte liegen im App-Speicher. **Projekte → Sicherungen** öffnet die Speich
 2. `RaumScan.xcodeproj` öffnen und das angeschlossene iPhone als Ziel auswählen. Unter „Signing & Capabilities“ das passende Apple-Team prüfen. Für ein Update müssen Team und App-ID zur vorhandenen Installation passen.
 3. Scans sichern, die vorhandene App behalten und **⌘R** drücken. Das iPhone benötigt für den direkten Test gegebenenfalls den Entwicklermodus. Für Updates in Xcode **Pull** wählen und erneut **⌘R** drücken.
 
-**[Mac-Download für 0.29.2](https://p1337.github.io/3D-Scanner/RaumScan-Mac-0.29.2.zip?v=1)** enthält eine einzelne Version mit demselben Xcode-Projekt. Nach dem Entpacken bei Schritt 2 beginnen. Details zur [lokalen Signierung](SIGNING.md) stehen auch in „Lies-mich.txt“.
+**[Mac-Download für 0.29.3](https://p1337.github.io/3D-Scanner/RaumScan-Mac-0.29.3.zip?v=1)** enthält eine einzelne Version mit demselben Xcode-Projekt. Nach dem Entpacken bei Schritt 2 beginnen. Details zur [lokalen Signierung](SIGNING.md) stehen auch in „Lies-mich.txt“.
 
 Wer eine schlanke Arbeitskopie ohne Videobeispiele möchte, kann im Terminal Folgendes ausführen. Der Zielordner muss dafür frei sein.
 
@@ -356,7 +356,7 @@ python3 Tests/print_mesh.py
 python3 Tests/print_colors.py
 python3 Tests/round_stand.py "$root/druck"
 # Optional mit PrusaSlicer 2.9.2, ausführbare Datei bei Bedarf über PSLICER angeben
-python3 Tests/print_slice.py "$root/druck"
+python3 Tests/print_slice.py "$root/druck" --editor
 python3 Tests/print_sections.py
 python3 Tests/print_refit.py
 c++ -std=c++17 -O2 -IApp Tests/print_capacity.cpp App/Printer.cpp App/PrintFiles.cpp -lz -o "$root/print-capacity"
