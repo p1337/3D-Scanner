@@ -27,13 +27,13 @@
 <section>
 <img src="icon.png" alt="">
 <div><h1>RaumScan</h1><aside>3D-Scanner für Räume &amp; Objekte</aside>
-<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-14.plist">Installieren / Aktualisieren</a>
+<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-15.plist">Installieren / Aktualisieren</a>
 <small>Kostenlos · Freigegebene iPhones</small></div>
 </section>
 <nav aria-label="App-Informationen">
 <div><span>Kategorie</span><b>3D</b>Werkzeuge</div>
 <div><span>Gerät</span><b>iPhone</b>LiDAR</div>
-<div><span>Version</span><b id="version">0.6.0</b>Beta</div>
+<div><span>Version</span><b id="version">0.7.0</b>Beta</div>
 <div><span>Anbieter</span><b>p1337</b>Entwicklung</div>
 </nav>
 <div class="showcase" id="demo">
@@ -54,6 +54,10 @@
 <a href="demo/Orbit.mp4" download>MP4 laden · 1080 × 1080 · 8,2 MB</a>
 </details>
 <details id="dunkel"><summary>LiDAR S/W · Testscan im Dunkeln</summary>
+<figure class="screens">
+<div><a href="demo/depth.png"><img src="demo/depth.png" loading="lazy" alt="Schwarz-Weiß-Tiefenbild vor dem Start"></a><figcaption>Vor dem Scan</figcaption></div>
+<div><a href="demo/cloud.png"><img src="demo/cloud.png" loading="lazy" alt="Laufender Scan mit grauen Punkten und eingeblendeter Überlappung"></a><figcaption>Punkte während des Scans</figcaption></div>
+</figure>
 <p>Diese simulierte Fahrt vor einer Raumecke enthält 156.245 graue Punkte und fünf einzelne Tiefenbilder. Lade das Projekt in der App über „Projekte“ → „Dateien“ (oder „Auto“) → „Projekt aus Datei laden“. Drehe die Punktwolke oder öffne „Einzelbilder“, um die Daten neu zu berechnen.</p>
 <a href="demo/Dunkel.raumscan" download>Übungsecke laden · 4,4 MB</a>
 </details>
@@ -87,6 +91,8 @@
 <div><a href="demo/photos.png"><img src="demo/photos.png" loading="lazy" alt="Drei auswählbare Einzelbilder"></a><figcaption>Einzelbilder</figcaption></div>
 <div><a href="demo/texture.png"><img src="demo/texture.png" loading="lazy" alt="Dreidimensionale Ansicht von Orbit mit Fototextur aus 28 Bildern"></a><figcaption>Fototextur</figcaption></div>
 <div><a href="demo/plan.png"><img src="demo/plan.png" loading="lazy" alt="Grundriss mit den erkannten Kanten, Fenster, Tür und Scanursprung"></a><figcaption>Grundriss</figcaption></div>
+<div><a href="demo/roomModel.png"><img src="demo/roomModel.png" loading="lazy" alt="Drehbare IFC-Vorschau mit Tür, Fenster und Längeneingaben"></a><figcaption>Wände und Öffnungen</figcaption></div>
+<div><a href="demo/survey.png"><img src="demo/survey.png" loading="lazy" alt="Geschlossene Flächenmessung in der Draufsicht mit Höhenfarben"></a><figcaption>Flächen messen</figcaption></div>
 <div><a href="demo/cleanup.png"><img src="demo/cleanup.png" loading="lazy" alt="Werkzeuge zum Freistellen und Radieren von Messpunkten"></a><figcaption>Punkte bearbeiten</figcaption></div>
 <div><a href="demo/print.png"><img src="demo/print.png" loading="lazy" alt="Geschlossene Vase auf rundem Sockel mit 3MF- und STL-Export"></a><figcaption>3D-Druck</figcaption></div>
 </figure>
@@ -104,11 +110,17 @@
 </details>
 </div>
 <h2>Neuigkeiten</h2>
-<p class="meta" id="build">Version 0.6.0 · Build 14</p>
+<p class="meta" id="build">Version 0.7.0 · Build 15</p>
+<p><b>Schon vor dem Scan.</b> Im Modus „LiDAR S/W“ siehst du die Tiefenwerte, sobald der Sensor sie liefert. Fehlt noch die Kamerakalibrierung, zeigt die App „Nur Vorschau“. Für die 3D-Aufnahme muss die Kalibrierung vorliegen.</p>
+<p><b>Objekte von allen Seiten.</b> Die Minikarte zeigt beim Umrunden, welche Blickrichtungen du von oben, auf gleicher Höhe und von unten erfasst hast. Prüfe verdeckte Stellen anschließend in der Punktwolke.</p>
+<p><b>IFC4 für Revit.</b> Zeichne im Grundriss einen geschlossenen Umriss und wähle „Wände und Öffnungen“. Prüfe die Höhe und die angenommene Wandstärke. Tür- und Fensteröffnungen kannst du vorschlagen lassen oder selbst eintragen. Im Exportmenü des Projekts gibt es außerdem das farbige Netz als 3D-Referenz.</p>
+<p><b>Modell wieder öffnen.</b> Die zuletzt berechneten Oberflächen und Fototexturen bleiben in einem lokalen Zwischenspeicher mit bis zu 400 MB. iOS darf ihn bei Bedarf leeren. Du kannst das Modell aus dem Projekt erneut berechnen.</p>
+<details><summary>Scannen, Messen und Verbinden</summary>
 <p><b>Im Dunkeln starten.</b> „Auto“ und „LiDAR S/W“ stehen oben links nebeneinander. Wähle im Dunkeln „LiDAR S/W“ und richte das iPhone auf eine Ecke. Wenn die Position verloren geht, setzt der Scanner das Einfügen neuer Punkte aus. Gehe langsam zur letzten erkannten Stelle zurück.</p>
 <p><b>3D messen.</b> Vergrößere dein Modell auf den ganzen Bildschirm. Wechsle zwischen Perspektive, Draufsicht, Vorderansicht und rechter Seite. Messe Strecken, Winkel und geschlossene Flächen und exportiere sie als CSV oder DXF.</p>
 <p><b>Scans verbinden.</b> Tippe drei bis sechs gemeinsame Marken in zwei Projekten an. Prüfe die farbige Überlagerung und speichere eine neue Kopie. Sie behält den Ursprung des ersten Scans.</p>
 <p><b>Einzelbilder auf Knopfdruck.</b> Während des Scans kannst du über die Kamerataste zusätzliche Fotos mit Tiefe oder im S/W-Modus ein Tiefenbild festhalten. In der Galerie kannst du ähnliche Ansichten abwählen. Die Bilder bleiben im Originalprojekt.</p>
+</details>
 <details><summary>Grundrisse, Fototexturen und Bearbeitung</summary>
 <p><b>Grundrisse und Schnitte.</b> Im Projekt kannst du eine Schnitthöhe wählen, Ecken antippen und Flächen messen. Exportiere einen A4-Plan, eine PNG-Datei oder eine DXF-Zeichnung in Metern. Mit „Übungsraum öffnen“ im Filtermenü kannst du das an einem 18,72 m² großen Raum testen.</p>
 <p><b>Punkte bearbeiten.</b> Entferne Boden oder Tisch, stelle ein Objekt frei oder radiere einzelne Stellen weg. Die bearbeitete Punktwolke wird als eigenes Projekt gespeichert.</p>
