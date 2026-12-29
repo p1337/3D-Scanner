@@ -1,7 +1,7 @@
 'use strict';
 // A single calculation owns this worker, the Emscripten memory and MEMFS.
 // Closing it on cancel also frees the mesh without waiting for reconstruction.
-importScripts('../ansicht/diagnose.js?v=4','../ansicht/reader.js?v=1','print-engine.js?v=4');
+importScripts('../ansicht/diagnose.js?v=4','../ansicht/reader.js?v=2','print-engine.js?v=4');
 let target=null;
 let prints=null;
 

@@ -11,18 +11,81 @@ const ScanReader = (()=>{
     for(let i=0;i<data.length;i++) c=table[(c^data[i])&255]^(c>>>8);
     return (c^0xffffffff)>>>0;
   }
+  // Match Project.export exactly. The iPhone writes Y-up metres as
+  // (x, -z, y), followed by an optional PTS intensity of zero and sRGB.
+  // Read incrementally so a full 750k point dump needs no giant string
+  // or per-point string array in Safari. Refuse meshes and other units.
+  async function textPoints(blob,ply) {
+    valid(blob.size<=64*1024*1024);
+    const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
+    const header=['ply','format ascii 1.0','comment meters Z up',null,
+      'property float x','property float y','property float z','property uchar red',
+      'property uchar green','property uchar blue','end_header'];
+    let line=0,n=0,used=0,raw,values,partial='';
+    const scalar=/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+    function consume(row) {
+      if(row.endsWith('\r'))row=row.slice(0,-1);
+      valid(row.length>0 && row.length<=128);
+      if(line<(ply?header.length:1)) {
+        const wanted=ply?header[line]:null;
+        if(wanted===null) {
+          const count=ply?/^element vertex ([1-9]\d{0,5})$/:/^([1-9]\d{0,5})$/;
+          n=Number(count.exec(row)?.[1]);
+          valid(n>0 && n<=750000 && blob.size>=n*(ply?12:14)-1);
+          raw=new Uint8Array(n*15);values=new DataView(raw.buffer);
+        } else valid(row===wanted);
+        line++;
+        return;
+      }
+      valid(used<n);
+      const fields=row.trim().split(/[ \t]+/);
+      valid(fields.length===(ply?6:7) && (ply || fields[3]==='0'));
+      for(let j=0;j<3;j++) {
+        const token=fields[j],channel=fields[(ply?3:4)+j];
+        valid(token.length<=24 && scalar.test(token) && /^\d{1,3}$/.test(channel));
+        const value=Math.fround(Number(token)),color=Number(channel);
+        valid(Math.abs(value)<10000 && color<=255);
+        values.setFloat32(15*used+4*j,value,true);
+        raw[15*used+12+j]=color;
+      }
+      used++;
+    }
+    const chunk=256*1024;
+    for(let i=0;i<blob.size;i+=chunk) {
+      const bytes=await blob.slice(i,i+chunk).arrayBuffer();
+      const text=partial+decoder.decode(bytes);
+      let from=0,end;
+      while((end=text.indexOf('\n',from))!==-1) {
+        consume(text.slice(from,end));
+        from=end+1;
+      }
+      partial=text.slice(from);
+      valid(partial.length<=129);
+    }
+    if(partial)consume(partial);
+    valid(n>0 && used===n);
+    const model=geometry(raw,n,null,undefined);
+    // No original voxel size or acquisition metadata is stored in either
+    // export. Keep the same fallback pitch as a bare binary point cloud.
+    return {...model,report:{schema:2,source:'points',visiblePoints:n,pointCount:n,frameCount:0}};
+  }
   async function parse(blob) {
     const decoder=new TextDecoder('utf-8',{fatal:true});
     const signature='RAUMSCAN-2\n';
     let cursor=signature.length;
     const start=await blob.slice(0,cursor).text(),zip=start.startsWith('PK\x03\x04');
+    if(/^[1-9]\d{0,5}\r?\n/.test(start))return textPoints(blob,false);
+    if(start.startsWith('ply\n') || start.startsWith('ply\r\n')) {
+      const format=await blob.slice(0,40).text();
+      if(/^ply\r?\nformat ascii 1\.0\r?\n/.test(format))return textPoints(blob,true);
+    }
     if(zip || start.startsWith('ply\n')) {
       if(blob.size>16*1024*1024)throw Error('Bitte nur eine kompakte RaumScan-Diagnose öffnen.');
       const {raw,n,report}=ScanPacket.portable(new Uint8Array(await blob.arrayBuffer()),zip,crc);
       const model=geometry(raw,n,null,report.pointSpacingMM/1000);
       return {...model,report};
     }
-    if(start!==signature)throw Error('Bitte ein RaumScan-Projekt oder eine kompakte Diagnose wählen.');
+    if(start!==signature)throw Error('Bitte RaumScan-Projekt, Diagnose-ZIP oder PLY/PTS aus RaumScan wählen.');
     async function block(maximum) {
       const prefix=await blob.slice(cursor,cursor+8).arrayBuffer();
       valid(prefix.byteLength===8);

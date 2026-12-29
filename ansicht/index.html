@@ -10,8 +10,8 @@
 <link rel="icon" href="../icon.png">
 <link rel="stylesheet" href="viewer.css?v=6">
 <script src="diagnose.js?v=4" defer></script>
-<script src="reader.js?v=1" defer></script>
-<script src="viewer.js?v=8" defer></script>
+<script src="reader.js?v=2" defer></script>
+<script src="viewer.js?v=9" defer></script>
 </head>
 <body>
 <main>
@@ -30,7 +30,7 @@
 <path class="planes" d="m41 63 39 22 39-22M41 74l39 22 39-22M41 85l39 22 39-22M50.75 46.5l39 22v44M60.5 41l39 22v44M70.25 35.5l39 22v44M109.25 46.5l-39 22v44M99.5 41l-39 22v44M89.75 35.5l-39 22v44"/>
 </svg>
 <h2>Diagnose für Drive</h2>
-<p>Öffne dein .raumscan-Projekt oder eine Diagnose-ZIP. Das Paket enthält keine Originalfotos und kein GPS.</p>
+<p>Öffne ein RaumScan-Projekt, PLY, PTS oder eine Diagnose-ZIP. Das Paket enthält keine Originalfotos und kein GPS.</p>
 <button class="primary" id="startLoad"><svg viewBox="0 0 24 24"><path d="M4 20a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h6l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2zM2 10h20"/></svg>Scan öffnen</button>
 <button id="startDemo">Beispiel ausprobieren</button>
 <p id="startInfo" role="status">Die Auswertung läuft auf diesem Gerät.</p>
@@ -89,7 +89,7 @@
 </dialog>
 <dialog id="about">
 <h2>RaumScan im Browser</h2>
-<p>Öffne eine <b>.raumscan</b>-Datei ab Format 2, eine kompakte Diagnose-ZIP oder deren Punktwolke.ply. Die Ansicht liest die Projektbeschreibung und die Punktwolke direkt auf deinem Gerät. Deine Datei wird nicht hochgeladen. Die App auf dem iPhone wird für einen neuen Scan benötigt.</p>
+<p>Öffne eine <b>.raumscan</b>-Datei ab Format 2, eine kompakte Diagnose-ZIP oder eine PLY- oder PTS-Punktwolke aus RaumScan. Die Ansicht liest die Projektbeschreibung und die Punktwolke direkt auf deinem Gerät. Deine Datei wird nicht hochgeladen. Die App auf dem iPhone wird für einen neuen Scan benötigt.</p>
 <p>„Nacht“ und „360°“ zeigen simulierte LiDAR-Daten. „Figur“, „Raum“ und „Gefälle“ sind ebenfalls Übungsprojekte. Bei „Kugeln“ liegen die Mitten von Orange, Mint und Rosa 800, 600 und 1000 mm auseinander. In der App gibt es dafür „Maßstab prüfen“ und „Kugelmitten“. Ein Schnitt macht die Innenseiten geschlossener Räume sichtbar. Die Höhe bezieht sich auf den Scanstart.</p>
 <p>Das Lineal misst die räumliche Strecke zwischen sichtbaren Punkten. Zum genaueren Treffen heranzoomen. Ein erneuter Tipp startet eine neue Messung. Es wird nichts ins Original geschrieben.</p>
 <p>Am Computer kannst du auch mit der Maus drehen, mit gedrückter Umschalttaste verschieben und mit dem Mausrad zoomen. Mit den Pfeiltasten drehst du die Ansicht. R setzt sie zurück.</p>
