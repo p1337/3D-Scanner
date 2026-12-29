@@ -103,7 +103,7 @@ struct Capture: View {
     @AppStorage("directLiDAR") private var direct = false
     @AppStorage("darkFallback") private var fallback = true
     @AppStorage("trackingFeedback") private var feedback = true
-    @AppStorage("showMap") private var map = true
+    @AppStorage("showMapOptional") private var map = false
     @AppStorage("orbitOverview") private var orbitOverview = true
     @AppStorage("forceGray") private var forceGray = false
     @AppStorage("depthFilter") private var depthFilter = DepthFilter.automatic
@@ -224,6 +224,9 @@ struct Capture: View {
             scanner.close()
             openDocument(item)
         }
+        #if targetEnvironment(simulator) && DEBUG
+        .onChange(of:scanner.fixtureStop) {_,done in if done {shutter()} }
+        #endif
         .onChange(of:range) { _,_ in configure() }
         .onChange(of:minimum) { _,_ in configure() }
         .onChange(of:coverage) { _,_ in configure() }
@@ -504,6 +507,17 @@ struct Editor: View {
                         surface = model
                     }
                     if format == .preview {
+                        #if targetEnvironment(simulator) && DEBUG
+                        if Fixture.mode=="finish" {
+                            let images=try snapshot.frames()
+                            let poses=try images.map{try $0.header().cameraToScan}
+                            guard poses.count>=2,poses.allSatisfy({abs($0[12])<0.008 && abs($0[13])<0.008 && abs($0[14])<0.008}),
+                                  model.triangles>1000,retained,snapshot.hasViewData==true else {
+                                throw RecordIssue.corrupt
+                            }
+                            Fixture.report("One stop · \(snapshot.count) refined · \(poses.count) corrected depth images · \(model.triangles) triangles stored")
+                        }
+                        #endif
                         viewingMesh = true
                         revision = UUID()
                         return

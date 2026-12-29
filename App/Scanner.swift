@@ -103,7 +103,12 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         v.pointOfView = cam
         return v
     }()
-    var view: SCNView { direct ? depthView : arView }
+    var view: SCNView {
+        #if targetEnvironment(simulator) && DEBUG
+        if Fixture.mode=="advanced" || Fixture.mode=="coverage" || Fixture.mode=="finish" {return depthView}
+        #endif
+        return direct ? depthView:arView
+    }
     private let cloudRoot = SCNNode()
     private var currentChunk: SCNNode?
     private var renderPoints=false
@@ -195,6 +200,9 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     private var liveOrbit = true
 
     func setOverview(_ enabled:Bool) {
+        #if targetEnvironment(simulator) && DEBUG
+        if Fixture.mode=="liveColor" || Fixture.mode=="pivot" {return}
+        #endif
         queue.async { self.liveOrbit=enabled }
     }
     private var lastMap = -Double.infinity
@@ -219,6 +227,9 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     @Published var grayscale = false
     @Published var depthImage: UIImage?
     @Published var previewOnly = false
+    #if targetEnvironment(simulator) && DEBUG
+    @Published var fixtureStop=false
+    #endif
     @Published var permissionDenied = false
 
     var ready: Bool { status == "Bereit" && !timeout && !previewOnly }
@@ -248,6 +259,10 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         guard !visible else { return }
         visible = true
         #if targetEnvironment(simulator) && DEBUG
+        if ["advanced","coverage","finish"].contains(Fixture.mode ?? "") {
+            Task { @MainActor in await self.exerciseRefinement() }
+            return
+        }
         if Fixture.mode == "liveColor" {
             Task { @MainActor in await self.exerciseColorSession() }
             return
@@ -381,7 +396,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         queue.async {
             self.renderPoints=enabled
             if enabled {self.lastRender = -Double.infinity}
-            if enabled && !self.recording {self.redrawPaused()}
+            if enabled {self.redrawSample()}
         }
     }
     /// A manual photo is paired only with a fresh, accepted depth pose. Never
@@ -960,7 +975,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         let sample=surface.sample(limit:180000)
         return geometry(sample.points,voxel:sample.voxel,depthOnly:gray,hideBacks:true)
     }
-    private func redrawPaused() {
+    private func redrawSample() {
         guard let surface,surface.count>0 else {return}
         let object=displayGeometry(surface,gray:wasGray)
         DispatchQueue.main.async {self.install(object)}
@@ -976,6 +991,42 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
 
 #if targetEnvironment(simulator) && DEBUG
 extension Scanner {
+    @MainActor
+    private func exerciseRefinement() async {
+        do {
+            let check=try await Task.detached {try Fixture.mappingCheck()}.value
+            let initial=try Fixture.sensor()
+            let pose=matrix_identity_float4x4
+            view.scene?.rootNode.addChildNode(cloudRoot)
+            show(initial,gray:true,dark:false,time:1)
+            process(depth:initial,input:nil,ar:pose,reliable:true,time:1,hot:false)
+            await withCheckedContinuation { wait in DispatchQueue.main.async {wait.resume()} }
+            guard ready else {throw RecordIssue.corrupt}
+            if Fixture.mode=="advanced" {Fixture.report(check);return}
+            start(radius:nil,spacing:0.01,vision:false,frequency:2,adaptive:true)
+            for i in 0...5 {
+                let frame=try Fixture.sensor()
+                var camera=pose
+                if i>=3 {camera[3]=SIMD4<Float>(0.018,-0.022,0.026,1)}
+                let capture=camera
+                await withCheckedContinuation { wait in
+                    queue.async {
+                        self.process(depth:frame,input:nil,ar:capture,reliable:true,time:2+Double(i)*0.22,hot:false)
+                        _=self.recorder?.finish()
+                        DispatchQueue.main.async {wait.resume()}
+                    }
+                }
+            }
+            guard count>10000,overlayImage != nil,corrections>0,confirmed>5,let surface else {
+                Fixture.report("Incomplete \(count), overlay \(overlayImage != nil), fits \(corrections), confirmed \(confirmed)",error:true)
+                return
+            }
+            let points=surface.sample().points
+            guard points.contains(where:{$0.grade==1}),points.contains(where:{$0.grade==3}) else {throw RecordIssue.corrupt}
+            if Fixture.mode=="finish" {fixtureStop=true}
+            else {Fixture.report(check+" · live alignment \(corrections) · confirmed \(confirmed) %")}
+        } catch {Fixture.report(String(describing:error),error:true)}
+    }
     @MainActor
     private func exerciseColorSession() async {
         do {

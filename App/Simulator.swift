@@ -6,6 +6,7 @@ import SwiftUI
 enum Fixture {
     static let mode = ProcessInfo.processInfo.arguments.first { $0.hasPrefix("--rs-test-") }
         .map { String($0.dropFirst("--rs-test-".count)) }
+    static var scanner:Bool {["depth","darkScan","pivot","liveColor","advanced","coverage","finish"].contains(mode ?? "")}
     static func report(_ detail: String, error: Bool = false) {
         guard let mode else { return }
         let name = error ? "error.txt" : mode+".ready"
@@ -242,11 +243,12 @@ struct SimulatorHarness: View {
     @State private var message = "Testdaten werden angelegt"
     var body: some View {
         Group {
-            if Fixture.mode == "depth" || Fixture.mode == "darkScan" || Fixture.mode == "pivot" || Fixture.mode == "liveColor" { ScannerHome() }
+            if Fixture.scanner {ScannerHome()}
             else if Fixture.mode == "shelf" { ShelfExample() }
             else if Fixture.mode == "help" { DiagnosticExample() }
             else if let test {
                 switch Fixture.mode {
+                case "faces": FaceExample(points:points,bounds:test.extent)
                 case "cutout": CutoutStudio(project:.constant(test),points:points)
                 case "cleanup": CleanupStudio(project:.constant(test),points:points)
                 case "inspection": DeviationStudio(project:test,points:points)
@@ -296,9 +298,16 @@ struct SimulatorHarness: View {
             } else { ProgressView(message) }
         }.environmentObject(storage).preferredColorScheme(.dark).tint(.mint)
         .task {
-            guard Fixture.mode != "shelf" && Fixture.mode != "help" && Fixture.mode != "depth" && Fixture.mode != "darkScan" && Fixture.mode != "pivot" && Fixture.mode != "liveColor" else { return }
+            guard Fixture.mode != "shelf" && Fixture.mode != "help" && !Fixture.scanner else { return }
             do {
                 let project: Project
+                if Fixture.mode=="faces" {
+                    let example=try await Task.detached{try Fixture.testFaces()}.value
+                    points=try example.displayPoints()
+                    test=example
+                    Fixture.report("Ray selection through front plane · measured and legacy normals OK")
+                    return
+                }
                 if Fixture.mode=="metric" {
                     let source=try await Practice.open(reusing:[])
                     let dark=try Fixture.metric(source)

@@ -10,7 +10,7 @@ name: iOS Simulator
       suite:
         type: choice
         description: Test all views or focus on exports and editing
-        options: [all, editing, controls, fullVideo, live, vision, printing, inspection, overview, diagnostics, documents, flight, cutout, metric, release]
+        options: [all, editing, controls, fullVideo, live, vision, printing, inspection, overview, diagnostics, documents, flight, cutout, metric, release, refinement]
         default: all
 permissions:
   contents: read
@@ -32,6 +32,13 @@ jobs:
       - id: boot
         run: bash Scripts/simulator.sh boot
         timeout-minutes: 20
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite == 'refinement' }}
+        run: |
+          bash Scripts/simulator.sh advanced
+          bash Scripts/simulator.sh coverage
+          bash Scripts/simulator.sh faces
+          bash Scripts/simulator.sh finish
+        timeout-minutes: 18
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'controls' || inputs.suite == 'live' || inputs.suite == 'diagnostics') }}
         run: bash Scripts/simulator.sh depth
         timeout-minutes: 7
@@ -71,7 +78,7 @@ jobs:
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite == 'fullVideo' }}
         run: bash Scripts/simulator.sh movieFull
         timeout-minutes: 24
-      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'live' || inputs.suite == 'diagnostics' || inputs.suite == 'metric' || inputs.suite == 'release') }}
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'live' || inputs.suite == 'diagnostics' || inputs.suite == 'metric' || inputs.suite == 'release' || inputs.suite == 'refinement') }}
         run: bash Scripts/simulator.sh darkScan
         timeout-minutes: 10
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'controls') }}
@@ -89,13 +96,13 @@ jobs:
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'printing') }}
         run: bash Scripts/simulator.sh colorPrint
         timeout-minutes: 8
-      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'live' || inputs.suite == 'overview') }}
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'live' || inputs.suite == 'overview' || inputs.suite == 'refinement') }}
         run: bash Scripts/simulator.sh pivot
         timeout-minutes: 10
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'inspection') }}
         run: bash Scripts/simulator.sh inspection
         timeout-minutes: 5
-      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'overview' || inputs.suite == 'diagnostics') }}
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'overview' || inputs.suite == 'diagnostics' || inputs.suite == 'refinement') }}
         run: bash Scripts/simulator.sh liveColor
         timeout-minutes: 10
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'diagnostics') }}
