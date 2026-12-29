@@ -1,0 +1,229 @@
+import ARKit
+import AVFoundation
+import Combine
+
+/// Sample the actual viewfinder luminance. The AR light estimate is a secondary
+/// signal because auto exposure can brighten a nearly black input.
+struct LightGauge {
+    private var since: Double?
+    private var lastProbe = -Double.infinity
+    private(set) var dark = false
+
+    mutating func update(frame: ARFrame) -> Bool {
+        let time = frame.timestamp
+        guard time-lastProbe >= 0.12 else { return dark }
+        lastProbe = time
+        let image = frame.capturedImage
+        guard CVPixelBufferGetPlaneCount(image) >= 1,
+              CVPixelBufferLockBaseAddress(image,.readOnly) == kCVReturnSuccess else { return dark }
+        defer { CVPixelBufferUnlockBaseAddress(image,.readOnly) }
+        guard let yPlane = CVPixelBufferGetBaseAddressOfPlane(image,0) else { return dark }
+        let w = CVPixelBufferGetWidthOfPlane(image,0), h = CVPixelBufferGetHeightOfPlane(image,0)
+        let row = CVPixelBufferGetBytesPerRowOfPlane(image,0)
+        var total = 0, dim = 0, n = 0
+        for y in stride(from:h/8,to:h-h/8,by:max(1,h/22)) {
+            for x in stride(from:w/8,to:w-w/8,by:max(1,w/30)) {
+                let v = Int(yPlane.load(fromByteOffset:y*row+x,as:UInt8.self))
+                total += v
+                if v < 38 { dim += 1 }
+                n += 1
+            }
+        }
+        let ambient = frame.lightEstimate?.ambientIntensity ?? 1000
+        let mean = total/max(1,n)
+        let tooDim = mean < 36 || dim*100 > n*76 || (ambient < 85 && mean < 85)
+        let bright = mean > 58 && dim*100 < n*60 && (ambient > 115 || mean > 95)
+        let change = dark ? bright : tooDim
+        if !change { since = nil }
+        else if let start = since {
+            if time-start > (dark ? 0.9 : 0.28) {
+                dark.toggle()
+                since = nil
+            }
+        } else { since = time }
+        return dark
+    }
+}
+
+final class ScanLight: ObservableObject {
+    @Published private(set) var on = false
+    @Published private(set) var busy = false
+    @Published var note: String?
+    private let queue = DispatchQueue(label:"RaumScan.lamp",qos:.userInitiated)
+    private var activeDevice: AVCaptureDevice?
+
+    func set(_ enabled: Bool, level: Float, direct: Bool) {
+        busy = true
+        note = nil
+        queue.async {
+            let preferred = direct ? AVCaptureDevice.default(.builtInLiDARDepthCamera,for:.video,position:.back) :
+                ARWorldTrackingConfiguration.configurableCaptureDeviceForPrimaryCamera
+            let standard = AVCaptureDevice.default(.builtInWideAngleCamera,for:.video,position:.back)
+            let device = self.activeDevice ?? (preferred?.hasTorch == true ? preferred : standard)
+            var message: String?
+            do {
+                guard let device, device.hasTorch, !enabled || device.isTorchAvailable else {
+                    throw CameraIssue.light
+                }
+                try device.lockForConfiguration()
+                defer { device.unlockForConfiguration() }
+                if enabled {
+                    try device.setTorchModeOn(level:max(0.05,min(level,1)))
+                    self.activeDevice = device
+                } else {
+                    device.torchMode = .off
+                    self.activeDevice = nil
+                }
+            } catch {
+                if enabled { message = "Licht derzeit nicht verfügbar. Bei Hitze kann iOS die LED sperren." }
+            }
+            let state = device?.torchMode == .on
+            let warning = message
+            DispatchQueue.main.async {
+                self.on = state
+                self.note = warning
+                self.busy = false
+            }
+        }
+    }
+
+    func stop() {
+        queue.async {
+            if let device = self.activeDevice, (try? device.lockForConfiguration()) != nil {
+                device.torchMode = .off
+                device.unlockForConfiguration()
+            }
+            self.activeDevice = nil
+            DispatchQueue.main.async {
+                self.on = false
+                self.busy = false
+            }
+        }
+    }
+}
+
+enum CameraIssue: LocalizedError {
+    case direct, light
+    var errorDescription: String? {
+        switch self {
+        case .direct: return "Direkter LiDAR-Zugriff ist nicht verfügbar. Wechsle zu „Auto“."
+        case .light: return "Die Taschenlampe ist nicht verfügbar."
+        }
+    }
+}
+
+/// A dedicated depth feed can run without an AR world map. It has no RGB
+/// delegate, so this mode never depends on usable video features or saves RGB.
+final class DirectLiDAR: NSObject, AVCaptureDepthDataOutputDelegate {
+    private let session = AVCaptureSession()
+    private let output = AVCaptureDepthDataOutput()
+    private let control = DispatchQueue(label:"RaumScan.direct.setup",qos:.userInitiated)
+    private let frames = DispatchQueue(label:"RaumScan.direct.frame",qos:.userInteractive)
+    var receive: ((AVDepthData,Double) -> Void)?
+    var failure: ((String) -> Void)?
+
+    func start() {
+        control.async {
+            do {
+                try self.configure()
+                self.session.startRunning()
+                if !self.session.isRunning { self.failure?(CameraIssue.direct.localizedDescription) }
+            } catch { self.failure?(error.localizedDescription) }
+        }
+    }
+
+    func stop() {
+        control.async {
+            self.output.setDelegate(nil,callbackQueue:nil)
+            if self.session.isRunning { self.session.stopRunning() }
+        }
+    }
+
+    private func configure() throws {
+        guard let camera = AVCaptureDevice.default(.builtInLiDARDepthCamera,for:.video,position:.back) else { throw CameraIssue.direct }
+        let input = try AVCaptureDeviceInput(device:camera)
+        session.beginConfiguration()
+        defer { session.commitConfiguration() }
+        guard session.canAddInput(input) else { throw CameraIssue.direct }
+        session.addInput(input)
+        if session.canSetSessionPreset(.inputPriority) { session.sessionPreset = .inputPriority }
+        func dimensions(_ f: AVCaptureDevice.Format) -> CMVideoDimensions {
+            CMVideoFormatDescriptionGetDimensions(f.formatDescription)
+        }
+        var best: (video:AVCaptureDevice.Format,depth:AVCaptureDevice.Format,rank:Int)?
+        for video in camera.formats {
+            let width = Int(dimensions(video).width)
+            guard !video.isVideoBinned, width <= 2560 else { continue }
+            for depth in video.supportedDepthDataFormats {
+                let kind = CMFormatDescriptionGetMediaSubType(depth.formatDescription)
+                guard kind == kCVPixelFormatType_DepthFloat16 || kind == kCVPixelFormatType_DepthFloat32 else { continue }
+                let rank = Int(dimensions(depth).width)*10000 - abs(1920-width)
+                if rank > (best?.rank ?? -1) { best = (video,depth,rank) }
+            }
+        }
+        guard let best else { throw CameraIssue.direct }
+        try camera.lockForConfiguration()
+        camera.activeFormat = best.video
+        camera.activeDepthDataFormat = best.depth
+        camera.unlockForConfiguration()
+        guard session.canAddOutput(output) else { throw CameraIssue.direct }
+        session.addOutput(output)
+        output.isFilteringEnabled = true
+        output.alwaysDiscardsLateDepthData = true
+        output.setDelegate(self,callbackQueue:frames)
+        guard let connection = output.connection(with:.depthData) else { throw CameraIssue.direct }
+        if connection.isVideoRotationAngleSupported(0) { connection.videoRotationAngle = 0 }
+        connection.isEnabled = true
+    }
+
+    func depthDataOutput(_ output: AVCaptureDepthDataOutput,didOutput depthData: AVDepthData,
+                         timestamp: CMTime,connection: AVCaptureConnection) {
+        let now = ProcessInfo.processInfo.systemUptime
+        let time = CMTimeGetSeconds(timestamp)
+        receive?(depthData,abs(time-now)<1 ? time : now)
+    }
+}
+
+import SwiftUI
+
+struct LightBar: View {
+    @ObservedObject var scanner: Scanner
+    @ObservedObject var lamp: ScanLight
+    let level: Double
+    let switchMode: () -> Void
+    var body: some View {
+        VStack(spacing:8) {
+            HStack(spacing:10) {
+                if !scanner.active {
+                    Button(action:switchMode) {
+                        Label(scanner.direct ? "Auto" : "LiDAR S/W",systemImage:scanner.direct ? "camera" : "circle.lefthalf.filled")
+                            .font(.subheadline.bold()).padding(.horizontal,14).frame(minHeight:44)
+                            .background(.black.opacity(0.64),in:Capsule())
+                    }.accessibilityHint("Wechselt zwischen Kamera mit ARKit und direktem LiDAR-Scan.")
+                }
+                Spacer()
+                Button {
+                    lamp.set(!lamp.on,level:Float(level),direct:scanner.direct)
+                } label: {
+                    Image(systemName:lamp.on ? "flashlight.on.fill" : "flashlight.off.fill")
+                        .font(.title3.bold()).frame(width:48,height:48)
+                        .foregroundStyle(lamp.on ? Color.black : Color.white)
+                        .background(lamp.on ? Color.yellow : Color.black.opacity(0.65),in:Circle())
+                        .overlay(Circle().stroke(.white.opacity(0.25)))
+                }.accessibilityLabel(lamp.on ? "Taschenlampe ausschalten" : "Taschenlampe einschalten")
+                 .disabled(lamp.busy)
+            }.foregroundStyle(.white)
+            if scanner.permissionDenied {
+                Button("Kamerazugriff erlauben") {
+                    if let url = URL(string:UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                }.buttonStyle(.borderedProminent)
+            } else if let note = lamp.note {
+                Text(note).font(.footnote).foregroundStyle(.yellow)
+            } else if scanner.dark {
+                Label("Zu dunkel · LiDAR in S/W",systemImage:"moon.fill")
+                    .font(.footnote.bold()).foregroundStyle(.yellow)
+                    .padding(.horizontal,12).padding(.vertical,8).background(.black.opacity(0.75),in:Capsule())
+            }
+        }
+    }
+}

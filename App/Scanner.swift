@@ -1,19 +1,36 @@
 import ARKit
+import AVFoundation
 import CoreLocation
 import CoreMotion
 import SwiftUI
 
-func geometry(_ points: [Point]) -> SCNGeometry {
-    let vertices = SCNGeometrySource(vertices: points.map { SCNVector3($0.p.x, $0.p.y, $0.p.z) })
-    let colors = points.flatMap { [Float($0.rgb.x)/255, Float($0.rgb.y)/255, Float($0.rgb.z)/255, Float(1)] }
-    let source = SCNGeometrySource(data: colors.withUnsafeBytes { Data($0) }, semantic: .color,
-        vectorCount: points.count, usesFloatComponents: true, componentsPerVector: 4,
-        bytesPerComponent: 4, dataOffset: 0, dataStride: 16)
-    let element = SCNGeometryElement(data: nil, primitiveType: .point, primitiveCount: points.count, bytesPerIndex: 0)
+func geometry<C: Collection>(_ points: C) -> SCNGeometry where C.Element == Point {
+    // One contiguous vertex/color buffer rather than an allocation for every color.
+    let stride = 28
+    var buffer = Data(count:points.count*stride)
+    buffer.withUnsafeMutableBytes { raw in
+        let floats = raw.bindMemory(to:Float.self)
+        var i = 0
+        for p in points {
+            floats[i] = p.p.x
+            floats[i+1] = p.p.y
+            floats[i+2] = p.p.z
+            floats[i+3] = Float(p.rgb.x)/255
+            floats[i+4] = Float(p.rgb.y)/255
+            floats[i+5] = Float(p.rgb.z)/255
+            floats[i+6] = 1
+            i += 7
+        }
+    }
+    let vertices = SCNGeometrySource(data:buffer,semantic:.vertex,vectorCount:points.count,
+        usesFloatComponents:true,componentsPerVector:3,bytesPerComponent:4,dataOffset:0,dataStride:stride)
+    let colors = SCNGeometrySource(data:buffer,semantic:.color,vectorCount:points.count,
+        usesFloatComponents:true,componentsPerVector:4,bytesPerComponent:4,dataOffset:12,dataStride:stride)
+    let element = SCNGeometryElement(data:nil,primitiveType:.point,primitiveCount:points.count,bytesPerIndex:0)
     element.pointSize = 0.012
     element.minimumPointScreenSpaceRadius = 1.5
     element.maximumPointScreenSpaceRadius = 6
-    let mesh = SCNGeometry(sources: [vertices,source], elements: [element])
+    let mesh = SCNGeometry(sources:[vertices,colors],elements:[element])
     let material = SCNMaterial()
     material.lightingModel = .constant
     mesh.materials = [material]
@@ -21,43 +38,148 @@ func geometry(_ points: [Point]) -> SCNGeometry {
 }
 
 final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationManagerDelegate {
-    let view = ARSCNView()
+    let direct = UserDefaults.standard.bool(forKey:"directLiDAR")
+    let lamp = ScanLight()
+    private lazy var arView = ARSCNView()
+    private lazy var depthView: SCNView = {
+        let v = SCNView()
+        v.scene = SCNScene()
+        v.backgroundColor = .black
+        let cam = SCNNode()
+        cam.camera = SCNCamera()
+        cam.camera?.zNear = 0.01
+        cam.camera?.zFar = 150
+        cam.camera?.projectionDirection = .vertical
+        v.scene?.rootNode.addChildNode(cam)
+        v.pointOfView = cam
+        return v
+    }()
+    var view: SCNView { direct ? depthView : arView }
+    private let cloudRoot = SCNNode()
+    private var currentChunk: SCNNode?
+    private let raw = DirectLiDAR()
+    private let motion = MotionFeed()
     private let altimeter = CMAltimeter()
     private var altitude: CMAltitudeData?
     private var initialHeading: CLHeading?
     private let gps = CLLocationManager()
-    private let queue = DispatchQueue(label: "RaumScan.depth")
-    private var cloud = Cloud()
-    private var origin: simd_float4x4?
-    private var last = -Double.infinity
-    private var recording = false
     private var fix: Fix?
-    private var shown = 0
+    private var visible = false
+    private var background: Any?
+    private let ingress = DispatchQueue(label:"RaumScan.ingress",qos:.userInteractive)
+    private let queue = DispatchQueue(label:"RaumScan.depth",qos:.userInitiated)
+    private let slot = DispatchSemaphore(value:1)
+
+    // Single-owner scan state. ARKit and AVFoundation hand off at most one frame.
+    private var cloud = Cloud()
+    private let tracking = DepthTracker()
+    private var last = -Double.infinity
+    private var lastRender = -Double.infinity
+    private var chunkStart = 0
+    private var recording = false
+    private var draft: Draft?
+    private var journalOK = true
+    private var stopped = false
+    private var sampleTime = 0.0
+    private var sampleCount = 0
+    private var gauge = LightGauge()
+    private lazy var projector = DepthProjector()
+    private var scratch = [ProjectedPoint]()
+    private let foreground = Foreground()
+    private var useVision = true
+    private var maskStart: Double?
+    private var lastMessage = ""
+    private var lastPreview = -Double.infinity
+    private var wasGray = false
+    private var wasDark = false
+    private var forceGray = false
+
     @Published var count = 0
     @Published var status = "Kamera wird vorbereitet"
     @Published var active = false
     @Published var busy = false
     @Published var accuracy: Double?
     @Published var error: String?
-    func prepare() {
-        guard ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) else {
-            status = "LiDAR erforderlich"
-            return
+    @Published var paused = false
+    @Published var pointsOnly = false
+    @Published var name: String?
+    @Published var distance = "Bis 5 m"
+    @Published var performance = "LiDAR"
+    @Published var dark = false
+    @Published var grayscale = false
+    @Published var depthImage: UIImage?
+    @Published var permissionDenied = false
+
+    var ready: Bool { status == "Bereit" }
+    var hint: String {
+        if busy { return "Projekt wird gesichert …" }
+        if paused { return "Pausiert · Position halten" }
+        if !active && ready {
+            if grayscale { return "LiDAR in S/W · nah hell, fern dunkel" }
+            return "Start Scan legt ein neues Projekt an"
         }
-        let config = ARWorldTrackingConfiguration()
-        config.frameSemantics = .sceneDepth
-        config.worldAlignment = .gravity
-        view.session.delegateQueue = queue
-        view.session.delegate = self
-        view.session.run(config)
+        return status
+    }
+
+    func prepare() {
+        guard !visible else { return }
+        visible = true
+        switch AVCaptureDevice.authorizationStatus(for:.video) {
+        case .authorized: launch()
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for:.video) { [weak self] allowed in
+                DispatchQueue.main.async {
+                    guard let self, self.visible else { return }
+                    if allowed { self.launch() } else { self.denied() }
+                }
+            }
+        default: denied()
+        }
+    }
+
+    private func denied() {
+        status = "Kamerazugriff erforderlich"
+        permissionDenied = true
+    }
+
+    private func launch() {
+        forceGray = UserDefaults.standard.bool(forKey:"forceGray")
+        view.scene?.rootNode.addChildNode(cloudRoot)
+        if direct {
+            grayscale = true
+            raw.receive = { [weak self] data,time in self?.receiveDirect(data,time:time) }
+            raw.failure = { [weak self] message in
+                DispatchQueue.main.async { self?.status = message }
+            }
+            raw.start()
+        } else {
+            guard ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) else {
+                status = "LiDAR erforderlich"
+                return
+            }
+            let config = ARWorldTrackingConfiguration()
+            config.frameSemantics = .sceneDepth
+            config.worldAlignment = .gravity
+            config.isLightEstimationEnabled = true
+            arView.session.delegateQueue = ingress
+            arView.session.delegate = self
+            arView.session.run(config)
+        }
         gps.delegate = self
         gps.desiredAccuracy = kCLLocationAccuracyReduced
         gps.requestWhenInUseAuthorization()
+        motion.start()
     }
+
+    func setGray(_ enabled: Bool) { queue.async { self.forceGray = enabled } }
+
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        if manager.authorizationStatus == .authorizedWhenInUse || manager.authorizationStatus == .authorizedAlways {
+        if visible && (manager.authorizationStatus == .authorizedWhenInUse || manager.authorizationStatus == .authorizedAlways) {
             manager.startUpdatingLocation()
             if CLLocationManager.headingAvailable() { manager.startUpdatingHeading() }
+        } else {
+            fix = nil
+            accuracy = nil
         }
     }
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
@@ -67,37 +189,21 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         accuracy = l.horizontalAccuracy
     }
     func close() {
+        visible = false
         UIApplication.shared.isIdleTimerDisabled = false
-        view.session.pause()
+        lamp.stop()
+        if direct { raw.stop() } else { arView.session.pause() }
         gps.stopUpdatingLocation()
         gps.stopUpdatingHeading()
         altimeter.stopRelativeAltitudeUpdates()
-    }
-    // All mutable point, origin and journal state belongs to the AR delegate queue.
-    private var draft: Draft?
-    private var journalOK = true
-    private var stopped = false
-    private var sampleTime = 0.0
-    private var sampleCount = 0
-    private var background: Any?
-    @Published var paused = false
-    @Published var pointsOnly = false
-    @Published var name: String?
-    @Published var distance = "Bis 5 m"
-    @Published var performance = "LiDAR"
-    var ready: Bool { status == "Bereit" }
-    var hint: String {
-        if busy { return "Projekt wird gesichert …" }
-        if paused { return "Pausiert · Position halten" }
-        if !active && ready { return "Start Scan legt ein neues Projekt an" }
-        return status
+        motion.stop()
     }
 
     func togglePoints() {
-        if !pointsOnly {
-            background = view.scene.background.contents
-            view.scene.background.contents = UIColor.black
-        } else { view.scene.background.contents = background }
+        if !direct, !pointsOnly {
+            background = arView.scene.background.contents
+            arView.scene.background.contents = UIColor.black
+        } else if !direct { arView.scene.background.contents = background }
         pointsOnly.toggle()
     }
     func togglePause() {
@@ -114,27 +220,31 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             self.recording = resume
         }
     }
-    func start(radius: Float?) {
+    func start(radius: Float?, spacing: Float, vision: Bool) {
         guard !active, ready, !busy else { return }
         let newDraft: Draft
-        do { newDraft = try Draft(radius: radius, location: fix) }
+        do { newDraft = try Draft(radius:radius,location:fix,voxel:spacing) }
         catch { self.error = error.localizedDescription; return }
         active = true
         name = newDraft.project.name
         UIApplication.shared.isIdleTimerDisabled = true
         if let heading = gps.heading, heading.headingAccuracy >= 0,
-           abs(heading.timestamp.timeIntervalSinceNow) < 5 { initialHeading = heading }
+           abs(heading.timestamp.timeIntervalSinceNow)<5 { initialHeading = heading }
         if CMAltimeter.isRelativeAltitudeAvailable() {
-            altimeter.startRelativeAltitudeUpdates(to: .main) { [weak self] data, _ in
+            altimeter.startRelativeAltitudeUpdates(to:.main) { [weak self] data,_ in
                 if let data { self?.altitude = data }
             }
         }
         queue.async {
             self.draft = newDraft
+            self.cloud = Cloud(voxel:spacing)
             self.cloud.radius = radius
+            self.useVision = vision && radius != nil && !self.direct
             self.recording = true
+            self.last = -Double.infinity
         }
     }
+
     func discard(done: @escaping () -> Void) {
         busy = true
         queue.async {
@@ -171,122 +281,204 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         }
     }
     private func message(_ text: String) {
-        DispatchQueue.main.async { if self.status != text { self.status = text } }
+        guard lastMessage != text else { return }
+        lastMessage = text
+        DispatchQueue.main.async { self.status = text }
     }
-    func session(_ session: ARSession, didFailWithError error: Error) {
-        recording = false
-        stopped = true
-        message(error.localizedDescription)
-    }
-    func sessionWasInterrupted(_ session: ARSession) {
-        guard draft != nil else { return }
-        stopped = true
-        recording = false
-        DispatchQueue.main.async { self.paused = false }
-        message("Unterbrochen · bisherigen Scan sichern")
-    }
-    func session(_ session: ARSession, didUpdate frame: ARFrame) {
-        guard !stopped, frame.timestamp - last >= (recording ? 0.045 : 0.15) else { return }
-        last = frame.timestamp
-        guard case .normal = frame.camera.trackingState else { message("Langsam bewegen · Tracking sucht"); return }
-        guard !recording || cloud.points.count < Cloud.limit else { message("Punktlimit erreicht · sichern"); return }
-        guard let depth = frame.sceneDepth, let confidence = depth.confidenceMap else { message("Warte auf LiDAR"); return }
 
-        let map = depth.depthMap, image = frame.capturedImage
-        guard CVPixelBufferGetPixelFormatType(image) == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange else {
-            message("Unbekanntes Farbformat"); return
+    func session(_ session: ARSession, didFailWithError error: Error) {
+        queue.async {
+            self.recording = false
+            self.stopped = true
+            self.message(error.localizedDescription)
         }
-        let buffers = [map, confidence, image]
-        var locked = [CVPixelBuffer]()
-        defer { for b in locked { CVPixelBufferUnlockBaseAddress(b, .readOnly) } }
-        for b in buffers {
-            guard CVPixelBufferLockBaseAddress(b, .readOnly) == kCVReturnSuccess else { return }
-            locked.append(b)
+    }
+
+    func sessionWasInterrupted(_ session: ARSession) {
+        queue.async {
+            guard self.draft != nil else { return }
+            self.stopped = true
+            self.recording = false
+            DispatchQueue.main.async { self.paused = false; self.lamp.stop() }
+            self.message("Unterbrochen · bisherigen Scan sichern")
         }
-        guard let z = CVPixelBufferGetBaseAddress(map), let quality = CVPixelBufferGetBaseAddress(confidence),
-              let yPlane = CVPixelBufferGetBaseAddressOfPlane(image, 0),
-              let uv = CVPixelBufferGetBaseAddressOfPlane(image, 1) else { return }
-        let w = CVPixelBufferGetWidth(map), h = CVPixelBufferGetHeight(map)
-        let zw = CVPixelBufferGetBytesPerRow(map), qw = CVPixelBufferGetBytesPerRow(confidence)
-        let yw = CVPixelBufferGetBytesPerRowOfPlane(image, 0), uvw = CVPixelBufferGetBytesPerRowOfPlane(image, 1)
-        let sx = Float(CVPixelBufferGetWidth(image))/Float(w), sy = Float(CVPixelBufferGetHeight(image))/Float(h)
-        let k = frame.camera.intrinsics, pose = frame.camera.transform
-        func depthAt(_ x: Int,_ y: Int) -> Float? {
-            guard quality.load(fromByteOffset: y*qw+x, as: UInt8.self) >= 1 else { return nil }
-            let d = z.load(fromByteOffset: y*zw+x*4, as: Float.self)
-            return (0.2...5).contains(d) ? d : nil
+    }
+
+    private func schedule(time: Double, work: @escaping (Bool) -> Void) {
+        guard slot.wait(timeout:.now()) == .success else { return }
+        queue.async {
+            defer { self.slot.signal() }
+            let state = ProcessInfo.processInfo.thermalState
+            let hot = state == .serious || state == .critical
+            let interval: Double = self.recording ? (hot ? 0.079 : 0.030) : 0.065
+            guard !self.stopped, time-self.last >= interval else { return }
+            self.last = time
+            autoreleasepool { work(hot) }
         }
-        guard recording else {
-            if draft == nil {
-                let readout = depthAt(w/2,h/2).map { String(format: "%.2f m", $0).replacingOccurrences(of: ".", with: ",") }
-                DispatchQueue.main.async { self.distance = readout ?? "Bis 5 m" }
-                message("Bereit")
+    }
+
+    private func show(_ image: DepthSnapshot?, gray: Bool, dark: Bool, time: Double) {
+        let changed = wasGray != gray || wasDark != dark
+        guard changed || (gray && time-lastPreview >= 0.049) else { return }
+        lastPreview = time
+        wasDark = dark
+        wasGray = gray
+        let photo = gray ? image?.preview() : nil
+        DispatchQueue.main.async {
+            if self.dark != dark { self.dark = dark }
+            if self.grayscale != gray { self.grayscale = gray }
+            self.depthImage = photo
+        }
+    }
+
+    func session(_ session: ARSession, didUpdate frame: ARFrame) {
+        let time = frame.timestamp
+        schedule(time:time) { hot in
+            let dim = self.gauge.update(frame:frame)
+            let trackingOK: Bool
+            if case .normal = frame.camera.trackingState { trackingOK = true } else { trackingOK = false }
+            let image = frame.capturedImage
+            let matrix = frame.camera.intrinsics
+            let w = Float(CVPixelBufferGetWidth(image)), h = Float(CVPixelBufferGetHeight(image))
+            let k = SIMD4<Float>(matrix[0].x/w,matrix[1].y/h,(matrix[2].x+0.5)/w,(matrix[2].y+0.5)/h)
+            let gray = dim || self.forceGray
+            // Depth and luminance are evaluated before AR tracking. A missing
+            // visual world map must never disable a valid depth-only scan.
+            guard let data = frame.sceneDepth ?? frame.smoothedSceneDepth,
+                  let depth = DepthSnapshot(depth:data.depthMap,quality:data.confidenceMap,intrinsics:k) else {
+                self.show(nil,gray:gray,dark:dim,time:time)
+                self.message(dim ? "Keine Tiefe · oben „LiDAR S/W“ wählen" : "Warte auf LiDAR")
+                return
             }
+            var input: FrameInput?
+            if let quality = data.confidenceMap, !gray {
+                input = FrameInput(depth:data.depthMap,confidence:quality,color:image,intrinsics:matrix)
+            }
+            self.show(depth,gray:gray || input == nil,dark:dim,time:time)
+            self.process(depth:depth,input:input,ar:frame.camera.transform,reliable:trackingOK,time:time,hot:hot)
+        }
+    }
+
+    private func receiveDirect(_ data: AVDepthData, time: Double) {
+        schedule(time:time) { hot in
+            let metric = data.converting(toDepthDataType:kCVPixelFormatType_DepthFloat32)
+            guard let camera = metric.cameraCalibrationData ?? data.cameraCalibrationData else {
+                self.message("LiDAR-Kalibrierung fehlt · „Auto“ wählen")
+                return
+            }
+            let m = camera.intrinsicMatrix
+            let w = Float(camera.intrinsicMatrixReferenceDimensions.width)
+            let h = Float(camera.intrinsicMatrixReferenceDimensions.height)
+            let k = SIMD4<Float>(m[0].x/w,m[1].y/h,(m[2].x+0.5)/w,(m[2].y+0.5)/h)
+            guard let depth = DepthSnapshot(depth:metric.depthDataMap,quality:nil,intrinsics:k) else {
+                self.message("Warte auf Tiefendaten")
+                return
+            }
+            self.show(depth,gray:true,dark:false,time:time)
+            self.process(depth:depth,input:nil,ar:nil,reliable:false,time:time,hot:hot)
+        }
+    }
+
+    private func process(depth: DepthSnapshot, input: FrameInput?, ar: simd_float4x4?,
+                         reliable: Bool, time: Double, hot: Bool) {
+        guard depth.value.count >= 80 else {
+            message("Zu wenig Tiefe · 20 cm bis 5 m Abstand")
             return
         }
-        func local(_ x: Int,_ y: Int,_ d: Float) -> V {
-            let u = (Float(x)+0.5)*sx-0.5, v = (Float(y)+0.5)*sy-0.5
-            return V((u-k[2].x)*d/k[0].x, (k[2].y-v)*d/k[1].y, -d)
-        }
-        if origin == nil {
-            let back = V(pose[2].x, 0, pose[2].z)
-            guard simd_length(back) > 0.05 else { message("Kamera etwas anheben"); return }
-            let axis = simd_normalize(back)
-            let base = simd_float4x4(columns: (SIMD4(axis.z,0,-axis.x,0), SIMD4(0,1,0,0), SIMD4(axis,0), pose[3]))
-            if cloud.radius != nil {
-                guard let d = depthAt(w/2,h/2) else { message("Objekt im Fadenkreuz erfassen"); return }
-                let firstPose: simd_float4x4 = simd_mul(base.inverse, pose)
-                let hit: SIMD4<Float> = simd_mul(firstPose, SIMD4<Float>(local(w/2,h/2,d), 1))
-                cloud.target = V(hit.x,hit.y,hit.z)
+        if draft == nil {
+            if time-lastRender > 0.18 {
+                lastRender = time
+                let readout = depth.center.map { String(format:"%.2f m",simd_length($0)).replacingOccurrences(of:".",with:",") }
+                DispatchQueue.main.async { self.distance = readout ?? "Bis 5 m" }
             }
-            origin = base
+            message("Bereit")
+            return
         }
-        guard let base = origin else { return }
-        let transform = base.inverse * pose
-        func color(_ x: Int,_ y: Int) -> SIMD3<UInt8> {
-            let i = Int((Float(x)+0.5)*sx), j = Int((Float(y)+0.5)*sy)
-            let l = Float(yPlane.load(fromByteOffset: j*yw+i, as: UInt8.self))
-            let offset = j/2*uvw+i/2*2
-            let cb = Float(uv.load(fromByteOffset: offset, as: UInt8.self))-128
-            let cr = Float(uv.load(fromByteOffset: offset+1, as: UInt8.self))-128
-            func byte(_ f: Float) -> UInt8 { UInt8(clamping: Int(f.rounded())) }
-            return SIMD3(byte(l+1.402*cr),byte(l-0.344136*cb-0.714136*cr),byte(l+1.772*cb))
+        guard cloud.points.count < Cloud.limit else { message("Punktlimit erreicht · sichern"); return }
+        if cloud.radius != nil && cloud.target == nil && depth.center == nil {
+            message("Objekt im Fadenkreuz erfassen")
+            return
         }
-        for y in stride(from: 0, to: h, by: 2) {
-            for x in stride(from: 0, to: w, by: 2) {
-                guard let d = depthAt(x,y) else { continue }
-                let p = local(x,y,d)
-                guard simd_length_squared(p) <= 25 else { continue }
-                let q: SIMD4<Float> = simd_mul(transform, SIMD4<Float>(p, 1))
-                cloud.insert(V(q.x,q.y,q.z), color: color(x,y))
+        guard let pose = tracking.next(depth:depth,time:time,ar:reliable ? ar : nil,motion:motion.reading(at:time)) else {
+            message("Zu wenig Struktur · zurück zur letzten Ecke")
+            return
+        }
+        let transform = pose.camera
+        if cloud.radius != nil && cloud.target == nil, let center = depth.center {
+            let hit: SIMD4<Float> = simd_mul(transform,SIMD4<Float>(center,1))
+            cloud.target = V(hit.x,hit.y,hit.z)
+        }
+        guard recording else { return }
+        let before = cloud.points.count
+        var method = "LiDAR S/W"
+        var mask: ObjectMask?
+        if let input {
+            if let target = cloud.target, useVision, !hot {
+                mask = foreground.current(image:input.color,time:time,toCamera:transform.inverse,
+                                          intrinsics:input.k,target:target)
+                if maskStart == nil { maskStart = time }
+                if mask == nil && time-(maskStart ?? time)<0.45 {
+                    message("Objekt wird erkannt …")
+                    return
+                }
             }
+            let step = hot ? 2 : 1
+            if projector?.merge(input,toScan:transform,stride:step,mask:mask,into:cloud) == true {
+                method = "Metal"
+            } else if input.mergeCPU(toScan:transform,step:step,mask:mask,into:cloud) {
+                method = "CPU"
+            } else {
+                depth.merge(into:cloud,pose:transform,scratch:&scratch)
+            }
+        } else {
+            depth.merge(into:cloud,pose:transform,scratch:&scratch)
         }
-        if sampleTime == 0 { sampleTime = frame.timestamp }
-        sampleCount += 1
-        let window = frame.timestamp - sampleTime
+        if !pose.viaAR { method = "LiDAR · ICP" }
+        if sampleTime == 0 { sampleTime = time }
+        else { sampleCount += 1 }
+        let window = time-sampleTime
         if window >= 1 {
             let hz = Int((Double(sampleCount)/window).rounded())
-            DispatchQueue.main.async { self.performance = "LiDAR · \(hz) Hz" }
+            let text = method+" · \(hz) Hz"
+            DispatchQueue.main.async { self.performance = text }
             sampleCount = 0
-            sampleTime = frame.timestamp
+            sampleTime = time
         }
         let n = cloud.points.count
-        message(n == 0 ? "Kein gültiger Messpunkt" : "Aufnahme · bis 5 m")
-        guard n > shown else { return }
-        let batch = Array(cloud.points[shown..<n])
-        if journalOK {
-            do { try draft?.append(batch) }
+        if n == 0 { message("Kein Messpunkt im Ausschnitt") }
+        else if hot { message("iPhone warm · Leistung angepasst") }
+        else if let alignment = pose.alignment {
+            let value = Int((alignment.overlap*100).rounded())
+            message("LiDAR-Abgleich · \(value) % Überlappung")
+        } else if mask != nil { message("Objekt erkannt · bis 5 m") }
+        else { message(input == nil ? "LiDAR in S/W · nah hell, fern dunkel" : "Aufnahme · bis 5 m") }
+        if n > before && journalOK {
+            do { try draft?.append(Array(cloud.points[before..<n])) }
             catch {
                 journalOK = false
                 DispatchQueue.main.async { self.error = "Zwischenspeichern fehlgeschlagen. Bitte Scan stoppen und Speicher überprüfen." }
             }
         }
-        let mesh = geometry(batch)
-        shown = n
+        guard n > 0, before == 0 || time-lastRender >= 0.075 else { return }
+        lastRender = time
+        let batch = cloud.points[chunkStart..<n]
+        let object = batch.isEmpty ? nil : geometry(batch)
+        let seal = batch.count >= 24_000
+        if seal { chunkStart = n }
+        let visual: simd_float4x4 = ar.map { simd_mul($0,transform.inverse) } ?? matrix_identity_float4x4
+        let fx = depth.k.x
         DispatchQueue.main.async {
-            let node = SCNNode(geometry: mesh)
-            node.simdTransform = base
-            self.view.scene.rootNode.addChildNode(node)
+            if self.direct {
+                let upright = simd_float4x4(columns:(SIMD4(0,1,0,0),SIMD4(-1,0,0,0),SIMD4(0,0,1,0),SIMD4(0,0,0,1)))
+                self.depthView.pointOfView?.simdTransform = simd_mul(transform,upright)
+                self.depthView.pointOfView?.camera?.fieldOfView = CGFloat(2*atan(0.5/Double(fx))*180/Double.pi)
+            } else { self.cloudRoot.simdTransform = visual }
+            if let object {
+                let node = self.currentChunk ?? SCNNode()
+                node.geometry = object
+                if node.parent == nil { self.cloudRoot.addChildNode(node) }
+                self.currentChunk = seal ? nil : node
+            }
             self.count = n
         }
     }

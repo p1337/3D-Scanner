@@ -81,8 +81,8 @@ struct Library: View {
 
 struct Live: UIViewRepresentable {
     let scanner: Scanner
-    func makeUIView(context: Context) -> ARSCNView { scanner.view }
-    func updateUIView(_ uiView: ARSCNView, context: Context) {}
+    func makeUIView(context: Context) -> SCNView { scanner.view }
+    func updateUIView(_ uiView: SCNView, context: Context) {}
 }
 
 struct ScannerHome: View {
@@ -133,27 +133,51 @@ struct Capture: View {
     @AppStorage("roomMode") private var room = false
     @State private var options = false
     @State private var discard = false
+    @AppStorage("directLiDAR") private var direct = false
+    @AppStorage("forceGray") private var forceGray = false
+    @AppStorage("scanSpacing") private var spacing = 0.01
+    @AppStorage("subjectVision") private var useVision = true
+    @AppStorage("lampLevel") private var level = 0.5
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         ZStack {
             Live(scanner: scanner).ignoresSafeArea()
+            if scanner.grayscale && !scanner.pointsOnly, let image = scanner.depthImage {
+                GeometryReader { geo in
+                    Image(uiImage:image).resizable().scaledToFill()
+                        .frame(width:geo.size.width,height:geo.size.height).clipped()
+                }.ignoresSafeArea().allowsHitTesting(false)
+            }
             ViewfinderShade()
             ScanControls(active: scanner.active, paused: scanner.paused, pointsOnly: scanner.pointsOnly,
                          room: room, ready: scanner.active || scanner.ready,
                          title: scanner.name ?? "RaumScan",
                          status: scanner.hint,
                          distance: scanner.active ? "\(scanner.count.formatted()) Punkte" : scanner.distance,
-                         info: scanner.active ? scanner.performance : "LiDAR · 5 m",
+                         info: scanner.active ? scanner.performance : (scanner.grayscale ? "LiDAR S/W · 5 m" : "LiDAR · 5 m"),
                          primary: shutter, left: {
                 if scanner.active { scanner.togglePause() } else { openLibrary() }
             }, right: {
                 if scanner.active { scanner.togglePoints() } else { options = true }
             }, select: { room = $0 })
+            VStack {
+                LightBar(scanner:scanner,lamp:scanner.lamp,level:level) {
+                    direct = !scanner.direct
+                    reset()
+                }
+                Spacer()
+            }.padding(.top,49).padding(.horizontal,18)
             if scanner.busy { ProgressView().padding(20).background(.regularMaterial, in: Circle()) }
         }
         .disabled(scanner.busy)
         .onAppear { scanner.prepare() }
         .onDisappear { scanner.close() }
+        .onChange(of:phase) { _, state in
+            if state == .background { scanner.lamp.stop() }
+            if state == .active && scanner.permissionDenied { reset() }
+        }
+        .onChange(of:forceGray) { _, value in scanner.setGray(value) }
         .sheet(isPresented: $options) {
             NavigationStack {
                 Form {
@@ -165,6 +189,21 @@ struct Capture: View {
                         }.pickerStyle(.segmented)
                     } header: { Text("Objekt") } footer: {
                         Text("Der Radius beginnt am anvisierten Punkt. Wähle genug Platz für die Rückseite. Im Raummodus gilt nur die Reichweite von 5 m.")
+                    }
+                    Section("Licht und Aufnahme") {
+                        Picker("Lichtstärke",selection:$level) {
+                            Text("20 %").tag(0.2)
+                            Text("50 %").tag(0.5)
+                            Text("100 %").tag(1.0)
+                        }.pickerStyle(.segmented)
+                        Toggle("Immer S/W-Tiefenbild",isOn:$forceGray).disabled(scanner.direct)
+                        Toggle("Objekt mit Vision freistellen",isOn:$useVision).disabled(room || scanner.direct)
+                        Picker("Punktabstand",selection:$spacing) {
+                            Text("5 mm").tag(0.005)
+                            Text("10 mm").tag(0.01)
+                            Text("20 mm").tag(0.02)
+                        }.pickerStyle(.segmented)
+                        Text("Im Dunkeln zeigt Auto die Tiefe in Graustufen. „LiDAR S/W“ nutzt den Tiefensensor direkt. Langsam an Kanten entlang bewegen. Eine einzelne glatte Fläche gibt zu wenig Halt.").font(.footnote)
                     }
                     Section("Sensoren") {
                         LabeledContent("Standort", value: scanner.accuracy.map { "± \(Int($0)) m" } ?? "Nicht verfügbar")
@@ -185,7 +224,7 @@ struct Capture: View {
 
     private func shutter() {
         if !scanner.active {
-            scanner.start(radius: room ? nil : Float(radius))
+            scanner.start(radius:room ? nil : Float(radius),spacing:Float(spacing),vision:useVision)
         } else if scanner.count == 0 {
             discard = true
         } else { scanner.save(done: completed) }

@@ -19,13 +19,13 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_NSCameraUsageDescription: Die Kamera liefert Farben und Positionen für deinen LiDAR-Scan.
-        INFOPLIST_KEY_NSMotionUsageDescription: Der Luftdrucksensor ergänzt die relative Höhenänderung während des Scans.
+        INFOPLIST_KEY_NSMotionUsageDescription: Bewegungssensoren stabilisieren den LiDAR-Scan. Der Luftdrucksensor erfasst die Höhenänderung.
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Speichert den ungefähren Standort lokal beim Projekt.
         INFOPLIST_KEY_NSLocationDefaultAccuracyReduced: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
-        MARKETING_VERSION: "0.1.0"
+        MARKETING_VERSION: "0.2.0"
         CURRENT_PROJECT_VERSION: 1
 schemes:
   RaumScan:
