@@ -90,11 +90,13 @@ struct Capture: View {
         _scanner = StateObject(wrappedValue:Scanner(forceDirect:forceDirect))
     }
     @AppStorage("objectRadius") private var radius = 1.0
+    @AppStorage("autoPhotoTexture") private var autoPhotoTexture=true
     @AppStorage("alignRoomAxes") private var alignRoom=true
     @AppStorage("roomMode") private var room = true
     @AppStorage("personMask") private var person=false
     @AppStorage("scanRange") private var range=5.0
     @AppStorage("minDepthQuality") private var minimum=1
+    @AppStorage("scanCoverStyle") private var coverStyle=CoverStyle.quality
     @AppStorage("liveCoverage") private var coverage=true
     @State private var options = false
     @State private var guidance = false
@@ -119,11 +121,11 @@ struct Capture: View {
         room ? .room:person && !scanner.direct ? .person:.object
     }
     private func configure() {
-        scanner.configure(range:Float(range),minimum:minimum,coverage:coverage)
+        scanner.configure(range:Float(range),minimum:minimum,coverage:coverage,style:coverStyle.rawValue)
     }
     private var adjustments:AnyView {
         if scanner.active {
-            return AnyView(ScanStatus(scanner:scanner,coverage:$coverage,subject:subject,range:range))
+            return AnyView(ScanStatus(scanner:scanner,coverage:$coverage,style:$coverStyle,subject:subject,range:range))
         }
         let mode=Binding<ScanSubject>(get:{subject},set:{ value in
             room=value == .room
@@ -152,7 +154,7 @@ struct Capture: View {
                         .frame(width:geo.size.width,height:geo.size.height).clipped()
                 }.ignoresSafeArea().allowsHitTesting(false)
             }
-            if !scanner.pointsOnly,let overlay=scanner.overlayImage, !scanner.active || (coverage && !scanner.paused) {
+            if !scanner.pointsOnly,let overlay=scanner.overlayImage, !scanner.active || coverage {
                 GeometryReader { geo in
                     Image(uiImage:overlay).resizable().scaledToFill()
                         .frame(width:geo.size.width,height:geo.size.height).clipped()
@@ -238,6 +240,7 @@ struct Capture: View {
         .onChange(of:range) { _,_ in configure() }
         .onChange(of:minimum) { _,_ in configure() }
         .onChange(of:coverage) { _,_ in configure() }
+        .onChange(of:coverStyle) { _,_ in configure() }
         .onChange(of:map) { _, enabled in scanner.setOverview(enabled && orbitOverview) }
         .onChange(of:orbitOverview) { _, enabled in scanner.setOverview(map && enabled) }
         .onDisappear { scanner.close() }
@@ -270,7 +273,12 @@ struct Capture: View {
                 }
                 Section {
                     Toggle("Abdeckung farbig anzeigen",isOn:$coverage)
-                    if coverage {CoverageKey()}
+                    if coverage {
+                        Picker("Einfärbung",selection:$coverStyle) {
+                            ForEach(CoverStyle.allCases,id:\.self) {Text($0.name).tag($0)}
+                        }.pickerStyle(.segmented)
+                        CoverageKey(style:coverStyle)
+                    }
                 } header:{Text("Darstellung")} footer:{
                     Text("Die Punktwolke und das 3D-Modell entstehen automatisch. Splats kannst du danach separat berechnen. Die Anzeige verändert keine Exportfarben.")
                 }
@@ -329,6 +337,8 @@ struct Capture: View {
                     Text("Im Dunkeln zeigt Auto die Tiefe in Graustufen. „LiDAR S/W“ nutzt den Tiefensensor direkt. Langsam an Kanten entlang bewegen. Eine einzelne glatte Fläche gibt zu wenig Halt.").font(.footnote)
                 }
                 Section {
+                    Toggle("Fototextur nach Stopp",isOn:$autoPhotoTexture)
+                        .disabled(scanner.direct)
                     Picker("Bilder pro Sekunde",selection:$frequency) {
                         Text("Manuell").tag(0)
                         Text("1 / s").tag(1)
@@ -450,6 +460,8 @@ struct Editor: View {
     @State private var retained = false
     @State private var surface: ScanModel?
     @State private var viewingMesh = false
+    @AppStorage("autoPhotoTexture") private var autoPhotoTexture=true
+    @State private var showTools=false
     @State private var movieProgress: Double?
     @State private var printSheet = false
     @State private var filmSheet=false
@@ -488,7 +500,7 @@ struct Editor: View {
         revision = UUID()
         note = ""
     }
-    func export(_ format: ScanExport, fusion: Bool? = nil) {
+    func export(_ format: ScanExport, fusion: Bool? = nil,afterScan:Bool=false) {
         guard !busy && !visible.isEmpty else { return }
         busy = true
         note = ""
@@ -542,7 +554,23 @@ struct Editor: View {
                         }
                         #endif
                         viewingMesh = true
-                        revision = UUID()
+                        if afterScan && autoPhotoTexture && snapshot.usedFrameCount>0 && model.photoCount==0 {
+                            // Make the fast surface interactive immediately. A
+                            // missing RGB image must never invalidate a scan.
+                            do {try await texture(model,snapshot)}
+                            catch PhotoPaintError.noRGB {}
+                            catch PhotoPaintError.noCoverage {}
+                            catch is CancellationError {note="Modell mit Punktfarben behalten"}
+                            catch {note="Punktfarben behalten · "+error.localizedDescription}
+                        }
+                        #if targetEnvironment(simulator) && DEBUG
+                        if Fixture.mode=="quickResult" {
+                            guard let surface,surface.photoCount>0,retained else {
+                                throw RecordIssue.corrupt
+                            }
+                            Fixture.report("One stop · \(snapshot.count) points · \(surface.triangles) faces · \(surface.photoCount) photos baked · \(surface.photoCoverage) % · reloadable")
+                        }
+                        #endif
                         return
                     }
                     let url: URL
@@ -598,36 +626,45 @@ struct Editor: View {
                     try Task.checkCancellation()
                     file = SharedFile(url:url)
                 }
-            } catch is CancellationError { note = "Export abgebrochen" }
-            catch { note = error.localizedDescription }
+            } catch is CancellationError { note = format == .preview ? "Punktwolke bleibt gesichert":"Export abgebrochen" }
+            catch {
+                note = error.localizedDescription
+                #if targetEnvironment(simulator) && DEBUG
+                if ["finish","quickResult"].contains(Fixture.mode ?? "") {Fixture.report(note,error:true)}
+                #endif
+            }
         }
     }
 
-    private func applyPhotos(_ model: ScanModel) {
-        guard !busy, model.photoCount==0 else { return }
-        let snapshot = project
-        busy = true
-        activity = "Kamerafotos auf die Oberfläche übertragen"
-        note = ""
-        movieProgress = 0
-        operation = Task { @MainActor in
-            defer { busy = false; operation = nil; movieProgress = nil }
-            let work = Task.detached(priority:.userInitiated) {
-                let painted = try ScanModel(painting:model,project:snapshot) { value in
-                    Task { @MainActor in if busy { movieProgress = value } }
+    @MainActor private func texture(_ model:ScanModel,_ snapshot:Project) async throws {
+        activity="Fototextur"
+        movieProgress=0
+        let work=Task.detached(priority:.userInitiated) {
+            let painted=try ScanModel(painting:model,project:snapshot) { value in
+                Task { @MainActor in
+                    if busy && project.id==snapshot.id {movieProgress=value}
                 }
-                try Task.checkCancellation()
-                return (painted,painted.remember(snapshot))
             }
-            do {
-                let result = try await withTaskCancellationHandler(operation:{ try await work.value },onCancel:{ work.cancel() })
-                try Task.checkCancellation()
-                surface = result.0
-                retained = result.1
-                viewingMesh = true
-                revision = UUID()
-            } catch is CancellationError { note = "Fototextur abgebrochen" }
-            catch { note = error.localizedDescription }
+            try Task.checkCancellation()
+            return (painted,painted.remember(snapshot))
+        }
+        let result=try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
+        try Task.checkCancellation()
+        guard snapshot.id==project.id else {throw CancellationError()}
+        surface=result.0
+        retained=result.1
+        viewingMesh=true
+    }
+    private func applyPhotos(_ model: ScanModel) {
+        guard !busy,model.photoCount==0 else {return}
+        let snapshot=project
+        busy=true
+        note=""
+        operation=Task { @MainActor in
+            defer {busy=false;operation=nil;movieProgress=nil}
+            do {try await texture(model,snapshot)}
+            catch is CancellationError {note="Fototextur abgebrochen"}
+            catch {note=error.localizedDescription}
         }
     }
 
@@ -635,7 +672,7 @@ struct Editor: View {
         Picker("Ansicht",selection: Binding(get: { viewingMesh ? 1 : 0 }, set: { mode in
             if mode==2 { splats = true }
             else if mode==1 { export(.preview) }
-            else { viewingMesh = false; revision = UUID() }
+            else { viewingMesh = false }
         })) {
             Text("Punktwolke").tag(0)
             Text("3D-Modell").tag(1)
@@ -694,33 +731,38 @@ struct Editor: View {
 
     private var exportMenu: some View {
         Menu {
-            Button("RaumScan-Projekt teilen",systemImage:"shippingbox") {shareProject=true}
-            if (project.frameCount ?? 0) > 0 {
-                Button("Einzelbilder und Tiefen",systemImage:"photo.on.rectangle") { pictures = true }
-            }
-            Button("Messketten · CSV / DXF",systemImage:"ruler") { surveying = true }
-            Button("Fläche prüfen · PDF, E57 und CSV",systemImage:"square.grid.3x3") { checkingSurface = true }
-            Button("Grundriss und Schnitt · PDF / DXF",systemImage:"square.split.2x2") { plan = true }
-            Button("3D-Druck · 3MF und STL",systemImage:"printer.fill") { printSheet = true }
-            Section("3D-Modell") {
-                Button("Gaussian Splatting · PLY / SPLAT",systemImage:"sparkles") { splats = true }
-                Button("USDZ · Apple AR",systemImage:"arkit") { export(.usdz) }
-                Button("GLB · glTF 2.0",systemImage:"cube.fill") { export(.glb) }
-                Button("IFC4 · 3D-Referenz für BIM",systemImage:"building.2") { export(.ifc) }
-                Button("OBJ · ZIP mit Textur",systemImage:"archivebox") { export(.obj) }
+            Section {
+                Button("USDZ · direkt teilen",systemImage:"arkit") {export(.usdz)}
                 if project.usedFrameCount>=2 {
                     Button("MP4 · Kamerafahrt",systemImage:"film") {filmSheet=true}
                 }
-                Button("MP4 · 360°-Video", systemImage:"video") { export(.video) }
+                Button("MP4 · 360°-Video",systemImage:"video") {export(.video)}
+                Button("3D-Druck · 3MF und STL",systemImage:"printer.fill") {printSheet=true}
+                Button("Grundriss · PDF, DXF und IFC",systemImage:"square.split.2x2") {plan=true}
             }
-            Section("Punktwolke") {
-                Button("E57 · ReCap / Revit") { export(.e57) }
-                Button("PTS · ReCap / Revit") { export(.pts) }
-                Button("PLY · RGB") { export(.ply) }
+            Menu("Weitere 3D-Formate",systemImage:"cube") {
+                Button("GLB · glTF 2.0",systemImage:"cube.fill") {export(.glb)}
+                Button("OBJ · ZIP mit Textur",systemImage:"archivebox") {export(.obj)}
+                Button("IFC4 · 3D-Referenz für BIM",systemImage:"building.2") {export(.ifc)}
+                Button("Gaussian Splatting · PLY / SPLAT",systemImage:"sparkles") {splats=true}
             }
-        } label: {
-            Label("Exportieren",systemImage:"square.and.arrow.up").frame(maxWidth:.infinity)
-        }.buttonStyle(.borderedProminent).controlSize(.large).disabled(visible.isEmpty)
+            Menu("Punktwolke",systemImage:"circle.grid.3x3") {
+                Button("E57 · ReCap / Revit") {export(.e57)}
+                Button("PTS · ReCap / Revit") {export(.pts)}
+                Button("PLY · RGB") {export(.ply)}
+            }
+            Menu("Messungen",systemImage:"ruler") {
+                Button("Messketten · CSV / DXF") {surveying=true}
+                Button("Fläche prüfen · PDF, E57 und CSV") {checkingSurface=true}
+            }
+            Section {
+                if (project.frameCount ?? 0)>0 {
+                    Button("Einzelbilder und Tiefen",systemImage:"photo.on.rectangle") {pictures=true}
+                }
+                Button("RaumScan-Projekt teilen",systemImage:"shippingbox") {shareProject=true}
+            }
+        } label: { actionTile("Teilen","square.and.arrow.up",highlight:true) }
+        .menuOrder(.fixed)
     }
 
     private func tool(_ title: String,_ symbol: String,_ detail: String,_ action: @escaping () -> Void) -> some View {
@@ -765,7 +807,7 @@ struct Editor: View {
                measurement:$measurement,voxel:project.voxelSize ?? 0.01,
                style:showQuality ? .coverage:.original,fitView:true,hideBacks:hideBacks)
             .id(revision)
-            .frame(height:342).clipShape(RoundedRectangle(cornerRadius:20))
+            .frame(maxWidth:.infinity,maxHeight:.infinity).clipShape(RoundedRectangle(cornerRadius:20))
             .overlay(alignment:.topLeading) {
                 if !viewingMesh {
                     Button {hideBacks.toggle()} label:{
@@ -786,40 +828,48 @@ struct Editor: View {
                 }
             }
             .overlay(alignment:.topTrailing) {
-                Button { surveying = true } label: {
-                    Image(systemName:"arrow.up.left.and.arrow.down.right").font(.subheadline.bold())
-                        .frame(width:44,height:44).background(.black.opacity(0.58),in:Circle())
-                }.foregroundStyle(.white).padding(10).accessibilityLabel("Vollbild und 3D-Messung")
+                if !busy {
+                    Button { export(.ar) } label: {
+                        Image(systemName:"arkit").font(.title3.bold())
+                            .frame(width:44,height:44).background(.black.opacity(0.58),in:Circle())
+                    }.foregroundStyle(.white).padding(10).accessibilityLabel("USDZ in AR ansehen")
+                }
             }
             .overlay(alignment:.bottomLeading) {
-                Text("\(visible.count.formatted()) Punkte")
+                Text(viewingMesh && surface != nil ? "\(surface?.triangles.formatted() ?? "") Dreiecke":"\(visible.count.formatted()) Punkte")
                     .font(.caption.monospacedDigit().weight(.medium))
                     .padding(.horizontal,11).padding(.vertical,7)
                     .background(.black.opacity(0.62),in:Capsule()).padding(10).allowsHitTesting(false)
             }
     }
 
-    private var primaryActions: some View {
-        HStack(spacing:10) {
+    private func actionTile(_ title:String,_ symbol:String,highlight:Bool=false) -> some View {
+        VStack(spacing:6) {
+            Image(systemName:symbol).font(.system(size:20,weight:.medium)).frame(height:24)
+            Text(title).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.72)
+        }.frame(maxWidth:.infinity,minHeight:65)
+            .foregroundStyle(highlight ? Color.black:Color.white)
+            .background(highlight ? Color.mint:Color.white.opacity(0.085),in:RoundedRectangle(cornerRadius:17))
+            .contentShape(Rectangle())
+    }
+    private var primaryActions:some View {
+        HStack(spacing:7) {
+            Button {showTools.toggle()} label:{
+                actionTile(showTools ? "Zurück":"Werkzeuge",showTools ? "chevron.down":"slider.horizontal.3")
+            }
+            Button {surveying=true} label:{actionTile("Messen","ruler")}
+            if (project.frameCount ?? 0)>0 {
+                Button {pictures=true} label:{actionTile("Bilder","photo.on.rectangle")}
+            } else {
+                Button {alignment=true} label:{actionTile("Ausrichten","move.3d")}
+            }
             exportMenu
-            Button { export(.ar) } label: {
-                Label("AR",systemImage:"arkit")
-            }.buttonStyle(.bordered).controlSize(.large).accessibilityLabel("USDZ in Quick Look öffnen")
-        }
+        }.buttonStyle(.plain)
     }
 
-    var body: some View {
+    private var details:some View {
         ScrollView {
             VStack(spacing:14) {
-                if loading { ProgressView("Projekt öffnen …").frame(height:340) }
-                if !visible.isEmpty {
-                    displayMode
-                    sceneCard
-                    if showQuality && !viewingMesh {CoverageKey()}
-                    Text(measurement).font(.footnote.monospacedDigit()).foregroundStyle(.mint)
-                    primaryActions
-                }
-                if !note.isEmpty { Text(note).font(.footnote).foregroundStyle(.orange) }
                 if viewingMesh, let surface { meshInfo(surface) }
                 else if project.usedFrameCount>=2 && !visible.isEmpty { fusionButton }
                 if !visible.isEmpty { toolbox }
@@ -916,8 +966,53 @@ struct Editor: View {
                 }
                 Text("Für Revit zuerst E57 oder PTS in ReCap indexieren. Maßstab in Metern, Z nach oben.").font(.footnote).foregroundStyle(.secondary)
 
-            }.padding()
-        }.navigationTitle(project.name).navigationBarTitleDisplayMode(.inline)
+            }.padding(4)
+        }.scrollIndicators(.visible)
+    }
+    private var progressStrip:some View {
+        HStack(spacing:12) {
+            if movieProgress==nil {ProgressView().tint(.mint)}
+            VStack(alignment:.leading,spacing:6) {
+                HStack {
+                    Text(activity).font(.subheadline.weight(.medium)).lineLimit(2)
+                    Spacer(minLength:4)
+                    if let movieProgress {Text(movieProgress,format:.percent.precision(.fractionLength(0))).font(.caption.monospacedDigit())}
+                }
+                if let movieProgress {ProgressView(value:movieProgress).tint(.mint)}
+            }
+            Button {operation?.cancel()} label:{Image(systemName:"xmark.circle.fill").font(.title2).frame(width:44,height:44)}
+                .accessibilityLabel("Abbrechen")
+        }.padding(.horizontal,15).frame(minHeight:65)
+            .background(.white.opacity(0.085),in:RoundedRectangle(cornerRadius:16))
+    }
+    private var canvas:some View {
+        GeometryReader { geo in
+            VStack(spacing:10) {
+                if loading {
+                    ProgressView("Projekt öffnen …").frame(maxWidth:.infinity,maxHeight:.infinity)
+                } else if visible.isEmpty {
+                    if points.isEmpty {
+                        ContentUnavailableView("Keine Punkte",systemImage:"cube.transparent")
+                    } else {details}
+                } else {
+                    displayMode.disabled(busy)
+                    sceneCard.frame(height:showTools ? max(150,geo.size.height*0.34):nil)
+                    if showQuality && !viewingMesh {CoverageKey()}
+                    if !note.isEmpty {
+                        Text(note).font(.footnote).foregroundStyle(.orange).lineLimit(3).multilineTextAlignment(.center)
+                    } else if measurement != "Zwei Punkte für den Abstand antippen" {
+                        Text(measurement).font(.footnote.monospacedDigit()).foregroundStyle(.mint)
+                    }
+                    if showTools {details.disabled(busy || storage.working)}
+                    if busy {progressStrip}
+                    else {primaryActions}
+                }
+            }.frame(maxWidth:.infinity,maxHeight:.infinity).padding(.horizontal,12).padding(.bottom,8)
+        }
+    }
+
+    var body: some View {
+        canvas.navigationTitle(project.name).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Button("Umbenennen",systemImage:"pencil") {
                 newName = project.name
@@ -939,23 +1034,13 @@ struct Editor: View {
                 } catch { note = error.localizedDescription }
             }
         }
-        .disabled(busy || storage.working)
-        .overlay {
-            if busy {
-                VStack(spacing:16) {
-                    if let movieProgress { ProgressView(value: movieProgress).frame(width:200) }
-                    else { ProgressView() }
-                    Text(activity).font(.subheadline)
-                    Button("Abbrechen",role:.cancel) { operation?.cancel() }
-                }.padding(24).background(.regularMaterial,in:RoundedRectangle(cornerRadius:20))
-            }
-        }
         .onDisappear { operation?.cancel() }
         .task(id:project.id) {
             // Returning from full-screen measurement or Quick Look must
             // preserve the current surface, crop, camera and view mode.
             guard loadedID != project.id else { return }
             let input = project
+            showTools=false
             loading = true
             visible = []
             points = []
@@ -979,7 +1064,7 @@ struct Editor: View {
                 }
                 if buildMesh && !visible.isEmpty && surface==nil {
                     buildMesh=false
-                    export(.preview,fusion:false)
+                    export(.preview,fusion:false,afterScan:true)
                 }
             } catch { note = error.localizedDescription }
             loading = false

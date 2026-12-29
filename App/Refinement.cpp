@@ -177,6 +177,7 @@ struct Map {
     bool adaptive;
     int limit;
     int minimum=1;
+    int displayMode=0;
     V center,low,high;
     float radius=0;
     bool box=false;
@@ -408,6 +409,65 @@ struct Map {
         if(s.seen<255)s.seen++;
         stats.updated++;
     }
+    void paint(uint8_t *dst,const Obs& o,int grade) const {
+        // Preserve the camera image through the unmeasured part of the frame.
+        // RGB here is display-only, entirely independent of the stored point.
+        const V n=o.n;
+        const float illumination=std::clamp(0.58f+n.dot({-0.44f,0.33f,0.835f})*0.52f,0.39f,1.08f);
+        V color;
+        if(displayMode==1) {
+            // Metric distance stays comparable on subsequent passes. Moving
+            // towards a subject gradually reveals the near, warm end.
+            float t=std::clamp((o.range-0.22f)/std::max(0.16f,range-0.22f),0.f,1.f);
+            const V palette[]={{255,58,150},{181,69,250},{77,98,255},{29,206,254},{37,242,181}};
+            float u=(t*0.55f+std::sqrt(t)*0.45f)*4;
+            int k=std::min(3,int(u));
+            color=palette[k]+(palette[k+1]-palette[k])*(u-k);
+            dst[3]=o.surface ? (grade==3 ? 174:153):98;
+        } else if(displayMode==2) {
+            color={125+111*n.x,134+112*n.y,145+104*std::max(0.f,n.z)};
+            dst[3]=o.surface ? 173:65;
+        } else {
+            if(grade==1) {color={255,170,40};dst[3]=112;}
+            else if(grade==2) {color={37,146,255};dst[3]=126;}
+            else {color={25,243,169};dst[3]=116;}
+        }
+        // Modulate colour rather than alpha so the colour/camera balance
+        // does not change as the phone sweeps across a wall.
+        const auto lit=[&](float x) {return uint8_t(std::clamp(x*illumination+0.5f,0.f,255.f));};
+        dst[0]=lit(color.x);dst[1]=lit(color.y);dst[2]=lit(color.z);
+    }
+    int inspect(const Pose& pose,uint8_t *rgba) const {
+        // During pause, cast the already integrated samples onto the current
+        // depth map. A foreground occluder, hole or turned back never lights up.
+        // Weight only co-visible pixels, not the rectangular sample footprint.
+        std::vector<uint8_t> grades(image.data.size(),0);
+        const int w=image.w,h=image.h;
+        for(const auto& s:records) {
+            if(!s.seen || s.bad) continue;
+            const V p=pose.local(s.p);
+            const int j=image.project(p);
+            if(j<0)continue;
+            const V n=pose.inverseRotate(s.n);
+            if(n.dot(p)>=-0.012f)continue;
+            const int cx=j%w,cy=j/w;
+            const int radius=std::clamp(int(0.5f+0.55f*pitch*image.fx/(-p.z)),0,3);
+            int grade=s.grade();
+            for(int y=std::max(0,cy-radius);y<=std::min(h-1,cy+radius);y++)
+            for(int x=std::max(0,cx-radius);x<=std::min(w-1,cx+radius);x++) {
+                int i=y*w+x;
+                const auto& o=image.data[i];
+                if(grades[i]>=grade || !o.range || (o.surface && n.dot(o.n)<0.48f)) continue;
+                float band=std::min(0.075f,0.010f+0.0040f*sq(o.range));
+                V delta=p-o.p;
+                if(std::abs(delta.z)>band+pitch || std::abs(n.dot(delta))>band)continue;
+                grades[i]=uint8_t(grade);
+            }
+        }
+        int used=0;
+        for(int i=0;i<int(grades.size());i++) if(grades[i]) {paint(rgba+4*i,image.data[i],grades[i]);used++;}
+        return used;
+    }
     RSMapStats integrate(const Pose& pose,bool color,uint8_t *rgba) {
         RSMapStats stats{};
         tick++;
@@ -449,16 +509,17 @@ struct Map {
                 if(records[k].stamp!=tick) update(records[k],o,p,n,color,stats);
             }
             const auto& saved=records[k];
-            const int grade=saved.grade();
+            int grade=saved.grade();
+            // The mapping pass projected the most precise matching observation
+            // into this pixel. Preserve its quality when approaching at a new
+            // angle, even if the current return fell into an adjacent voxel.
+            if(o.ref>=0 && std::abs(o.separation)<0.009f+0.002f*sq(o.range)) {
+                const auto& old=records[o.ref];
+                if(old.seen && !old.bad) grade=std::max(grade,old.grade());
+            }
             stats.used++;
             if(grade==3)stats.confirmed++;
-            if(rgba) {
-                // Unpremultiplied RGBA. A real hole always has zero alpha.
-                uint8_t *dst=rgba+j*4;
-                if(grade==1) {dst[0]=255;dst[1]=170;dst[2]=40;dst[3]=112;}
-                else if(grade==2) {dst[0]=37;dst[1]=146;dst[2]=255;dst[3]=122;}
-                else {dst[0]=25;dst[1]=243;dst[2]=169;dst[3]=104;}
-            }
+            if(rgba) paint(rgba+j*4,o,grade);
         }
         stats.count=int32_t(index.size());stats.pitch=pitch;
         return stats;
@@ -520,6 +581,67 @@ RSMapStats rsMapIntegrate(void *map,RSDepth depth,const float *pose,const void *
         return m.integrate(current,projected!=nullptr,rgba);
     } catch(...) {return failure();}
 }
+void rsMapPaintMode(void *map,int32_t mode) {
+    if(map) static_cast<Map*>(map)->displayMode=std::clamp(int(mode),0,2);
+}
+int32_t rsMapReproject(void *map,RSDepth depth,const float *pose,int32_t step,uint8_t *rgba,int32_t bytes) {
+    if(!map || !depth.owner || !pose || step<1 || step>4 || !rgba)return -1;
+    auto& m=*static_cast<Map*>(map);
+    Pose current(pose);
+    const auto& f=*static_cast<const Frame*>(depth.owner);
+    int size=((f.width+step-1)/step)*((f.height+step-1)/step);
+    if(bytes!=size*4 || !current.rigid()) return -1;
+    std::memset(rgba,0,bytes);
+    try {
+        m.raster(f,current,1,nullptr,step);
+        return m.inspect(current,rgba);
+    } catch(...) {return -1;}
+}
+int32_t rsMapTriangles(const void *map,const uint8_t *rgba,int32_t pixels,
+                       float *vertices,int32_t floats,uint32_t *indices,int32_t capacity) {
+    if(!map || !vertices || !indices || !rgba || pixels<=0 || pixels>1500000 ||
+       floats!=pixels*7 || capacity<0) return -1;
+    const auto& image=static_cast<const Map*>(map)->image;
+    if(pixels!=int(image.data.size())) return -1;
+    static const std::array<float,256> linear=[](){
+        std::array<float,256> lut{};
+        for(int i=0;i<256;i++) {
+            float s=i/255.f;
+            lut[i]=s<=0.04045f ? s/12.92f:std::pow((s+0.055f)/1.055f,2.4f);
+        }
+        return lut;
+    }();
+    for(int i=0;i<pixels;i++) {
+        const auto& p=image.data[i].p;
+        const auto c=rgba+i*4;
+        auto v=vertices+i*7;
+        v[0]=p.x;v[1]=p.y;v[2]=p.z;
+        v[3]=linear[c[0]];v[4]=linear[c[1]];v[5]=linear[c[2]];v[6]=c[3]/255.f;
+    }
+    int n=0;
+    auto triangle=[&](int a,int b,int c) {
+        if(!(rgba[4*a+3] && rgba[4*b+3] && rgba[4*c+3])) return;
+        const V u=image.data[a].p,v=image.data[b].p,w=image.data[c].p;
+        const float far=std::min({u.z,v.z,w.z}),near=std::max({u.z,v.z,w.z});
+        if(near>=-0.04f || near-far>std::min(0.115f,0.012f-0.028f*near)) return;
+        if(n+3<=capacity) {
+            indices[n]=uint32_t(a);indices[n+1]=uint32_t(b);indices[n+2]=uint32_t(c);
+        }
+        n+=3;
+    };
+    int w=image.w;
+    for(int y=0;y<image.h-1;y++) for(int x=0;x<w-1;x++) {
+        int a=y*w+x,b=a+1,c=a+w,d=c+1;
+        if(rgba[a*4+3] && rgba[d*4+3] &&
+           (!rgba[b*4+3] || !rgba[c*4+3] ||
+            std::abs(image.data[a].p.z-image.data[d].p.z)<
+            std::abs(image.data[b].p.z-image.data[c].p.z))) {
+            triangle(a,c,d);triangle(a,d,b);
+        } else {triangle(a,c,b);triangle(c,d,b);}
+    }
+    return n<=capacity?n:-1;
+}
+
 RSMapStats rsMapReplay(void *map,const uint8_t *pixels,int32_t bytes,int32_t w,int32_t h,
                        const float *k,float scale,const float *pose,float *corrected,int32_t align,int32_t gray) {
     if(!map || !pixels || !pose || !k || !corrected || w<8 || h<8 || w>2048 || h>2048 ||

@@ -93,12 +93,31 @@ struct ScanOptions:View {
     }
 }
 
+enum CoverStyle:Int,CaseIterable {
+    case quality,depth,normals
+    var name:String {
+        switch self {case .quality:return "Qualität";case .depth:return "Tiefe";case .normals:return "Flächen"}
+    }
+}
+
 struct CoverageKey:View {
+    var style=CoverStyle.quality
     var body:some View {
         HStack(spacing:10) {
-            dot("Grob",Color(red:1,green:0.67,blue:0.16))
-            dot("Erfasst",Color(red:0.15,green:0.57,blue:1))
-            dot("Bestätigt",Color(red:0.10,green:0.95,blue:0.66))
+            switch style {
+            case .depth:
+                Text("Nah")
+                Capsule().fill(LinearGradient(colors:[.pink,.purple,.indigo,.blue,.cyan,.mint],
+                                              startPoint:.leading,endPoint:.trailing))
+                    .frame(width:104,height:8)
+                Text("Fern")
+            case .normals:
+                Label("Flächenrichtung",systemImage:"move.3d")
+            case .quality:
+                dot("Grob",Color(red:1,green:0.67,blue:0.16))
+                dot("Erfasst",Color(red:0.15,green:0.57,blue:1))
+                dot("Bestätigt",Color(red:0.10,green:0.95,blue:0.66))
+            }
         }.font(.caption2.weight(.semibold))
     }
     private func dot(_ label:String,_ color:Color) -> some View {
@@ -109,22 +128,35 @@ struct CoverageKey:View {
 struct ScanStatus:View {
     @ObservedObject var scanner:Scanner
     @Binding var coverage:Bool
+    @Binding var style:CoverStyle
     let subject:ScanSubject
     let range:Double
     var body:some View {
         VStack(spacing:6) {
             if !scanner.pointsOnly {
+                HStack(spacing:6) {
                 Button {coverage.toggle()} label:{
                     HStack(spacing:9) {
                         Image(systemName:coverage ? "eye.fill":"eye.slash")
                             .foregroundStyle(coverage ? Color.mint:Color.white)
-                        if coverage {CoverageKey()}
+                        if coverage {CoverageKey(style:style)}
                         else {Text("Abdeckung einblenden").font(.caption.bold())}
                     }
                     .padding(.horizontal,14).frame(minHeight:39)
                     .background(Color.black.opacity(0.73),in:Capsule())
                 }.buttonStyle(.plain)
                 .accessibilityLabel(coverage ? "Farbige Abdeckung ausblenden":"Farbige Abdeckung einblenden")
+                if coverage {
+                    Menu {
+                        Picker("Einfärbung",selection:$style) {
+                            ForEach(CoverStyle.allCases,id:\.self) {Text($0.name).tag($0)}
+                        }
+                    } label:{
+                        Image(systemName:"paintpalette").font(.body.weight(.medium))
+                            .frame(width:43,height:43).background(Color.black.opacity(0.73),in:Circle())
+                    }.accessibilityLabel("Einfärbung auswählen")
+                }
+                }
             }
             HStack(spacing:8) {
                 Text(subject == .room ? "Raum":subject == .object ? "Objekt":"Person")

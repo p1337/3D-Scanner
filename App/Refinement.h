@@ -33,6 +33,14 @@ RSMapFit rsMapAlign(void *map,RSDepth depth,const float *pose,float *corrected);
 // have rgb=0. nullptr selects the measured grayscale LiDAR geometry.
 RSMapStats rsMapIntegrate(void *map,RSDepth depth,const float *pose,const void *projected,
                           int32_t sampleCount,int32_t step,uint8_t *rgba,int32_t bytes);
+// A display mode changes only the preview. 0 quality, 1 shaded range,
+// 2 camera-space surface normals. Reprojection never integrates or erases.
+void rsMapPaintMode(void *map,int32_t mode);
+int32_t rsMapReproject(void *map,RSDepth depth,const float *pose,int32_t step,uint8_t *rgba,int32_t bytes);
+// Interleave camera-local XYZ and linear RGBA (seven floats per vertex).
+// Only co-visible neighbours are joined. Invoke before the next map call.
+int32_t rsMapTriangles(const void *map,const uint8_t *rgba,int32_t pixels,
+                       float *vertices,int32_t floats,uint32_t *indices,int32_t capacity);
 // Archived RGB-D has float32 axial Z, RGB8 and confidence/mask per pixel.
 // Replay returns the actual (unscaled) pose used for both colour and geometry.
 RSMapStats rsMapReplay(void *map,const uint8_t *pixels,int32_t bytes,int32_t width,int32_t height,

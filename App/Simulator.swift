@@ -244,10 +244,12 @@ struct SimulatorHarness: View {
     var body: some View {
         Group {
             if Fixture.scanner {ScannerHome()}
+            else if Fixture.mode == "coverMesh" {CoverExample()}
             else if Fixture.mode == "shelf" { ShelfExample() }
             else if Fixture.mode == "help" { DiagnosticExample() }
             else if let test {
                 switch Fixture.mode {
+                case "quickResult": NavigationStack {Editor(project:test,buildMesh:true)}
                 case "axes": OrientationStudio(project:.constant(test),points:points,didSave:{})
                 case "faces": FaceExample(points:points,bounds:test.extent)
                 case "cutout": CutoutStudio(project:.constant(test),points:points)
@@ -299,9 +301,13 @@ struct SimulatorHarness: View {
             } else { ProgressView(message) }
         }.environmentObject(storage).preferredColorScheme(.dark).tint(.mint)
         .task {
-            guard Fixture.mode != "shelf" && Fixture.mode != "help" && !Fixture.scanner else { return }
+            guard Fixture.mode != "coverMesh" && Fixture.mode != "shelf" && Fixture.mode != "help" && !Fixture.scanner else { return }
             do {
                 let project: Project
+                if Fixture.mode=="quickResult" {
+                    test=try await Practice.open(reusing:[])
+                    return
+                }
                 if Fixture.mode=="axes" {
                     let example=try await Task.detached {try Fixture.testOrientation()}.value
                     points=try example.displayPoints()

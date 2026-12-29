@@ -252,14 +252,10 @@ struct Viewer: UIViewRepresentable {
         let scene = SCNScene()
         v.scene = scene
         if showGrid {scene.rootNode.addChildNode(SurveyGrid.make(bounds))}
-        if let model {
-            scene.rootNode.addChildNode(SCNNode(geometry: model.sceneGeometry()))
-            illuminate(scene)
-        } else {
-            let node = SCNNode(geometry:cloudGeometry())
-            scene.rootNode.addChildNode(node)
-            context.coordinator.cloudNode = node
-        }
+        let content=SCNNode(geometry:model?.sceneGeometry() ?? cloudGeometry())
+        scene.rootNode.addChildNode(content)
+        context.coordinator.cloudNode=content
+        if model != nil {illuminate(scene)}
         let camera = SCNNode()
         camera.camera = SCNCamera()
         camera.camera?.zNear = 0.005
@@ -285,11 +281,19 @@ struct Viewer: UIViewRepresentable {
     }
     func updateUIView(_ uiView: SCNView, context: Context) {
         let owner = context.coordinator.owner
-        if model == nil && (selectionID != owner.selectionID || owner.style != style || owner.hideBacks != hideBacks) {
+        // A new surface or atlas replaces only the geometry. The camera,
+        // orbit target, zoom and current measurements survive processing.
+        if model !== owner.model {
+            if model != nil,let scene=uiView.scene,!scene.rootNode.childNodes.contains(where:{$0.light != nil}) {
+                illuminate(scene)
+            }
+            context.coordinator.cloudNode?.geometry=model?.sceneGeometry() ?? cloudGeometry()
+            uiView.setNeedsDisplay()
+        } else if model == nil && (selectionID != owner.selectionID || owner.style != style || owner.hideBacks != hideBacks) {
             context.coordinator.cloudNode?.geometry = cloudGeometry()
             uiView.setNeedsDisplay()
         }
-        if let element = context.coordinator.cloudNode?.geometry?.elements.first {
+        if model==nil,let element = context.coordinator.cloudNode?.geometry?.elements.first {
             element.pointSize = CGFloat(max(0.0002,min(0.18,voxel*1.15*pointScale)))
             element.minimumPointScreenSpaceRadius = CGFloat(1.5*pointScale)
             element.maximumPointScreenSpaceRadius = CGFloat(6*pointScale)

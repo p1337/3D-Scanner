@@ -52,7 +52,7 @@ def clouds(source):
             check(d.shape == (h, w) and d.dtype == np.uint16 and d.max() <= 5000 and
                   bgr.shape == (h, w, 3) and bgr.dtype == np.uint8 and
                   confidence.shape == d.shape and confidence.dtype == np.uint8 and
-                  confidence.max() <= 3 and np.array_equal(d > 0, confidence > 0),
+                  confidence.max() <= 4 and np.array_equal(d > 0, confidence > 0),
                   'Ungültige oder nicht zusammenpassende Messdaten')
             if not np.any(d):
                 continue

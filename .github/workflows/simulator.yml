@@ -35,6 +35,8 @@ jobs:
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite == 'axes' }}
         run: |
           bash Scripts/simulator.sh axes
+          bash Scripts/simulator.sh coverMesh
+          bash Scripts/simulator.sh quickResult
           bash Scripts/simulator.sh coverage
           bash Scripts/simulator.sh finish
           bash Scripts/simulator.sh roomModel

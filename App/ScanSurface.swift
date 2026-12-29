@@ -33,6 +33,29 @@ final class ScanSurface {
     }
     deinit {rsMapFree(map)}
 
+    func setAppearance(_ mode:Int) {rsMapPaintMode(map,Int32(clamping:mode))}
+
+    /// Geometry is copied out while this map still owns the current depth
+    /// raster. The renderer never holds a camera buffer or a mutable C pointer.
+    func coverMesh(_ image:Data) -> (Data,Data)? {
+        let n=image.count/4
+        guard n>0,n<=350_000,image.count==n*4 else {return nil}
+        var vertices=Data(count:n*28)
+        var triangles=Data(count:n*24)
+        let count=image.withUnsafeBytes { (rgba:UnsafeRawBufferPointer) in
+            vertices.withUnsafeMutableBytes { (v:UnsafeMutableRawBufferPointer) in
+                triangles.withUnsafeMutableBytes { (t:UnsafeMutableRawBufferPointer) in
+                    rsMapTriangles(map,rgba.bindMemory(to:UInt8.self).baseAddress,Int32(n),
+                                   v.bindMemory(to:Float.self).baseAddress,Int32(n*7),
+                                   t.bindMemory(to:UInt32.self).baseAddress,Int32(n*6))
+                }
+            }
+        }
+        guard count>=3 else {return nil}
+        triangles.count=Int(count)*4
+        return (vertices,triangles)
+    }
+
     @discardableResult
     func clip(target:V?,bounds:Bounds?=nil) -> Bool {
         let sphere:[Float]? = radius.flatMap { r in target.map { [$0.x,$0.y,$0.z,r] } }
@@ -101,6 +124,18 @@ final class ScanSurface {
         }
         if fit.applied != 0 {corrected+=1}
         return (pose,fit)
+    }
+
+    func inspect(_ depth:DepthSnapshot,pose:simd_float4x4,step:Int) -> Data? {
+        let w=(depth.width+step-1)/step,h=(depth.height+step-1)/step
+        var buffer=Data(count:w*h*4)
+        let n=withUnsafeBytes(of:pose) { p in
+            buffer.withUnsafeMutableBytes { (out:UnsafeMutableRawBufferPointer) in
+                rsMapReproject(map,depth.value,p.bindMemory(to:Float.self).baseAddress,Int32(step),
+                               out.bindMemory(to:UInt8.self).baseAddress,Int32(out.count))
+            }
+        }
+        return n>0 ? buffer:nil
     }
 
     func integrate(depth:DepthSnapshot,pose:simd_float4x4,colors:UnsafeBufferPointer<ProjectedPoint>?,

@@ -90,6 +90,13 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     }
     let lamp = ScanLight()
     private lazy var arView = ARSCNView()
+    private var coaching:ARCoachingOverlayView?
+    private var coachShown=false
+    private var coachStarted:TimeInterval?
+    private let coating=SCNNode()
+    private var paintMode=0
+    // At most one preview waiting for the UI, including retained geometry.
+    private let frameSlot=DispatchSemaphore(value:1)
     private lazy var depthView: SCNView = {
         let v = SCNView()
         v.scene = SCNScene()
@@ -126,13 +133,15 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     @Published private(set) var retiredPoints=0
     @Published private(set) var confirmed=0
 
-    func configure(range:Float,minimum:Int,coverage:Bool) {
+    func configure(range:Float,minimum:Int,coverage:Bool,style:Int=0) {
         queue.async {
             if self.draft==nil {
                 self.selectedRange=min(5,max(0.3,range))
                 self.selectedMinimum=self.direct ? 1:min(2,max(0,minimum))
             }
             self.paintCoverage=coverage
+            self.paintMode=style
+            self.surface?.setAppearance(style)
             self.lastOverlay = -Double.infinity
             if !coverage && self.draft != nil {self.clearOverlay()}
         }
@@ -141,6 +150,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     private func clearOverlay() {
         DispatchQueue.main.async {
             if self.overlayImage != nil {self.overlayImage=nil}
+            self.coating.geometry=nil
         }
     }
     private let raw = DirectLiDAR()
@@ -333,6 +343,15 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             config.frameSemantics = .sceneDepth
             config.worldAlignment = .gravity
             config.isLightEstimationEnabled = true
+            let coach=ARCoachingOverlayView(frame:arView.bounds)
+            coach.autoresizingMask=[.flexibleWidth,.flexibleHeight]
+            coach.session=arView.session
+            coach.activatesAutomatically=false
+            coach.goal = .tracking
+            coach.isUserInteractionEnabled=false
+            arView.addSubview(coach)
+            coaching=coach
+            arView.scene.rootNode.addChildNode(coating)
             arView.session.delegateQueue = ingress
             arView.session.delegate = self
             arView.session.run(config)
@@ -378,6 +397,10 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         visible = false
         UIApplication.shared.isIdleTimerDisabled = false
         lamp.stop()
+        coating.geometry=nil
+        coaching?.setActive(false,animated:false)
+        coaching?.removeFromSuperview()
+        coaching=nil
         if direct { raw.stop() } else { arView.session.pause() }
         gps.stopUpdatingLocation()
         gps.stopUpdatingHeading()
@@ -391,6 +414,8 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             arView.scene.background.contents = UIColor.black
         } else if !direct { arView.scene.background.contents = background }
         pointsOnly.toggle()
+        coating.geometry=nil
+        overlayImage=nil
         let enabled=pointsOnly
         cloudRoot.isHidden = !enabled
         queue.async {
@@ -480,6 +505,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                                   maxRange:maxRange,minimumConfidence:minQuality,person:person) }
         catch { self.error = error.localizedDescription; return }
         active = true
+        coaching?.setActive(false,animated:false)
         overlayImage=nil
         actualPitch=spacing
         cloudRoot.isHidden = !pointsOnly
@@ -501,6 +527,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                     self?.imageNote = warning
                 }
             }
+            map.setAppearance(self.paintMode)
             self.surface=map
             self.selectedRange=maxRange
             self.selectedMinimum=minQuality
@@ -725,6 +752,18 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             let w = Float(CVPixelBufferGetWidth(image)), h = Float(CVPixelBufferGetHeight(image))
             let k = SIMD4<Float>(matrix[0].x/w,matrix[1].y/h,(matrix[2].x+0.5)/w,(matrix[2].y+0.5)/h)
             let gray = dim || self.forceGray
+            // Help with the initial AR map only. Never cover valid grayscale
+            // depth or block start while the LiDAR-only fallback can track.
+            if self.coachStarted==nil {self.coachStarted=time}
+            let age=time-(self.coachStarted ?? time)
+            let wantsCoach = !trackingOK && !gray && self.draft==nil && age<5
+            if wantsCoach != self.coachShown {
+                self.coachShown=wantsCoach
+                DispatchQueue.main.async {
+                    guard self.visible else {return}
+                    self.coaching?.setActive(wantsCoach && !self.active,animated:true)
+                }
+            }
             // Depth and luminance are evaluated before AR tracking. A missing
             // visual world map must never disable a valid depth-only scan.
             guard let data = frame.sceneDepth ?? frame.smoothedSceneDepth,
@@ -848,7 +887,16 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             let hit:SIMD4<Float>=simd_mul(transform,SIMD4<Float>(center,1))
             guard surface.clip(target:V(hit.x,hit.y,hit.z)) else {message("Ziel zu weit entfernt");return}
         }
-        guard recording else {return}
+        guard recording else {
+            if paintCoverage && !renderPoints && time-lastOverlay>(hot ? 0.18:0.09) {
+                let step=hot ? 2:1
+                lastOverlay=time
+                if let pixels=surface.inspect(depth,pose:transform,step:step) {
+                    present(pixels,surface:surface,depth:depth,step:step,world:reliable && input != nil ? ar:nil)
+                } else {clearOverlay()}
+            }
+            return
+        }
         var mask:ObjectMask?
         if let input,let target=surface.target,useVision,(!hot || scanPerson) {
             mask=foreground.current(image:input.color,time:time,toCamera:transform.inverse,
@@ -899,10 +947,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         let stats=surface.latest
         if let overlay {
             lastOverlay=time
-            let image=ScanDisplay.image(overlay,width:(depth.width+step-1)/step,height:(depth.height+step-1)/step)
-            DispatchQueue.main.async {
-                if self.active && !self.paused && !self.pointsOnly {self.overlayImage=image}
-            }
+            present(overlay,surface:surface,depth:depth,step:step,world:reliable && input != nil ? ar:nil)
         }
         if pivot != nil {method="Standscan"}
         else if !pose.viaAR {method="LiDAR · ICP"}
@@ -969,6 +1014,24 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             if self.corrections != shifts {self.corrections=shifts}
             if self.retiredPoints != removed {self.retiredPoints=removed}
             if self.confirmed != fraction {self.confirmed=fraction}
+        }
+    }
+
+    private func present(_ rgba:Data,surface:ScanSurface,depth:DepthSnapshot,step:Int,world:simd_float4x4?) {
+        guard frameSlot.wait(timeout:.now()) == .success else {return}
+        let width=(depth.width+step-1)/step,height=(depth.height+step-1)/step
+        let mesh=world==nil ? nil:surface.coverMesh(rgba).map(ScanDisplay.mesh)
+        let image=mesh==nil ? ScanDisplay.image(rgba,width:width,height:height):nil
+        DispatchQueue.main.async {
+            defer {self.frameSlot.signal()}
+            guard self.visible,self.active,!self.pointsOnly else {return}
+            if let world,mesh != nil {
+                // Camera-to-world of this exact exposure. ARSCNView projects
+                // the mesh again at 60/120 Hz even when LiDAR runs slower.
+                self.coating.simdTransform=world
+            }
+            self.coating.geometry=mesh
+            if image != nil || self.overlayImage != nil {self.overlayImage=image}
         }
     }
 

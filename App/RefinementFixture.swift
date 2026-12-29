@@ -93,4 +93,40 @@ struct FaceExample:View {
         }.padding(16)
     }
 }
+/// Render the same unlit triangles used by ARSCNView with a fixed exposure.
+/// This checks per-vertex alpha, winding and visible gaps without a camera.
+struct CoverExample:UIViewRepresentable {
+    func makeUIView(context:Context) -> SCNView {
+        let v=SCNView()
+        let scene=SCNScene()
+        v.scene=scene
+        let camera=SCNNode()
+        camera.camera=SCNCamera()
+        camera.camera?.zNear=0.01
+        camera.camera?.zFar=30
+        camera.camera?.fieldOfView=69
+        camera.camera?.projectionDirection = .vertical
+        camera.simdOrientation=simd_quatf(angle:.pi/2,axis:V(0,0,1))
+        scene.rootNode.addChildNode(camera)
+        scene.background.contents=UIColor(white:0.19,alpha:1)
+        v.pointOfView=camera
+        do {
+            let frame=try Fixture.sensor()
+            let pose=matrix_identity_float4x4
+            guard let map=ScanSurface(pitch:0.01,maxRange:3.1) else {throw RecordIssue.corrupt}
+            map.setAppearance(1)
+            for _ in 0..<4 {
+                _=try map.integrate(depth:frame,pose:pose,colors:nil,step:1,overlay:true)
+            }
+            let previous=map.count
+            guard let pixels=map.inspect(frame,pose:pose,step:1),
+                  let data=map.coverMesh(pixels),map.count==previous,data.1.count>120000 else {throw RecordIssue.corrupt}
+            let shape=ScanDisplay.mesh(data)
+            scene.rootNode.addChildNode(SCNNode(geometry:shape))
+            Fixture.report("Read-only reprojection · \(previous) unchanged · \(data.1.count/12) camera-anchored triangles")
+        } catch {Fixture.report(String(describing:error),error:true)}
+        return v
+    }
+    func updateUIView(_ uiView:SCNView,context:Context) {}
+}
 #endif
