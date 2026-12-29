@@ -50,6 +50,14 @@ details{scroll-margin:14px}
 <p>Wähle unter „Optionen“ die Kamera „LiDAR S/W“ und unter „Maske“ die Option „Raum“. Halte das iPhone ruhig auf eine Zimmerecke in 1 bis 3 m Abstand. Sobald du graue Flächen siehst, tippe auf den roten Aufnahmeknopf.</p>
 <a href="#signal">Bild bleibt schwarz? So findest du den Sensorcheck</a>
 </div>
+<details id="drive"><summary>In Google Drive sichern</summary>
+<figure class="screens">
+<div><a href="demo/drivePack.png"><img src="demo/drivePack.png" loading="lazy" alt="Google Drive mit Teilen über die Drive-App und Sichern in Dateien"></a><figcaption>Projekt und Diagnose</figcaption></div>
+</figure>
+<p>Im Projekt „Teilen“ → „Google Drive“ → „Projekt + Diagnose“ auswählen. Über „An Drive-App übergeben“ in einem privaten Drive-Ordner sichern. Zum Einlesen unter „Projekte“ → „Dateien“ → „Google Drive“ die Datei mit der Endung .raumscan öffnen.</p>
+<p>Für automatische Sicherungen im selben Menü einen Drive-Ordner wählen und „Automatisch sichern“ bestätigen. Falls Drive keine dauerhafte Ordnerwahl zulässt, über „Teilen“ sichern. Den abgeschlossenen Upload in Drive prüfen.</p>
+<p>Eine vollständige Kopie enthält Originalbilder und gegebenenfalls Standortdaten. „Nur Protokoll“ speichert technische Messwerte ohne Bilder, Namen oder GPS.</p>
+</details>
 <details id="vollbild"><summary>Modell berechnen und Stände wechseln</summary>
 <figure class="screens">
 <div><a href="demo/firstModel.png"><img src="demo/firstModel.png" loading="lazy" alt="Vorschau mit dem Knopf für die Modellberechnung"></a><figcaption>Nach Stopp</figcaption></div>
@@ -285,6 +293,8 @@ details{scroll-margin:14px}
 </div>
 <h2>Neuigkeiten</h2>
 <p class="meta" id="build">Version 0.1.0 · In Vorbereitung</p>
+<p><b>Google Drive.</b> Sichere Projekte über das Teilen-Menü. Optional liegen ein technisches Protokoll und zwei Ansichten neben deiner Projektdatei.</p>
+<p><b>Verlauf.</b> Über das Uhrsymbol gelangst du zu früheren Ständen. Für die nächste Berechnung stehen HD, Fein und Max zur Auswahl.</p>
 <p><b>Das ganze Kamerabild.</b> Die Weitwinkelansicht zeigt die volle Bildbreite. Unter „Optionen“ wählst du Kamera und Bildausschnitt. Die Bildmitte bleibt frei.</p>
 <p><b>Eine Taste bis zur Textur.</b> „3D-Modell berechnen“ verfeinert die Vorschau direkt im großen Modellfenster.</p>
 <p><b>Filmstudio.</b> Erstelle eine Drehung, einen Bogen, ein Panorama oder eine Kamerafahrt. Unter „Teilen“ findest du die MP4-Vorschau und den Export bis 4K.</p>
@@ -354,14 +364,14 @@ details{scroll-margin:14px}
 </details>
 <details><summary>Scannen bei Licht und im Dunkeln</summary>
 <p>Auch bei ausgeschaltetem Licht kannst du den Tiefensensor nutzen. Wähle im Sucher oben links „LiDAR S/W“. In der Tiefenansicht sind nahe Flächen hell und entfernte dunkel. Rechts oben findest du die Taschenlampe.</p>
-<p>Richte das iPhone auf eine Ecke, ein Möbelstück oder ein Objekt mit mehreren Seiten. Drücke „Start Scan“ und bewege dich langsam. Fehlt räumliche Struktur, halte an und gehe zum letzten erkannten Bereich zurück.</p>
+<p>Richte das iPhone auf eine Ecke, ein Möbelstück oder ein Objekt mit mehreren Seiten. Tippe auf den roten Aufnahmeknopf und bewege dich langsam. Fehlt räumliche Struktur, halte an und gehe zum letzten erkannten Bereich zurück.</p>
 <p>Bei Licht erfasst der automatische Modus farbige Punkte. Metal berechnet die 3D-Positionen, Apple Vision kann das anvisierte Objekt lokal freistellen.</p>
 <p>Die erste stabile Kameraposition bestimmt den Ursprung. RaumScan erfasst Punkte bis fünf Meter Entfernung. Für einzelne Objekte wählst du einen kleineren Radius.</p>
 <p>In deinen Projekten kannst du den Scan drehen, Abstände prüfen und die Punktwolke zuschneiden. Die ursprüngliche Aufnahme bleibt dabei erhalten.</p>
-<p>Projekte lassen sich in einem gewählten iCloud-Drive-Ordner sichern. Zum Export stehen E57, PTS, RGB-PLY, USDZ, GLB, OBJ und MP4 zur Auswahl.</p>
+<p>Projekte lassen sich in iCloud Drive oder Google Drive sichern. Zum Export stehen E57, PTS, RGB-PLY, USDZ, GLB, OBJ und MP4 zur Auswahl.</p>
 </details>
 <details><summary>Punktwolken in Revit verwenden</summary><p>Importiere die E57- oder PTS-Datei in Autodesk ReCap mit der Einheit Meter. Verknüpfe anschließend die indexierte RCP- oder RCS-Datei in Revit mit „Ursprung zu Ursprung“.</p></details>
-<details><summary>Datenschutz</summary><p>Die App speichert Projekte auf deinem Gerät. Standortangaben sind freiwillig. Projektsicherungen enthalten auch gespeicherte Standortdaten, unbeschnittene Bilder und Tiefen. Das Bildpaket und die Punktwolken enthalten keine GPS-Felder. Personen und Hintergrund bleiben in den Bildern sichtbar. Wähle vor dem Scan unter „Einzelbilder“ die Einstellung „Manuell“, wenn keine Bilder automatisch gespeichert werden sollen.</p></details>
+<details><summary>Datenschutz</summary><p>Die App speichert Projekte auf deinem Gerät. Standortangaben sind freiwillig. Projektsicherungen enthalten auch gespeicherte Standortdaten, unbeschnittene Bilder und Tiefen. Das Bildpaket und die Punktwolken enthalten keine GPS-Felder. Personen und Hintergrund bleiben in den Bildern sichtbar. Die optionale Drive-Diagnose enthält eine Modellansicht. Die Auswahl „Nur Protokoll“ enthält keine Fotos, Messpunkte oder GPS-Daten. Wähle vor dem Scan unter „Einzelbilder“ die Einstellung „Manuell“, wenn keine Bilder automatisch gespeichert werden sollen.</p></details>
 <div id="beta"><h2 style="margin-top:28px">Installation</h2>
 <p id="status">Die signierte Beta ist noch nicht verfügbar. Für die Installation benötigst du ein registriertes iPhone mit LiDAR und iOS 17 oder neuer.</p></div>
 <footer><a href="https://github.com/p1337/3D-Scanner">Quellcode</a><a href="https://github.com/p1337/3D-Scanner/actions">Builds auf GitHub</a></footer>

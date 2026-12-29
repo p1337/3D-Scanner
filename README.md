@@ -220,6 +220,19 @@ Im Editor **Teilen → MP4 · Filmstudio** öffnen. Das Modell bleibt in der Vor
 
 **Als Kopie sichern** lässt das Original stehen. Die Kopie enthält weiterhin die Einzelbilder und Tiefendaten. Für die Weitergabe ohne ursprüngliche Bilder und verworfene Messpunkte **Teilen → RaumScan-Projekt teilen → Nur sichtbare Punkte und Farben** wählen.
 
+## Google Drive
+
+* **Einmalig** öffnet **Teilen → Google Drive** das Menü für das aktuelle Projekt. Unter **An Drive-App übergeben** im iOS-Teilen-Menü Google Drive auswählen. Alternativ über **In Dateien sichern** einen Ordner wählen. Ein langer Druck auf einen Scan in **Projekte** führt ebenfalls zur Drive-Auswahl.
+* **Automatisch** in der App „Dateien“ unter **Durchsuchen → … → Bearbeiten** Google Drive aktivieren. Dann in RaumScan **Projekte → Dateien → Google Drive → Ordner in Drive auswählen** öffnen, einen privaten Ordner in Drive wählen und **Automatisch sichern** bestätigen. **Diagnose und Ansicht** fügt Zusatzdateien hinzu. Ob die App länger auf einen Ordner zugreifen darf, entscheidet der iOS-Dateianbieter. Wenn die Ordnerwahl gesperrt ist, nutze den einmaligen Export.
+* **Öffnen** unter **Projekt aus Drive laden** eine Datei mit der Endung **.raumscan** wählen. Das zurückgespielte Projekt erhält eine eigene ID. Bei verbundenem Ordner ist die Liste **Gesicherte Projekte** verfügbar.
+* **Ordner trennen** beendet die Verwendung dieses Ziels. Bereits in Drive vorhandene Dateien bleiben dort. Die Drive-Funktion löscht keine lokalen Projekte. Die optionale iCloud-Auslagerung ist davon unabhängig.
+
+**Nur Projekt** enthält Messpunkte, den Verlauf, die gespeicherten Einzelbilder, Tiefen und eventuell Standortdaten. **Projekt + Diagnose** ergänzt ein JSON-Protokoll sowie eine JPEG-Vorschau mit zwei Ansichten der aktuellen Punktwolke. Bei Projektdateien über 150 MB kommt eine binäre PLY-Datei der sichtbaren Punkte in Metern mit Z nach oben hinzu. Alle Dateien eines Scans tragen die gleiche Kennung. Im verbundenen Ordner wird die Sicherung desselben Projekts aktualisiert.
+
+**Nur Protokoll** enthält technische Zähler, keine Fotos, Namen, absoluten Orte, Kamerapositionen oder Punktkoordinaten. Neu aufgenommene Scans können zusätzlich zeitlich zusammengefasste Tracking- und Messwerte liefern. Die lokale Aufzeichnung lässt sich unter **Google Drive → Lokale Messstatistik** für künftige Aufnahmen abschalten. Ältere Projekte unterstützen den Export mit den verfügbaren Daten.
+
+RaumScan nutzt die Anmeldung des iOS-Dateianbieters. Die App hat keinen eigenen Google-Zugang und gibt keine Ordner frei. Ein erfolgreicher Dateivorgang bestätigt die lokale Übergabe. Prüfe den tatsächlichen Upload in Google Drive, bevor du lokale Daten entfernst. Wer Zugriff auf den Zielordner hat, kann die dort abgelegten Dateien lesen.
+
 ## Projekte, iCloud Drive und Datenschutz
 
 Ab Version 0.12.0 kannst du eine **.raumscan**-Datei in „Dateien“ direkt antippen. RaumScan legt nach der Prüfung eine neue Kopie an. In **Projekte → Dateien** (bei Automatik **Auto**) führt **Gesicherte Projekte** zur Suche im gewählten Ordner. Entfernte iCloud-Dateien müssen vor der Wiederherstellung geladen werden. Die App prüft jedes Datenpaket vor dem Übernehmen.
