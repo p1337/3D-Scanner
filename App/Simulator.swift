@@ -38,8 +38,60 @@ enum Fixture {
         return snapshot
     }
 
+    static func photos() throws -> Project {
+        let project = try self.project()
+        let depth = try sensor()
+        let scan = Project(name:"Testaufnahmen",extent:project.extent,crop:project.crop,count:project.count)
+        try scan.save(try project.load())
+        let w = 640, h = 480
+        var color: CVPixelBuffer?
+        guard CVPixelBufferCreate(nil,w,h,kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+               [kCVPixelBufferIOSurfacePropertiesKey:[:] as NSDictionary] as CFDictionary,&color) == kCVReturnSuccess, let color,
+              CVPixelBufferLockBaseAddress(color,[]) == kCVReturnSuccess else { throw ScanError.empty }
+        let luma = CVPixelBufferGetBaseAddressOfPlane(color,0)!
+        let uv = CVPixelBufferGetBaseAddressOfPlane(color,1)!
+        let yPitch = CVPixelBufferGetBytesPerRowOfPlane(color,0), uvPitch = CVPixelBufferGetBytesPerRowOfPlane(color,1)
+        for y in 0..<h {
+            for x in 0..<w {
+                let gray = depth.value.gray![(y*depth.height/h)*depth.width+x*depth.width/w]
+                luma.storeBytes(of:gray,toByteOffset:y*yPitch+x,as:UInt8.self)
+                if x%2==0 && y%2==0 {
+                    uv.storeBytes(of:UInt8(128+x/16),toByteOffset:(y/2)*uvPitch+x,as:UInt8.self)
+                    uv.storeBytes(of:UInt8(100+y/13),toByteOffset:(y/2)*uvPitch+x+1,as:UInt8.self)
+                }
+            }
+        }
+        CVPixelBufferUnlockBaseAddress(color,[])
+        var message: String?
+        guard let recorder = Recorder(project:scan,frequency:2,report:{ _,warning in message = warning })
+            else { throw RecordIssue.encoded }
+        let pose = ScanPose(camera:matrix_identity_float4x4,alignment:nil,viaAR:true)
+        for i in 1...3 {
+            recorder.capture(snapshot:depth,image:i<3 ? color : nil,gray:i==3,
+                             pose:pose,time:Double(i),target:nil,mask:nil,hot:false)
+            guard recorder.finish()==i else {
+                throw NSError(domain:"Test",code:i,userInfo:[NSLocalizedDescriptionKey:message ?? "No photo"])
+            }
+        }
+        var result = scan
+        result.frameCount = 3
+        try result.save()
+        let restored = try result.rebuild(RebuildSettings()) { _ in }
+        guard restored.count > 5000 else { throw RecordIssue.corrupt }
+        let destination = Project.root.appendingPathComponent("export")
+        try FileManager.default.createDirectory(at:destination,withIntermediateDirectories:true)
+        try result.exportImages(to:destination.appendingPathComponent("Captured.zip"),withDepth:true) { _ in }
+        let backup = destination.appendingPathComponent("Recorded.raumscan")
+        try ProjectBackup.write(result,to:backup)
+        try ProjectBackup.readArchive(backup,comparing:result)
+        let copy = try ProjectBackup.readArchive(backup)
+        guard copy.frameCount==3 else { throw RecordIssue.corrupt }
+        report("iOS RGB-D · \(restored.count) reprojected samples · 2 JPG + 1 PNG · ZIP + backup")
+        return result
+    }
+
     static func project() throws -> Project {
-        if let old = try Project.list().first { return old }
+        if let old = try Project.list().first(where:{ $0.name=="Vase · Simulation" }) { return old }
         let cloud = Cloud(voxel:0.004)
         for y in 0...105 {
             let t = Float(y)/105
@@ -71,6 +123,7 @@ struct SimulatorHarness: View {
                 switch Fixture.mode {
                 case "print": PrintStudio(points:points,voxel:0.004)
                 case "projects": Library()
+                case "photos": Gallery(project:.constant(test))
                 default: NavigationStack { Editor(project:test) }
                 }
             } else { ProgressView(message) }
@@ -78,7 +131,7 @@ struct SimulatorHarness: View {
         .task {
             guard Fixture.mode != "depth" else { return }
             do {
-                let project = try Fixture.project()
+                let project = try Fixture.mode=="photos" ? Fixture.photos() : Fixture.project()
                 let p = try project.load()
                 points = p
                 test = project

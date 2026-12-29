@@ -42,7 +42,7 @@ struct FrameHeader: Codable {
         let a = V(m[0],m[1],m[2]), b = V(m[4],m[5],m[6]), c = V(m[8],m[9],m[10])
         let cross = V(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x)
         guard abs((a*a).sum()-1)<0.02, abs((b*b).sum()-1)<0.02, abs((c*c).sum()-1)<0.02,
-              (cross*c).sum()>0.98, m[3]==0, m[7]==0, m[11]==0, m[15]==1 else {
+              (cross*c).sum()>0.98, abs(m[3])<0.0001, abs(m[7])<0.0001, abs(m[11])<0.0001, abs(m[15]-1)<0.0001 else {
             throw RecordIssue.corrupt
         }
     }

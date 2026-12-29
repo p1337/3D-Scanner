@@ -2,6 +2,7 @@
 # Manual UI and data smoke test on temporary simulator. Synthetic data only.
 set -euo pipefail
 mkdir -p QA
+if [[ "$1" == build ]]; then
 xcodebuild -version
 xcrun simctl list runtimes
 device="$(xcrun simctl list devices available -j | python3 -c '
@@ -16,17 +17,27 @@ for family in ["iPhone 15 Pro Max","iPhone 17 Pro Max","iPhone 16 Pro Max","iPho
         sys.exit(0)
 sys.exit("No iPhone runtime found")
 ')"
-xcrun simctl boot "$device"
+echo "$device" > "$RUNNER_TEMP/device-id"
 xcodebuild -quiet -scheme RaumScan -configuration Debug -destination "platform=iOS Simulator,id=$device" \
     -derivedDataPath "$RUNNER_TEMP/qa-build" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
+exit 0
+fi
+device="$(cat "$RUNNER_TEMP/device-id")"
 app="$RUNNER_TEMP/qa-build/Build/Products/Debug-iphonesimulator/RaumScan.app"
+if [[ "$1" == boot ]]; then
+xcrun simctl boot "$device"
 xcrun simctl bootstatus "$device" -b
 xcrun simctl install "$device" "$app"
 bundle=de.p1337.raumscan
 root="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents"
-xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100
-for mode in depth editor print projects; do
-    xcrun simctl launch --terminate-running-process "$device" "$bundle" "--rs-test-$mode"
+xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100 || true
+echo "$root" > "$RUNNER_TEMP/documents"
+exit 0
+fi
+root="$(cat "$RUNNER_TEMP/documents")"
+bundle=de.p1337.raumscan
+mode="$1"
+xcrun simctl launch --terminate-running-process "$device" "$bundle" "--rs-test-$mode"
     for _ in {1..75}; do
         if test -f "$root/$mode.ready" || test -f "$root/error.txt"; then break; fi
         sleep 1
@@ -41,5 +52,4 @@ for mode in depth editor print projects; do
     fi
     cat "$root/$mode.ready"
     cp "$root/$mode.ready" QA/
-done
 if test -d "$root/export"; then cp -R "$root/export" QA/; fi
