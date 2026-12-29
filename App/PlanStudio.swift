@@ -5,6 +5,8 @@ struct PlanStudio: View {
     let points: [Point]
     @EnvironmentObject private var storage: Storage
     @Environment(\.dismiss) private var dismiss
+    @State private var room: RoomProfile?
+    @State private var preparingRoom = false
     @State private var cut: CutSettings
     @State private var slice: PlanSection?
     @State private var trace = PlanTrace()
@@ -122,7 +124,7 @@ struct PlanStudio: View {
         let input = title.trimmingCharacters(in:.whitespacesAndNewlines)
         let record = SectionRecord(name:input.isEmpty ? cut.axis.rawValue:String(input.prefix(60)),
                      axis:cut.axis.axisName,level:cut.level,width:cut.width,minLength:cut.minLength,
-                     marks:trace.marks,closed:trace.closed,lines:lines)
+                     marks:trace.marks,closed:trace.closed,lines:lines,room:room)
         guard record.valid else { message = "Schnitt prüfen"; return }
         commit([record]+(project.sections ?? []))
     }
@@ -136,6 +138,7 @@ struct PlanStudio: View {
         values.minLength = min(50,max(0.02,item.minLength))
         cut = values
         trace = PlanTrace(marks:item.marks,closed:item.closed)
+        room = item.room
         lines = item.lines
         dirty = false
         reload()
@@ -198,7 +201,7 @@ struct PlanStudio: View {
             Text(summary).font(.subheadline.monospacedDigit().weight(.medium)).foregroundStyle(.mint)
             HStack {
                 Button("Zurück",systemImage:"arrow.uturn.backward") {
-                    trace.undo(); dirty = !trace.marks.isEmpty; message = ""
+                    trace.undo(); room = nil; dirty = !trace.marks.isEmpty; message = ""
                 }.labelStyle(.iconOnly).disabled(trace.marks.isEmpty)
                 Button("Fläche schließen",systemImage:"pentagon") { closeTrace() }
                     .disabled(trace.closed || trace.marks.count<3)
@@ -237,6 +240,10 @@ struct PlanStudio: View {
             Button("A4 mit Maßstab · PDF",systemImage:"doc.richtext") { export(.pdf) }
             Button("Plan als Bild · PNG",systemImage:"photo") { export(.png) }
             Section("CAD · Meter") {
+                if cut.axis == .level {
+                    Button("IFC4 · Raummodell",systemImage:"building.2") { preparingRoom = true }
+                        .disabled(!trace.closed)
+                }
                 Button("DXF · flach auf Z = 0") { export(.flat) }
                 Button("DXF · im 3D-Projekt") { export(.world) }
             }
@@ -283,6 +290,15 @@ struct PlanStudio: View {
                     ScrollView {
                         VStack(spacing:15) {
                             measuring
+                            if trace.closed && cut.axis == .level {
+                                Button(room == nil ? "Wände und Öffnungen · IFC4":"Raummodell bearbeiten · IFC4",systemImage:"building.2") {
+                                    preparingRoom = true
+                                }.buttonStyle(.borderedProminent).disabled(!ready)
+                                if room != nil {
+                                    Text("Mit „Sichern“ werden die Maße und Öffnungen im Schnitt gespeichert.")
+                                        .font(.footnote).foregroundStyle(.secondary)
+                                }
+                            }
                             if trace.marks.isEmpty { sliders }
                             else { Text("Leere die Messung, um den Schnitt zu verschieben.").font(.footnote).foregroundStyle(.secondary) }
                             HStack {
@@ -310,6 +326,12 @@ struct PlanStudio: View {
             .disabled(working || storage.working)
             .sheet(item:$file) { Share(url:$0.url) }
             .sheet(isPresented:$saved) { savedList }
+            .fullScreenCover(isPresented:$preparingRoom) {
+                RoomStudio(project:project,points:points,trace:trace,profile:room) { value in
+                    room = value
+                    dirty = true
+                }
+            }
             .onAppear { if slice == nil && !working { reload() } }
             .onDisappear { task?.cancel() }
             .alert("Schnitt sichern",isPresented:$naming) {
@@ -321,7 +343,7 @@ struct PlanStudio: View {
                 Button("Verwerfen",role:.destructive) { dismiss() }
             }
             .confirmationDialog("Messung leeren?",isPresented:$confirmReset,titleVisibility:.visible) {
-                Button("Leeren",role:.destructive) { trace = PlanTrace(); dirty = false; message = "" }
+                Button("Leeren",role:.destructive) { trace = PlanTrace(); room = nil; dirty = false; message = "" }
             }
         }.interactiveDismissDisabled(working || dirty)
     }

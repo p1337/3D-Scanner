@@ -25,6 +25,52 @@ struct Fix: Codable {
     let latitude, longitude, accuracy: Double
     let time: Date
 }
+/// Dimensions in survey metres. Openings are measured from the first end
+/// of the corresponding edge in the saved floor outline.
+struct WallOpening: Identifiable, Codable, Equatable {
+    var id = UUID()
+    enum Kind: String,Codable,CaseIterable {
+        case door = "Tür", window = "Fenster", gap = "Durchbruch"
+    }
+    var kind: Kind
+    var edge: Int
+    var start,width,sill,height: Double
+    var end: Double { start+width }
+    var top: Double { sill+height }
+    func rescaled(_ f: Double) -> Self {
+        var result = self
+        result.start *= f
+        result.width *= f
+        result.sill *= f
+        result.height *= f
+        return result
+    }
+}
+struct RoomProfile: Codable, Equatable {
+    var floor: Double
+    var height: Double
+    var thickness = 0.15
+    var holes = [WallOpening]()
+    var includeSpace = true
+    var includeWalls = true
+
+    var bounded: Bool {
+        guard abs(floor)<20000,height>0,height<1000,thickness>0,thickness<100,
+              holes.count<=24, Set(holes.map(\.id)).count == holes.count else { return false }
+        return holes.allSatisfy {
+            (0..<200).contains($0.edge) && (0...20000).contains($0.start) && (0...20000).contains($0.width)
+            && (0...1000).contains($0.sill) && (0...1000).contains($0.height)
+        }
+    }
+    func rescaled(_ f: Double) -> Self {
+        var result = self
+        result.floor *= f
+        result.height *= f
+        result.thickness *= f
+        result.holes = holes.map { $0.rescaled(f) }
+        return result
+    }
+}
 struct SectionRecord: Identifiable, Codable {
     var id = UUID()
     var name: String
@@ -33,13 +79,16 @@ struct SectionRecord: Identifiable, Codable {
     var marks: [SIMD2<Double>]
     var closed: Bool
     var lines: Bool
+    var room: RoomProfile?
     var valid: Bool {
+        (room == nil || (closed && axis == "Z" && room?.bounded == true && marks.count>=3 && room!.holes.allSatisfy{ $0.edge < marks.count })) &&
         name.utf8.count<=1024 && ["X","Y","Z"].contains(axis) &&
         abs(level)<20000 && width>0 && width<1000 && minLength>0 && minLength<1000 &&
         marks.count<=200 && marks.allSatisfy{ abs($0.x)<20000 && abs($0.y)<20000 }
     }
     func rescaled(_ factor: Float) -> SectionRecord {
         var copy = self
+        copy.room = room?.rescaled(Double(factor))
         copy.level *= factor
         copy.width *= factor
         copy.minLength *= factor

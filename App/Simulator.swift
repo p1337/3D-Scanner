@@ -152,6 +152,10 @@ struct SimulatorHarness: View {
                 switch Fixture.mode {
                 case "cleanup": CleanupStudio(project:.constant(test),points:points)
                 case "plan": PlanStudio(project:.constant(test),points:points)
+                case "roomModel":
+                    if let s = test.sections?.first {
+                        RoomStudio(project:test,points:points,trace:PlanTrace(marks:s.marks,closed:s.closed),profile:s.room) { _ in }
+                    }
                 case "survey":
                     SurveyStudio(project:.constant(test),points:points,model:nil,initial:test.measurements?.first,
                                  angle:.top,style:.elevation)
@@ -177,6 +181,17 @@ struct SimulatorHarness: View {
             do {
                 let project: Project
                 if Fixture.mode=="photos" { project = try Fixture.photos() }
+                else if Fixture.mode=="roomModel" {
+                    var example = try PracticeRoom.create()
+                    let path = PlanTrace(marks:[XY(-2.4,-0.9),XY(2.8,-0.9),XY(2.8,2.7),XY(-2.4,2.7)],closed:true)
+                    var setup = RoomShape.profile(example.crop)
+                    setup.holes = try OpeningFinder.find(RoomShape(path,setup),points:example.load(),spacing:0.02)
+                    guard setup.holes.count==2 else { throw BIMIssue.opening }
+                    example.sections = [SectionRecord(name:"Atelier",axis:"Z",level:-0.3,width:0.22,minLength:0.35,
+                                                      marks:path.marks,closed:true,lines:true,room:setup)]
+                    try example.save()
+                    project = example
+                }
                 else if Fixture.mode=="plan" { project = try PracticeRoom.create() }
                 else if Fixture.mode=="survey" {
                     var room = try PracticeRoom.create()
@@ -205,6 +220,13 @@ struct SimulatorHarness: View {
                     try Survey.csv(records).write(to:directory.appendingPathComponent("Atelier.csv"))
                     try Survey.dxf(records).write(to:directory.appendingPathComponent("Atelier.dxf"))
                     Fixture.report("Survey · top orthographic · 18.72 square metres · CSV and DXF")
+                } else if Fixture.mode == "roomModel" {
+                    guard let section = project.sections?.first, let settings = section.room else { throw BIMIssue.size }
+                    let model = try RoomShape(PlanTrace(marks:section.marks,closed:section.closed),settings)
+                    let directory = Project.root.appendingPathComponent("export")
+                    try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
+                    try model.writeIFC(to:directory.appendingPathComponent("Atelier-BIM.ifc"),name:project.name)
+                    Fixture.report("IFC 4 walls, \(settings.holes.count) openings, \(model.area) m², \(model.volume) m³")
                 } else if Fixture.mode == "plan" {
                     let settings = CutSettings(project.crop,voxel:0.02)
                     let sample = try PlanSection(p,settings:settings)

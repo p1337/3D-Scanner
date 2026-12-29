@@ -70,10 +70,22 @@ jobs:
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'live') }}
         run: bash Scripts/simulator.sh darkScan
         timeout-minutes: 10
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'controls') }}
+        run: bash Scripts/simulator.sh roomModel
+        timeout-minutes: 6
       - if: always()
+        id: first_upload
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: RaumScan-QA
+          path: QA/
+          if-no-files-found: warn
+          retention-days: 3
+      - if: ${{ !cancelled() && steps.first_upload.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: RaumScan-QA-retry
           path: QA/
           if-no-files-found: warn
           retention-days: 3
