@@ -339,6 +339,11 @@ python3 Tests/splats.py
 python3 Tests/print_mesh.py
 python3 Tests/print_colors.py
 python3 Tests/round_stand.py
+python3 Tests/print_sections.py
+python3 Tests/print_refit.py
+c++ -std=c++17 -O2 -IApp Tests/print_capacity.cpp App/Printer.cpp App/PrintFiles.cpp -lz -o "$root/print-capacity"
+"$root/print-capacity" "$root/Capacity"
+node Tests/text_points.mjs --large
 python3 Tests/web_print.py --solid
 python3 Tests/web_print.py --webkit --solid
 python3 Tests/practice.py
