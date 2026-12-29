@@ -21,6 +21,7 @@ struct ScanControls: View {
     var active: Bool
     var paused: Bool
     var pointsOnly: Bool
+    var depthOnly = false
     var room: Bool
     var ready: Bool
     var title: String
@@ -78,8 +79,8 @@ struct ScanControls: View {
                                 Text(active ? "Stopp" : "Start Scan").font(.subheadline).bold()
                             }.frame(width: 116).contentShape(Rectangle())
                         }.buttonStyle(.plain).disabled(!ready).opacity(ready ? 1 : 0.55)
-                        side(active ? (pointsOnly ? "Kamera" : "Punkte") : "Optionen",
-                             active ? (pointsOnly ? "camera" : "cube") : "slider.horizontal.3", right)
+                        side(active ? (pointsOnly ? (depthOnly ? "Tiefe":"Kamera") : "Punkte") : "Optionen",
+                             active ? (pointsOnly ? (depthOnly ? "circle.lefthalf.filled":"camera") : "cube") : "slider.horizontal.3", right)
                     }.padding(.top, compact ? 9 : 22).padding(.bottom, compact ? 6 : 20)
                 }
                 if !compact {

@@ -117,6 +117,50 @@ enum Fixture {
         return result
     }
 
+    static func signPhoto() throws -> Project {
+        // A generated door sign with a registered, fronto-parallel 1.65 m
+        // depth plane exercises the real OCR pipeline without personal images.
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let photo = UIGraphicsImageRenderer(size:CGSize(width:960,height:1280),format:format).image { c in
+            UIColor(white:0.76,alpha:1).setFill()
+            c.fill(CGRect(x:0,y:0,width:960,height:1280))
+            UIColor.white.setFill()
+            UIBezierPath(roundedRect:CGRect(x:100,y:355,width:760,height:570),cornerRadius:24).fill()
+            UIColor(red:0.04,green:0.19,blue:0.27,alpha:1).setFill()
+            c.fill(CGRect(x:100,y:414,width:760,height:214))
+            ("Raum 217" as NSString).draw(at:CGPoint(x:187,y:448),
+                withAttributes:[.font:UIFont.boldSystemFont(ofSize:124),.foregroundColor:UIColor.white])
+            ("Werkstatt" as NSString).draw(at:CGPoint(x:205,y:686),
+                withAttributes:[.font:UIFont.systemFont(ofSize:117,weight:.medium),.foregroundColor:UIColor.black])
+        }
+        let m: [Float] = [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]
+        let h = FrameHeader(width:256,height:192,imageWidth:960,imageHeight:1280,
+                intrinsics:SIMD4<Float>(0.88,1.17333,0.5,0.5),cameraToScan:m,seconds:0,viaAR:true,
+                hasImage:true,gray:false,masked:false,overlap:nil,target:nil)
+        var bounds = Bounds()
+        var cloud = [Point]()
+        var data = Data(count:h.payloadSize)
+        data.withUnsafeMutableBytes { raw in
+            let bytes: UnsafeMutableRawBufferPointer = raw
+            for i in 0..<h.width*h.height {
+                let p = h.point(at:i,z:1.65)!
+                cloud.append(Point(p:p,rgb:SIMD3<UInt8>(190,190,190)))
+                bounds.add(p)
+                bytes.storeBytes(of:Float(1.65).bitPattern.littleEndian,toByteOffset:i*8,as:UInt32.self)
+                bytes[i*8+4] = 190
+                bytes[i*8+5] = 190
+                bytes[i*8+6] = 190
+                bytes[i*8+7] = 2
+            }
+        }
+        let project = Project(name:"Werkstatt · Simulation",extent:bounds,crop:bounds,count:cloud.count,frameCount:1)
+        try project.save(cloud)
+        try project.frame(1).save(header:h,pixels:data,image:photo.jpegData(compressionQuality:0.96)!)
+        return project
+    }
+
     static func project() throws -> Project {
         if let old = try Project.list().first(where:{ $0.name=="Vase · Simulation" }) { return old }
         let cloud = Cloud(voxel:0.004)
@@ -142,6 +186,7 @@ struct SimulatorHarness: View {
     @StateObject private var storage = Storage()
     @State private var test: Project?
     @State private var points = [Point]()
+    @State private var findings: PhotoMatch?
     @State private var photoSurvey = Survey()
     @State private var photoItems = [FrameItem]()
     @State private var baked: ScanModel?
@@ -177,6 +222,10 @@ struct SimulatorHarness: View {
                     if !photoItems.isEmpty {
                         NavigationStack { PhotoMeasure(project:.constant(test),files:photoItems,start:0,initial:photoSurvey) }
                     }
+                case "vision":
+                    if let findings {
+                        NavigationStack { FindingsView(project:.constant(test),match:findings) }
+                    } else { ProgressView("Lokale Bilderkennung") }
                 case "photos": Gallery(project:.constant(test))
                 default: NavigationStack { Editor(project:test) }
                 }
@@ -187,6 +236,7 @@ struct SimulatorHarness: View {
             do {
                 let project: Project
                 if Fixture.mode=="photos" { project = try Fixture.photos() }
+                else if Fixture.mode=="vision" { project = try Fixture.signPhoto() }
                 else if Fixture.mode=="roomModel" {
                     var example = try PracticeRoom.create()
                     let path = PlanTrace(marks:[XY(-2.4,-0.9),XY(2.8,-0.9),XY(2.8,2.7),XY(-2.4,2.7)],closed:true)
@@ -211,7 +261,21 @@ struct SimulatorHarness: View {
                 let p = try project.load()
                 points = p
                 test = project
-                if Fixture.mode == "photoMeasure" {
+                if Fixture.mode == "vision" {
+                    let result = try await Task.detached {
+                        try OnDeviceSearch.run(project.frames(),project:project,limit:8,reading:true,objects:true) { _,_ in }
+                    }.value
+                    guard let photo = result.images.first,
+                          let detected = photo.findings.first(where:{$0.kind == .text && $0.content.contains("217")}),
+                          let mark = detected.mark,abs(mark.z+1.65)<0.001 else {
+                        let values = result.images.first?.findings.map(\.content).joined(separator:" / ") ?? "none"
+                        let failed = result.unavailable.joined(separator:", ")
+                        throw NSError(domain:"Test",code:217,userInfo:[NSLocalizedDescriptionKey:
+                            "OCR calibration failed. Results \(values). Unavailable \(failed)."])
+                    }
+                    findings = photo
+                    Fixture.report("Local Vision read 217 at 1.65 m · "+String(photo.findings.count)+" results · unavailable "+result.unavailable.joined(separator:", "))
+                } else if Fixture.mode == "photoMeasure" {
                     let frames = try project.frames()
                     let frame = try PhotoDepth(frames[0],projectScale:1)
                     var survey = Survey()

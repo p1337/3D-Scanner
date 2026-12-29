@@ -40,3 +40,48 @@ func testPhotoDepth() throws {
     precondition((try? PhotoDepth(header:h,raw:samples,projectScale:1))==nil)
     print("Upright images, 1536 visible depth hits and backprojections, 1536 occlusions, invalid data and confidence filters OK")
 }
+
+func testPhotoIndex() throws {
+    let f = FrameHeader(width:100,height:64,imageWidth:640,imageHeight:1000,
+        intrinsics:SIMD4<Float>(1,1,0.5,0.5),cameraToScan:[1,0,0,0,0,1,0,0,0,0,1,0,0.2,0,0,1],
+        seconds:1,viaAR:true,hasImage:true,gray:false,masked:false,overlap:nil,target:nil)
+    var rgba = Data(count:f.payloadSize)
+    rgba.withUnsafeMutableBytes { raw in
+        let ptr:UnsafeMutableRawBufferPointer = raw
+        for i in 0..<f.width*f.height {
+            ptr.storeBytes(of:Float(1.5).bitPattern.littleEndian,toByteOffset:i*8,as:UInt32.self)
+            ptr[i*8+7] = 2
+        }
+    }
+    let frame = try PhotoDepth(header:f,raw:rgba,projectScale:1.04)
+    let extent = Bounds(low:V(repeating:-2),high:V(repeating:2))
+    var project = Project(name:"Test",extent:extent,crop:extent,count:10)
+    var pixels = [UInt8](repeating:0,count:100*80)
+    for y in 0..<100 {
+        for x in 64..<80 {pixels[80*y+x]=244}
+        for x in 3..<9 where (5..<18).contains(y) { pixels[80*y+x]=255 }
+        for x in 16..<48 where (10..<70).contains(y) { pixels[80*y+x]=5 }
+    }
+    let map = pixels.withUnsafeBytes { InstanceMap($0.baseAddress!,width:64,height:100,pitch:80)! }
+    let regions = map.regions(limit:4)
+    precondition(regions.count==2 && regions[0].number==5 && regions[1].number==255)
+    precondition(map.regions(limit:1).count==1 && map.label(SIMD2(0.5,0.3))==5)
+    let box = regions[0].box
+    let rect = ImageFinding.portrait(CGRect(x:0.25,y:0.30,width:0.5,height:0.60))!
+    precondition(abs(rect.minY-box.minY)<1e-6 && box.height==0.6)
+    var item = ImageFinding(kind:.subject,content:"Stuhl",box:box,confidence:0.71)
+    item.locate(in:frame,project:project,region:map,instance:5)
+    let p = item.mark!
+    precondition(abs(p.z+1.56)<1e-5 && abs(p.x-0.052)<0.012)
+    item.locate(in:frame,project:project,region:map,instance:255)
+    precondition(item.mark==nil)
+    project.crop.low.z = -1
+    item.locate(in:frame,project:project)
+    precondition(item.mark==nil)
+    let text = ImageFinding(kind:.code,content:"SECRET-CODE",box:nil,confidence:1)
+    let matches = [PhotoMatch(file:project.frame(1),findings:[item,item,text]),PhotoMatch(file:project.frame(2),findings:[item])]
+    let terms = PhotoMatch.frequent(matches)
+    precondition(terms.count==1 && terms[0].term=="Stuhl" && terms[0].count==2)
+    precondition(matches[0].matches("secret") && !matches[1].matches("secret"))
+    print("Image regions, stride, clipping, 3D location, instance labels, private text and code exclusion passed")
+}

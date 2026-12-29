@@ -46,7 +46,7 @@ struct ImageAnalysis {
     var text = [String]()
     var codes = [String]()
 
-    private static let words = [
+    static let words = [
         "furniture":"Möbel","chair":"Stuhl","seat":"Sitz","table":"Tisch","desk":"Schreibtisch",
         "cup":"Tasse","mug":"Becher","bottle":"Flasche","vase":"Vase","bowl":"Schüssel",
         "shoe":"Schuh","sneaker":"Turnschuh","plant":"Pflanze","tree":"Baum","dog":"Hund","cat":"Katze",
@@ -56,37 +56,15 @@ struct ImageAnalysis {
         "window":"Fenster","door":"Tür","lamp":"Lampe","bed":"Bett","floor":"Boden","shelf":"Regal",
         "wood":"Holz","glass":"Glas","wheel":"Rad","kitchen":"Küche","staircase":"Treppe"
     ]
-    /// Requests run via Vision locally. The supported compute devices can vary
-    /// by request revision, OS and hardware. Respect a CPU/GPU-only fallback.
+    static func name(_ identifier: String) -> String {
+        words[identifier] ?? identifier.replacingOccurrences(of:"_",with:" ")
+    }
     static func run(_ url: URL) throws -> Self {
         guard let image = PhotoTools.thumbnail(url,max:2048)?.cgImage else { throw RecordIssue.corrupt }
-        let classes = VNClassifyImageRequest()
-        let lines = VNRecognizeTextRequest()
-        let codes = VNDetectBarcodesRequest()
-        lines.recognitionLevel = .accurate
-        lines.recognitionLanguages = ["de-DE","en-US"]
-        lines.usesLanguageCorrection = true
-        let requests: [VNRequest] = [classes,lines,codes]
-        for request in requests {
-            if let stages = try? request.supportedComputeStageDevices {
-                for device in stages[.main] ?? [] {
-                    if case .neuralEngine = device {
-                        request.setComputeDevice(device,for:.main)
-                        break
-                    }
-                }
-            }
-        }
-        let handler = VNImageRequestHandler(cgImage:image,orientation:.up,options:[:])
-        try handler.perform(requests)
-        var result = Self()
-        for item in (classes.results ?? []).filter({ $0.confidence >= 0.33 }).prefix(8) {
-            let name = Self.words[item.identifier] ?? item.identifier.replacingOccurrences(of:"_",with:" ")
-            if !result.labels.contains(name) { result.labels.append(name) }
-        }
-        result.text = (lines.results ?? []).compactMap { $0.topCandidates(1).first?.string }
-        result.codes = (codes.results ?? []).compactMap { $0.payloadStringValue }
-        return result
+        let findings = try OnDeviceSearch.examine(image,reading:true,objects:false).findings
+        return Self(labels:findings.filter{$0.kind.mayTag}.map(\.content),
+                    text:findings.filter{$0.kind == .text}.map(\.content),
+                    codes:findings.filter{$0.kind == .code}.map(\.content))
     }
 }
 

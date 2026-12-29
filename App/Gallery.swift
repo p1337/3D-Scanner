@@ -133,7 +133,12 @@ struct Gallery: View {
                 if !selectionNote.isEmpty {
                     Text(selectionNote).font(.footnote).foregroundStyle(.mint)
                 }
-                Text("Bild antippen zum Teilen oder Erkennen. Über „Auswahl“ lassen sich ähnliche Kamerapositionen zusammenfassen. Manuell aufgenommene Bilder bleiben dabei ausgewählt.")
+                NavigationLink {
+                    PhotoSearch(project:$project,files:files.filter{!settings.skip.contains($0.id)})
+                } label: {
+                    Label("Fotos lokal durchsuchen",systemImage:"sparkle.magnifyingglass").frame(maxWidth:.infinity)
+                }.buttonStyle(.bordered).disabled(selected==0)
+                Text("Foto zum Messen und Teilen antippen. Unter „Auswahl“ lassen sich ähnliche Blickwinkel zusammenfassen. Manuelle Bilder bleiben dabei ausgewählt.")
                     .font(.footnote).foregroundStyle(.secondary)
                 LazyVGrid(columns:[GridItem(.adaptive(minimum:102),spacing:6)],spacing:6) {
                     ForEach(files.indices,id:\.self) { index in

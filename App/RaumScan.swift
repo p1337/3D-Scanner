@@ -100,7 +100,7 @@ struct Capture: View {
                 }.ignoresSafeArea().allowsHitTesting(false)
             }
             ViewfinderShade()
-            ScanControls(active: scanner.active, paused: scanner.paused, pointsOnly: scanner.pointsOnly,
+            ScanControls(active: scanner.active, paused: scanner.paused, pointsOnly: scanner.pointsOnly, depthOnly:scanner.grayscale,
                          room: room, ready: scanner.active || scanner.ready,
                          title: scanner.name ?? "RaumScan",
                          status: scanner.hint,
