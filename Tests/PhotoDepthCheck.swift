@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 func testPhotoDepth() throws {
     let pose: [Float] = [0,0,-1,0,0,1,0,0,1,0,0,0,1,0.2,0.9,1]

@@ -101,7 +101,7 @@ enum OnDeviceSearch {
         if reading {
             try Task.checkCancellation()
             do {
-                let text = try VisionProcessor.perform(image) {
+                let text: VNRecognizeTextRequest = try VisionProcessor.perform(image) { () -> VNRecognizeTextRequest in
                     let request = VNRecognizeTextRequest()
                     request.recognitionLevel = .accurate
                     request.recognitionLanguages = ["de-DE","en-US"]

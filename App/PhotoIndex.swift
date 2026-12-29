@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// One image result. Rectangles refer to the displayed portrait image.
 struct ImageFinding: Identifiable {
