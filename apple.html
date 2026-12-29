@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'">
+<title>RaumScan · Apple-Einrichtung</title>
+<style>
+:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#090c10;color:#f6f7fa}
+main{max-width:570px;margin:auto;padding:20px 12px 64px}a{color:#72c3ff}
+h1{font-size:30px;letter-spacing:-.03em;line-height:1.15}h2{font-size:20px;letter-spacing:-.02em}
+section{padding:9px 18px 22px;background:#151b20;border-radius:20px;margin-top:16px}
+summary{font-weight:bold;cursor:pointer}p,li{color:#c8cfd7}strong,code{color:#fff}code{overflow-wrap:anywhere}
+button,a.action,input{display:block;width:100%;padding:13px;border:0;border-radius:14px;box-sizing:border-box;font:600 16px system-ui}
+button,a.action{text-align:center;background:#1974da;color:white;margin-top:12px;cursor:pointer;text-decoration:none}
+button:disabled{opacity:.55}input{background:#090c10;border:1px solid #57616c;margin:8px 0 12px}
+button.copy{background:#334355}button.filled{background:#17604e}
+small,#note,#check{color:#75ebcd}#note,#check{display:block;margin:10px 0}li{margin-bottom:9px}
+[hidden]{display:none!important}a:focus-visible,button:focus-visible{outline:2px solid #ffbc52}
+</style>
+</head>
+<body><main>
+<small>RAUMSCAN · IPHONE</small>
+<h1>Apple-Signierung einrichten</h1>
+<p>Für ein <strong>neues</strong> Zertifikat, wenn du keinen Zugriff auf den bisherigen privaten Schlüssel hast. Prüfe bei <a target="_blank" rel="noopener" href="https://developer.apple.com/account/resources/certificates/add">Apple</a>, ob du „Apple Distribution“ auswählen kannst. Kein bestehendes Zertifikat widerrufen.</p>
+<details><summary>Was passiert mit meinen Daten?</summary>
+<p>Safari erzeugt lokal ein neues Schlüsselpaar. Diese Seite sendet keine Daten und nutzt keinen dauerhaften Browserspeicher. Nur die öffentliche Anfrage geht an Apple. Der verschlüsselte private Schlüssel und sein Passwort gehören in die Actions-Secrets des Scanner-Repositorys. Berechtigte Release-Workflows können damit Apps für dein Apple-Team signieren. Verwende nur vertrauenswürdige Workflows. Niemals Schlüssel oder Passwort in einen Chat, ein Issue oder ein Codefeld einfügen.</p>
+</details>
+<section id="setup">
+<h2>1 · Anfrage vorbereiten</h2>
+<label>Apple-Entwickler-E-Mail<input id="mail" type="email" inputmode="email" autocomplete="email" required maxlength="128" placeholder="name@beispiel.de"></label>
+<label>Neues Exportpasswort<input id="password" type="password" autocomplete="new-password" minlength="16" maxlength="96" placeholder="Mindestens 16 Zeichen"></label>
+<label>Passwort wiederholen<input id="again" type="password" autocomplete="new-password" maxlength="96"></label>
+<p>Speichere das neue, einzigartige Passwort im Passwortmanager. Verwende dafür weder dein Apple- noch dein GitHub-Passwort. Nutze druckbare ASCII-Zeichen ohne Leerzeichen.</p>
+<button id="create">Anfrage lokal erstellen</button>
+<span id="note" role="status"></span>
+</section>
+<div id="created" hidden>
+<section>
+<h2>2 · Beide Dateien sichern</h2>
+<p>Speichere beide Dateien in „Dateien“. Nur die Anfrage mit der Endung <code>.certSigningRequest</code> gehört zu Apple.</p>
+<a class="action" id="key">Verschlüsselten Schlüssel sichern</a>
+<a class="action" id="csr">Anfrage für Apple sichern</a>
+<p>Bewahre den Schlüssel geschützt und separat vom Passwort auf. Bei erneutem Erstellen entstehen andere Schlüssel.</p>
+</section>
+<section>
+<h2>3 · Scanner-Secrets setzen</h2>
+<p>Öffne für jeden Wert <a target="_blank" rel="noopener" href="https://github.com/p1337/3D-Scanner/settings/secrets/actions/new">New repository secret</a>. Gib den Namen ein und füge den Wert unter „Secret“ ein. Speichere mit „Add secret“.</p>
+<p><code>RAUMSCAN_KEY_BASE64</code></p>
+<button class="copy" id="copy">Verschlüsselten Wert kopieren</button>
+<p><code>RAUMSCAN_KEY_PASSWORD</code></p>
+<p>Dafür das neue Exportpasswort aus Schritt 1 verwenden.</p>
+</section>
+</div>
+<details id="recover"><summary>Schlüsseldatei schon gespeichert?</summary>
+<p>Falls Safari neu geladen hat, kopiere hier die bereits gespeicherte verschlüsselte RaumScan-Datei für <code>RAUMSCAN_KEY_BASE64</code>. Verwende das dazugehörige Passwort aus deinem Passwortmanager.</p>
+<input id="import" type="file" aria-label="Verschlüsselte Schlüsseldatei auswählen">
+<button class="copy" id="recopy" hidden>Verschlüsselten Wert kopieren</button>
+</details>
+<section>
+<h2>4 · Zertifikat bei Apple erstellen</h2>
+<p>Bei <a href="https://developer.apple.com/account/resources/certificates/add" target="_blank" rel="noopener">Certificates → +</a> „Apple Distribution“ wählen. Nur die Datei <code>.certSigningRequest</code> hochladen. Das Ablaufdatum des neuen Zertifikats merken.</p>
+</section>
+<section>
+<h2>5 · Neues Geräteprofil</h2>
+<p>Unter <a href="https://developer.apple.com/account/resources/profiles/add" target="_blank" rel="noopener">Profiles → +</a> „Ad Hoc“ wählen, danach <code>de.p1337.raumscan</code>, das <strong>neue</strong> Zertifikat und dein iPhone. „RaumScan iPhone“ als Profilname verwenden und herunterladen.</p>
+<label>Neues .mobileprovision auswählen<input id="profile" type="file"></label>
+<div id="check" role="status"></div>
+<button class="copy" id="copyProfile" hidden>Neuen Profilwert kopieren</button>
+<p>Unter <a href="https://github.com/p1337/3D-Scanner/settings/secrets/actions/PROFILE_BASE64" target="_blank" rel="noopener">PROFILE_BASE64</a> den Wert ersetzen und „Update secret“ wählen. Danach die Zwischenablage mit einem harmlosen Text überschreiben.</p>
+</section>
+</main><script src="apple.js" integrity="sha384-7nR8K+MZHLCt3Kkse3rc4uXbdNtFW/oLlUMhmt5RPb4tm72YeIlvYFXC5TP/HxVI"></script></body></html>
