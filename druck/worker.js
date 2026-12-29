@@ -1,7 +1,7 @@
 'use strict';
 // A single calculation owns this worker, the Emscripten memory and MEMFS.
 // Closing it on cancel also frees the mesh without waiting for reconstruction.
-importScripts('../ansicht/diagnose.js?v=4','../ansicht/reader.js?v=1','print-engine.js?v=2');
+importScripts('../ansicht/diagnose.js?v=4','../ansicht/reader.js?v=1','print-engine.js?v=3');
 let target=null;
 let prints=null;
 
@@ -83,7 +83,25 @@ function write(engine,kind,swatches) {
     try {engine.FS.unlink(path);} catch {}
   }
 }
+function section({serial,z}) {
+  // Compute one section at a time. The native mesh remains in the worker.
+  // A missing plane must never invalidate an otherwise good download.
+  try {
+    const ptr=target._rsWebSection(z);
+    if(!ptr)throw Error();
+    const u=target.HEAPU32,f=target.HEAPF32,start=ptr>>>2;
+    const [xy,offset,n,loops]=u.subarray(start,start+4);
+    if(!xy || !offset || n<3 || loops<1 || n>250000 || loops*3>n)throw Error();
+    const vertices=f.slice(xy>>>2,(xy>>>2)+2*n);
+    const offsets=u.slice(offset>>>2,(offset>>>2)+loops+1);
+    postMessage({type:'section',serial,z,vertices,offsets,area:f[start+4],perimeter:f[start+5]},
+                [vertices.buffer,offsets.buffer]);
+  } catch {
+    postMessage({type:'section',serial,z});
+  }
+}
 self.onmessage=async({data})=>{
+  if(data.type==='section')return section(data);
   try {
     if(data.type==='recolor') {
       requireValue(prints && prints.count>0);
@@ -98,7 +116,7 @@ self.onmessage=async({data})=>{
         center:cloud.focus},[cloud.points.buffer]);
       return;
     }
-    target=await createPrintEngine({locateFile:name=>new URL(name+'?v=2',self.location.href).href});
+    target=await createPrintEngine({locateFile:name=>new URL(name+'?v=3',self.location.href).href});
     build(target,cloud,data.plan);
     write(target,'3mf');
     write(target,'stl');

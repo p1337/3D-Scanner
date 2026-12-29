@@ -51,14 +51,16 @@ details{scroll-margin:14px}
 <a href="#signal">Bild bleibt schwarz? So findest du den Sensorcheck</a>
 </div>
 <details id="druckmodell"><summary>3D-Druck · Runder Sockel und Löcher schließen</summary>
-<div class="web"><a href="druck/?scan=orbit&amp;v=2">Orbit ausprobieren</a><a href="druck/?v=2">Eigenen Scan öffnen</a></div>
-<p>Öffne eine .raumscan-Datei oder ein kompaktes Diagnosepaket. Über das Zahnrad wählst du Motivhöhe, Qualität, Lückenschluss, Farben und den runden Sockel. Dein Gerät berechnet das Druckmodell lokal. Tippe auf die Maße, um die Farben anzupassen.</p>
+<div class="web"><a href="druck/?scan=orbit&amp;v=3">Orbit ausprobieren</a><a href="druck/?v=3">Eigenen Scan öffnen</a></div>
+<p>Öffne eine .raumscan-Datei oder ein kompaktes Diagnosepaket. Über das Zahnrad wählst du Motivhöhe, Qualität, Lückenschluss, Farben und den runden Sockel. Dein Gerät berechnet das Druckmodell lokal. Tippe auf die Maße, um Farben anzupassen oder den Querschnitt anzusehen.</p>
 <p>In der App genügt „Teilen“ → „RaumScan-Projekt teilen“ → „Nur sichtbare Punkte und Farben“. Stelle das Motiv vorher frei. Die Berechnung verwendet den größten zusammenhängenden Körper.</p>
 <p><strong>Mit rundem Sockel</strong> · 115 mm hoch<br>Der Sockel ist 5 mm hoch. Sein Durchmesser von 101,6 mm entspricht dem 1,5-Fachen des kleinsten Kreises um den Schatten der Figur.</p>
 <div class="web"><a href="demo/Orbit-Rund.3mf?v=2" download>3MF · 4 Farben</a><a href="demo/Orbit-Rund-STL.zip?v=2" download>STL · ZIP</a></div>
 <p><strong>Ohne Sockel</strong> · 110 mm hoch</p>
 <div class="web"><a href="demo/Orbit-Ohne.3mf?v=2" download>3MF · 4 Farben</a><a href="demo/Orbit-Ohne-STL.zip?v=2" download>STL · ZIP</a></div>
-<p>Beide Varianten bestehen aus je einem geschlossenen Volumen. Öffne das 3MF direkt im Slicer oder entpacke das STL und wähle Millimeter. Die Farbübernahme hängt vom Slicer ab.</p>
+<div class="web"><a href="druck/?scan=orbit&amp;schnitt=kontakt&amp;v=3">Sockel und Sohlen im Schnitt prüfen</a></div>
+<p><strong>Für Orbit Stützmaterial aktivieren.</strong> PrusaSlicer 2.9.2 erkennt in allen vier Dateien je einen geschlossenen Körper. Ohne Stützen warnt der Slicer vor Überhängen und langen Brücken. Die 3MF-Probeläufe mit automatischen Stützen und 0,2 mm Schichthöhe liefen ohne diese Warnung. Ein physischer Testdruck steht aus.</p>
+<p>Öffne das 3MF im Slicer und prüfe die Filamentzuordnung. Für STL die ZIP-Datei entpacken und Millimeter wählen.</p>
 </details>
 <details id="drive"><summary>In Google Drive sichern</summary>
 <p>Im Projekt „Teilen“ → „RaumScan-Projekt teilen“ wählen und über die Google Drive-App in einem privaten Ordner speichern. Vollständige Sicherungen enthalten Originalbilder und gegebenenfalls Standortdaten. Alternativ kannst du nur die sichtbaren Punkte und Farben teilen.</p>

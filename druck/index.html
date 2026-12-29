@@ -9,9 +9,10 @@
 <title>Druckmodell · RaumScan</title>
 <link rel="icon" href="../icon.png">
 <link rel="apple-touch-icon" href="../icon.png">
-<link rel="stylesheet" href="print.css?v=2">
+<link rel="stylesheet" href="print.css?v=3">
 <script src="scene.js?v=2" defer></script>
-<script src="print.js?v=2" defer></script>
+<script src="section.js?v=3" defer></script>
+<script src="print.js?v=3" defer></script>
 </head>
 <body>
 <svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -97,12 +98,20 @@
 <dialog id="metrics" aria-labelledby="metricsTitle">
 <div class="head"><h2 id="metricsTitle">Druckmodell</h2><button class="dismiss" aria-label="Schließen"><svg><use href="#close"/></svg></button></div>
 <dl class="panel" id="values"></dl>
+<button id="cut" class="soft"><svg viewBox="0 0 24 24"><path d="m3 7 9-5 9 5-9 5zM3 12l9 5 9-5M3 17l9 5 9-5"/></svg>Querschnitt</button>
 <section id="material" hidden>
 <div class="row"><strong>3MF-Farben</strong><button id="resets">Originalfarben</button></div>
 <div id="swatches"></div>
 <button class="primary" id="paint" hidden>Farben übernehmen</button>
 </section>
 <p>Nur der größte zusammenhängende Körper bleibt. Ergänzte Flächen, Farbzuordnung und nötige Stützen im Slicer prüfen.</p>
+</dialog>
+<dialog id="layers" aria-labelledby="sectionTitle">
+<div class="head"><h2 id="sectionTitle">Querschnitt</h2><button class="dismiss" aria-label="Schließen"><svg><use href="#close"/></svg></button></div>
+<canvas id="cutPlane" aria-label="Horizontaler Schnitt durch das Druckmodell von oben"></canvas>
+<div id="cutValues"><output for="cutHeight" id="cutNumber"></output><span id="cutReport" role="status"></span></div>
+<input type="range" id="cutHeight" min="0.01" step="0.01" aria-label="Schnitthöhe ab Druckbett">
+<div id="cutPresets"><button id="cutLow"></button><button id="cutTouch"></button><button id="cutMiddle">Mitte</button><button id="cutHigh">Oben</button></div>
 </dialog>
 <dialog id="shareFiles" aria-labelledby="shareTitle">
 <div class="head"><h2 id="shareTitle">Datei teilen</h2><button class="dismiss" aria-label="Schließen"><svg><use href="#close"/></svg></button></div>

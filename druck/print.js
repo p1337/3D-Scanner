@@ -12,6 +12,9 @@
   let project=null,worker=null,active=null,source=null,revision=0,recoloring=false;
   let plan={...basePlan},actual=null,files={},colors=null,originals=null,edits=null;
   let result=null,working=false,stage='',preview=null;
+  let initialCut=new URLSearchParams(location.search).get('schnitt')==='kontakt';
+  const plane=new PrintSection($,mm,data=>worker?.postMessage(data));
+  $('cut').onclick=()=>{if(result && worker && !working)plane.open(result.meta);};
   function showError(reason) {
     $('error').hidden=!reason;
     text($('error').querySelector('span'),reason||'');
@@ -19,6 +22,7 @@
   $('error').querySelector('button').onclick=()=>showError();
   function dispose() {
     revision++;
+    plane.reset();
     if(worker){worker.terminate();worker=null;}
     if(active){active.abort();active=null;}
   }
@@ -80,7 +84,7 @@
   }
   function start(type,file,message) {
     dispose();showError();busy(message);
-    worker=new Worker('worker.js?v=2');
+    worker=new Worker('worker.js?v=3');
     const serial=revision;
     worker.onerror=event=>{
       event.preventDefault();
@@ -92,6 +96,7 @@
       else if(data.type==='points')accept(data);
       else if(data.type==='mesh')showMesh(data);
       else if(data.type==='file')publish(data);
+      else if(data.type==='section')plane.accept(data);
     };
     worker.postMessage({type,file,plan});
   }
@@ -167,7 +172,10 @@
       busy(null);
       if(recoloring) {result.colors.set(colors);scene.schedule();}
       recoloring=false;
-      if(!result.meta.materials)dispose();
+      if(initialCut && project.demo && result && !document.querySelector('dialog[open]')) {
+        initialCut=false;
+        plane.open(result.meta);
+      }
     }
     update();
   }
@@ -210,6 +218,7 @@
     entry('Volumen',short(m.volume)+' cm³');
     entry('Dreiecke',m.triangles.toLocaleString('de-DE'));
     entry('Messpunkte',m.used.toLocaleString('de-DE'));
+    $('cut').hidden=!worker;
     $('material').hidden=!m.materials || !worker;
     $('swatches').replaceChildren();$('paint').hidden=true;
     edits=colors.slice();
@@ -275,7 +284,7 @@
   document.addEventListener('dragover',e=>e.preventDefault());
   document.addEventListener('drop',e=>{
     e.preventDefault();const f=e.dataTransfer.files[0];
-    if(f){document.querySelector('dialog[open]')?.close();open(f);}
+    if(f){for(const sheet of document.querySelectorAll('dialog[open]'))sheet.close();open(f);}
   });
   window.addEventListener('pagehide',e=>{if(!e.persisted){dispose();clearFiles();}});
   if(new URLSearchParams(location.search).get('scan')==='orbit')example();
