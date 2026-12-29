@@ -14,18 +14,21 @@
 .showcase a{display:block;text-align:center;padding:9px 0;font-weight:600;font-size:14px}
 .showcase figcaption,.showcase p{font-size:14px;color:#a1a1aa}
 .showcase video{margin:12px auto;max-width:480px}
+.showcase .screens img{aspect-ratio:1320/2868;height:auto;border:1px solid #303036;border-radius:20px}
+.showcase .screens a{padding:0}
+.showcase .screens figcaption{text-align:center;padding-top:6px;color:#ededef}
 </style>
 <header><strong>RaumScan Store</strong><span>Unabhängige Beta</span></header>
 <section>
 <img src="icon.png" alt="">
 <div><h1>RaumScan</h1><aside>3D-Scanner für Räume &amp; Objekte</aside>
-<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-10.plist">Installieren / Aktualisieren</a>
+<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-11.plist">Installieren / Aktualisieren</a>
 <small>Kostenlos · Freigegebene iPhones</small></div>
 </section>
 <nav aria-label="App-Informationen">
 <div><span>Kategorie</span><b>3D</b>Werkzeuge</div>
 <div><span>Gerät</span><b>iPhone</b>LiDAR</div>
-<div><span>Version</span><b id="version">0.2.0</b>Beta</div>
+<div><span>Version</span><b id="version">0.3.0</b>Beta</div>
 <div><span>Anbieter</span><b>p1337</b>Entwicklung</div>
 </nav>
 <div class="showcase" id="demo">
@@ -35,6 +38,13 @@
 <div><a href="demo/Vase.usdz" rel="ar" aria-label="Vase als USDZ in 3D öffnen"><img src="demo/Vase.jpg" alt="Terrakottavase mit petrolfarbener Glasur"></a><a href="demo/Vase.usdz">3D-Modell · USDZ</a></div>
 <div><a href="demo/Vase.e57" download aria-label="E57-Punktwolke herunterladen"><img src="demo/Punkte.jpg" alt="Vase als farbige Punktwolke"></a><a href="demo/Vase.e57" download>Punktwolke · E57</a></div>
 </figure>
+<details id="app"><summary>So sehen Tiefenbild und Druckvorschau aus</summary>
+<figure class="screens">
+<div><a href="demo/depth.png"><img src="demo/depth.png" loading="lazy" alt="Schwarz-Weiß-Tiefenbild mit hellem Vordergrund und dunklen Wänden"></a><figcaption>LiDAR in S/W</figcaption></div>
+<div><a href="demo/print.png"><img src="demo/print.png" loading="lazy" alt="Geschlossene Vase auf rundem Sockel mit 3MF- und STL-Export"></a><figcaption>3D-Druck</figcaption></div>
+</figure>
+<p>Aufnahmen aus der App im iOS-Simulator mit künstlichen Testdaten. Die Helligkeit im Tiefenbild stellt die Entfernung dar.</p>
+</details>
 <details id="druck"><summary>3D-Druck ausprobieren · 3MF &amp; STL</summary>
 <p>Die geschlossene Testfigur ist 115 mm hoch. Der runde Sockel ist 5 mm dick. In deinem Slicer kannst du prüfen, ob Fuß und Körper zusammenhängen. Das Modell dient der Formprüfung und fasst kein Wasser.</p>
 <a href="demo/Vase-115mm.3mf" download>3MF laden · 5,7 MB</a>
@@ -47,15 +57,21 @@
 </details>
 </div>
 <h2>Neuigkeiten</h2>
-<p class="meta" id="build">Version 0.2.0 · Build 10</p>
+<p class="meta" id="build">Version 0.3.0 · Build 11</p>
+<p><b>Fotos und Tiefendaten.</b> Neue Scans speichern standardmäßig bis zu zwei Einzelbilder pro Sekunde. Tippe im Projekt auf „Einzelbilder“, um ein Foto zu teilen, Bilder abzuwählen oder den Scan neu zu berechnen. Die neue Punktwolke wird als eigenes Projekt gespeichert.</p>
+<p><b>3D-Druck.</b> Schneide den Boden und die Umgebung ab. Öffne „Exportieren“ → „3D-Druck“. Bestimme die Höhe in Millimetern und wähle auf Wunsch einen runden oder quadratischen Sockel. Drehe die Vorschau und prüfe das Ergebnis in deinem Slicer. Zur Auswahl stehen 3MF und STL.</p>
+<p><b>Lokale Erkennung.</b> Apple Vision erkennt auf Wunsch Motive, Beschriftungen und Barcodes in einem Kamerabild. Du kannst vorgeschlagene Suchbegriffe am Projekt speichern.</p>
+<p><b>Sicherung.</b> Die neuen Projektdateien enthalten auch die Bilder. Wenn du „Nach iCloud-Upload auslagern“ einschaltest, wartet RaumScan beim nächsten Öffnen der Übersicht auf den bestätigten Upload und prüft die Kopie vor dem Entfernen.</p>
+<details><summary>Scannen bei Licht und im Dunkeln</summary>
 <p>Auch bei ausgeschaltetem Licht kannst du den Tiefensensor nutzen. Wähle im Sucher oben links „LiDAR S/W“. In der Tiefenansicht sind nahe Flächen hell und entfernte dunkel. Rechts oben findest du die Taschenlampe.</p>
 <p>Richte das iPhone auf eine Ecke, ein Möbelstück oder ein Objekt mit mehreren Seiten. Drücke „Start Scan“ und bewege dich langsam. Fehlt räumliche Struktur, halte an und gehe zum letzten erkannten Bereich zurück.</p>
 <p>Bei Licht erfasst der automatische Modus farbige Punkte. Metal berechnet die 3D-Positionen, Apple Vision kann das anvisierte Objekt lokal freistellen.</p>
 <p>Die erste stabile Kameraposition bestimmt den Ursprung. RaumScan erfasst Punkte bis fünf Meter Entfernung. Für einzelne Objekte wählst du einen kleineren Radius.</p>
 <p>In deinen Projekten kannst du den Scan drehen, Abstände prüfen und die Punktwolke zuschneiden. Die ursprüngliche Aufnahme bleibt dabei erhalten.</p>
-<p>Sichere Projekte einzeln oder automatisch in einem gewählten iCloud-Drive-Ordner. Für den Export stehen E57, PTS, RGB-PLY, USDZ und MP4 zur Auswahl.</p>
+<p>Projekte lassen sich in einem gewählten iCloud-Drive-Ordner sichern. Zum Export stehen E57, PTS, RGB-PLY, USDZ und MP4 zur Auswahl.</p>
+</details>
 <details><summary>Punktwolken in Revit verwenden</summary><p>Importiere die E57- oder PTS-Datei in Autodesk ReCap mit der Einheit Meter. Verknüpfe anschließend die indexierte RCP- oder RCS-Datei in Revit mit „Ursprung zu Ursprung“.</p></details>
-<details><summary>Datenschutz</summary><p>Die App speichert Projekte auf deinem Gerät. Standortangaben sind freiwillig. Projektsicherungen enthalten auch gespeicherte Standortdaten. Punktwolkenexporte enthalten keine GPS-Felder.</p></details>
+<details><summary>Datenschutz</summary><p>Die App speichert Projekte auf deinem Gerät. Standortangaben sind freiwillig. Projektsicherungen enthalten auch gespeicherte Standortdaten, unbeschnittene Bilder und Tiefen. Das Bildpaket und die Punktwolken enthalten keine GPS-Felder. Personen und Hintergrund bleiben in den Bildern sichtbar. Du kannst die Bildspeicherung vor dem Scan in den Optionen ausschalten.</p></details>
 <div id="beta"><h2 style="margin-top:28px">Installation</h2>
 <p id="status">Öffne diese Seite auf dem freigegebenen iPhone in Safari. Tippe auf „Installieren / Aktualisieren“ und bestätige die iOS-Abfrage. Du findest RaumScan dann auf dem Home-Bildschirm oder in der App-Mediathek.</p></div>
 <footer><a href="https://github.com/p1337/3D-Scanner">Quellcode</a><a href="https://github.com/p1337/3D-Scanner/actions">Builds auf GitHub</a></footer>
