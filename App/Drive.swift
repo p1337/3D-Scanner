@@ -122,7 +122,7 @@ private struct DrivePicker:UIViewControllerRepresentable {
     func updateUIViewController(_ controller:UIDocumentPickerViewController,context:Context) {}
 }
 
-private struct DriveShare:UIViewControllerRepresentable {
+struct DriveShare:UIViewControllerRepresentable {
     let packet:DrivePackage
     let finish:(Bool)->Void
     func makeUIViewController(context:Context)->UIActivityViewController {

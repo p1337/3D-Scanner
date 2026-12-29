@@ -21,9 +21,9 @@ enum DiagnosticFixture {
               image.value.count==32,let probe=image.range,probe.problem == .far,probe.near>0,probe.empty>0 else {throw RecordIssue.corrupt}
         var feed=FeedHealth(started:0)
         feed.receive(at:0.1,width:w,height:h,valid:Int(image.value.count),dim:false,grayscale:true,
-                     tracking:"Tiefenabgleich",inertial:true,calibration:"LiDAR",probe:probe)
+                     tracking:"Tiefenabgleich",inertial:true,calibration:"LiDAR",probe:probe,keepHistory:true)
         feed.receive(at:6,width:w,height:h,valid:Int(image.value.count),dim:false,grayscale:true,
-                     tracking:"Tiefenabgleich",inertial:true,calibration:"LiDAR",probe:probe)
+                     tracking:"Tiefenabgleich",inertial:true,calibration:"LiDAR",probe:probe,keepHistory:true)
         guard feed.missing(at:6),feed.advice(now:6,permissionDenied:false,previewOnly:false,weak:false) == .far,
               !feed.tryDirect(at:6,direct:false,recording:false) else {throw RecordIssue.corrupt}
         return feed

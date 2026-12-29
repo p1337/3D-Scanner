@@ -201,6 +201,17 @@ struct DrivePackage:Identifiable {
     let files:[URL]
     var id:URL {directory}
 
+    static func sensor(_ report:SensorReport) throws -> Self {
+        let fm=FileManager.default
+        let dir=fm.temporaryDirectory.appendingPathComponent("Drive-"+UUID().uuidString,isDirectory:true)
+        try fm.createDirectory(at:dir,withIntermediateDirectories:false)
+        do {
+            let target=dir.appendingPathComponent("RaumScan-Sensor-"+UUID().uuidString+".json")
+            try report.data().write(to:target,options:.atomic)
+            return Self(directory:dir,files:[target])
+        } catch {try? fm.removeItem(at:dir);throw error}
+    }
+
     static func prepare(_ project:Project,contents:DriveContents,singlePacket:Bool=false) throws -> Self {
         guard !singlePacket || contents == .compact else {throw RecordIssue.corrupt}
         let fm=FileManager.default

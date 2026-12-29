@@ -10,6 +10,14 @@ extension Fixture {
         var doc=try PracticeRoom.create()
         let folder=Project.root.appendingPathComponent("export",isDirectory:true)
         try fm.createDirectory(at:folder,withIntermediateDirectories:true)
+        let sensor=try SensorReport(DiagnosticFixture.sample(),reason:.far,direct:true,needsMotion:false,
+                                    now:6,includeHistory:true)
+        let values=try DrivePackage.sensor(sensor)
+        defer {values.remove()}
+        let saved=folder.appendingPathComponent("Sensor.json")
+        try fm.copyItem(at:values.files[0],to:saved)
+        guard try JSONDecoder().decode(SensorReport.self,from:Data(contentsOf:saved)).readings.count==2
+        else {throw RecordIssue.corrupt}
         var trace=CaptureLog(build:123,direct:false)
         for i in 0..<625 {
             trace.observe(seconds:Double(i)/5,tracked:i%35 != 0,dark:i%3==0,gray:false,lost:i%35==0)

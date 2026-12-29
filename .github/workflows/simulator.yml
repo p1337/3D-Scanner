@@ -36,7 +36,7 @@ jobs:
         run: |
           # Retain independent capture and file evidence on a UI failure.
           status=0
-          for mode in drivePack driveSettings finish coverage coverMesh darkScan; do
+          for mode in backupSettings drivePack driveSettings help finish coverage coverMesh darkScan; do
             bash Scripts/simulator.sh "$mode" || status=1
           done
           exit "$status"

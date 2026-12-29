@@ -246,6 +246,11 @@ struct SimulatorHarness: View {
     var body: some View {
         Group {
             if Fixture.scanner {ScannerHome()}
+            else if Fixture.mode=="backupSettings" {
+                BackupSettings(storage:storage).onAppear {
+                    Fixture.report("Backup selector · Google Drive and iCloud separately")
+                }
+            }
             else if Fixture.mode=="driveSettings" {
                 NavigationStack {
                     DriveSettings(storage:storage).onAppear {
@@ -329,7 +334,7 @@ struct SimulatorHarness: View {
             } else { ProgressView(message) }
         }.environmentObject(storage).preferredColorScheme(.dark).scanTheme()
         .task {
-            guard Fixture.mode != "driveSettings" && Fixture.mode != "palette" && Fixture.mode != "coverMesh" && Fixture.mode != "shelf" && Fixture.mode != "help" && !Fixture.scanner else { return }
+            guard Fixture.mode != "backupSettings" && Fixture.mode != "driveSettings" && Fixture.mode != "palette" && Fixture.mode != "coverMesh" && Fixture.mode != "shelf" && Fixture.mode != "help" && !Fixture.scanner else { return }
             do {
                 let project: Project
                 if Fixture.mode=="drivePack" {

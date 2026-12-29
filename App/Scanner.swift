@@ -774,7 +774,8 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             if self.weakStructure != weak { self.weakStructure = weak }
             if self.recoveryCount != recovered { self.recoveryCount = recovered }
             self.health.receive(at:now,width:width,height:height,valid:valid,dim:dim,
-                                grayscale:gray,tracking:tracking,inertial:inertial,calibration:calibration,probe:probe)
+                                grayscale:gray,tracking:tracking,inertial:inertial,calibration:calibration,probe:probe,
+                                keepHistory:UserDefaults.standard.object(forKey:"captureDiagnostics") as? Bool ?? true)
             if valid>=80 {
                 if self.timeout { self.timeout = false }
                 if self.switchSuggested { self.switchSuggested = false }

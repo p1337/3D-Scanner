@@ -50,4 +50,5 @@ with zipfile.ZipFile(folder/"Images.zip") as z:
     print("ZIP image selection, RGB-D payloads, Z-up training poses and GPS exclusion OK")
 PY
 python3 Scripts/scan_report.py "$out/Drive.zip" >/dev/null
+python3 Scripts/scan_report.py "$out/Sensor.json" | grep '6 ohne Tiefenkarte'
 python3 Tests/metric.py "$out"

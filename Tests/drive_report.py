@@ -76,4 +76,17 @@ with tempfile.TemporaryDirectory() as output:
     rejected(lambda: report.summary(dict(log, capture=dict(cap, windows=[row, row]))))
     rejected(lambda: report.summary(dict(log, frameCount=project["name"])))
     rejected(lambda: report.summary(dict(log, selected={"faces": 2, "pitchMM": float("inf")})))
+sensor = dict(schema=2, kind="sensor", exportBuild=41, reason="permission", direct=False, needsMotion=False,
+              elapsedMS=5000,readings=[])
+assert "Kamerazugriff fehlt" in report.summary(sensor)
+sample = dict(milliseconds=3500, width=160, height=120, valid=9600, dim=True, tested=100,
+              near=10,far=8,rejected=2,accepted=70,empty=10)
+sampled = dict(sensor, reason="stopped", lastFrameMS=1500, readings=[sample])
+summary = "\n".join(report.summary(sampled))
+assert "Letztes Bild vor 1.50" in summary and "50.0 % gültige Tiefe" in summary and "10 zu nah" in summary
+rejected(lambda: report.summary(dict(sensor,reason="PRIVATE")))
+rejected(lambda: report.summary(dict(sampled,readings=[dict(sample,near=999)])))
+rejected(lambda: report.summary(dict(sampled,readings=[sample,sample])))
+rejected(lambda: report.summary(dict(sampled,readings=[sample]*97)))
+print("Report · sensor startup, permission, missing stream and signal validation OK")
 print("Report · legacy, 2 windows, source privacy and invalid metadata OK")

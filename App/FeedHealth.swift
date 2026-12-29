@@ -15,10 +15,11 @@ struct FeedHealth {
     private(set) var calibration = "Wartet"
     private(set) var dim = false
     private(set) var grayscale = false
+    private(set) var readings=[SensorReport.Reading]()
 
     mutating func receive(at now: Double, width: Int, height: Int, valid: Int,
                           dim: Bool, grayscale: Bool, tracking: String, inertial: Bool, calibration: String,
-                          probe: RangeProbe? = nil) {
+                          probe: RangeProbe? = nil,keepHistory:Bool=false) {
         self.range = probe
         if valid>=80 {insufficientSince=nil}
         else if insufficientSince==nil {insufficientSince=now}
@@ -31,6 +32,14 @@ struct FeedHealth {
         self.tracking = tracking
         self.orientation = inertial
         self.calibration = calibration
+        if keepHistory {
+            let item=SensorReport.Reading(self)
+            if let last=readings.last,last.milliseconds>item.milliseconds {readings.removeAll()}
+            if readings.last?.milliseconds==item.milliseconds {readings.removeLast()}
+            readings.removeAll {$0.milliseconds<item.milliseconds-30000}
+            if readings.count>=96 {readings.removeFirst()}
+            readings.append(item)
+        } else if !readings.isEmpty {readings.removeAll()}
         if width==0 || height==0 {
             if missingDepthSince==nil { missingDepthSince = now }
         } else { missingDepthSince = nil }
@@ -92,6 +101,74 @@ struct FeedHealth {
     }
 }
 
+/// A short local snapshot for cases where the scanner cannot create a
+/// project at all. No raw image, pose, wall-clock time, device ID or
+/// free-form status strings are retained. The timeline lives in RAM only.
+struct SensorReport:Codable {
+    enum Source:String,Codable {case ar,depth,pivot,seeking,waiting}
+    enum Calibration:String,Codable {case ar,lidar,video,missing,waiting}
+    struct Reading:Codable {
+        let milliseconds,width,height,valid:Int
+        let dim,gray,inertial:Bool
+        let tracking:Source
+        let calibration:Calibration
+        let tested,accepted,near,far,rejected,empty:Int
+        init(_ feed:FeedHealth) {
+            milliseconds=SensorReport.elapsed((feed.lastFrame ?? feed.started)-feed.started)
+            width=feed.width;height=feed.height;valid=feed.valid
+            dim=feed.dim;gray=feed.grayscale;inertial=feed.orientation
+            switch feed.tracking {
+            case "ARKit":tracking = .ar
+            case "Tiefenabgleich":tracking = .depth
+            case "Standscan":tracking = .pivot
+            case "Sucht":tracking = .seeking
+            default:tracking = .waiting
+            }
+            switch feed.calibration {
+            case "ARKit":calibration = .ar
+            case "LiDAR":calibration = .lidar
+            case "Videokalibrierung":calibration = .video
+            case "Fehlt":calibration = .missing
+            default:calibration = .waiting
+            }
+            let probe=feed.range ?? RangeProbe()
+            tested=probe.count;accepted=probe.accepted;near=probe.near
+            far=probe.far;rejected=probe.rejected;empty=probe.empty
+        }
+    }
+    private static func elapsed(_ seconds:Double)->Int {
+        guard seconds.isFinite else {return 0}
+        return Int((min(86400,max(0,seconds))*1000).rounded())
+    }
+    let schema:Int,kind:String,exportBuild:Int,systemMajor:Int,systemMinor:Int
+    let direct,needsMotion:Bool
+    let reason:SensorAdvice
+    let elapsedMS:Int
+    let lastFrameMS:Int?
+    let lastGoodMS:Int?
+    let readings:[Reading]
+    init(_ feed:FeedHealth,reason:SensorAdvice,direct:Bool,needsMotion:Bool,
+         now:Double,includeHistory:Bool) {
+        schema=2;kind="sensor"
+        let system=ProcessInfo.processInfo.operatingSystemVersion
+        exportBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 0
+        systemMajor=system.majorVersion;systemMinor=system.minorVersion
+        self.direct=direct;self.needsMotion=needsMotion;self.reason=reason
+        elapsedMS=Self.elapsed(now-feed.started)
+        lastFrameMS=feed.lastFrame.map {Self.elapsed(now-$0)}
+        lastGoodMS=includeHistory ? feed.lastGood.map {Self.elapsed(now-$0)} : nil
+        if includeHistory && !feed.readings.isEmpty {
+            let earliest=elapsedMS-30000
+            readings=feed.readings.filter {$0.milliseconds>=earliest}
+        } else {readings=feed.lastFrame==nil ? []:[Reading(feed)]}
+    }
+    func data()throws->Data {
+        let encoder=JSONEncoder()
+        encoder.outputFormatting=[.prettyPrinted,.sortedKeys]
+        return try encoder.encode(self)
+    }
+}
+
 /// Sparse classification of rejected samples for live help only. The
 /// calibrated, full-resolution depth pipeline retains its own acceptance test.
 struct RangeProbe {
@@ -133,7 +210,7 @@ struct RangeProbe {
     }
 }
 
-enum SensorAdvice:Equatable {
+enum SensorAdvice:String,Codable {
     case waiting, permission, stopped, calibration, noMap, near, far, lowConfidence, noReturn, flat, ready
     var title:String {
         switch self {

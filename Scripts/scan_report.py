@@ -67,7 +67,65 @@ def load(path):
     return meta
 
 
+def sensor_summary(meta):
+    reasons = {"waiting": "Sensor startet", "permission": "Kamerazugriff fehlt",
+               "stopped": "Kein aktuelles Kamerasignal", "calibration": "Kalibrierung fehlt",
+               "noMap": "Keine Tiefenkarte", "near": "Motiv zu nah", "far": "Motiv zu weit",
+               "lowConfidence": "Geringe Zuverlässigkeit", "noReturn": "Zu wenige Messwerte",
+               "flat": "Wenig Struktur", "ready": "Tiefe verfügbar"}
+    mode = "LiDAR S/W" if meta["direct"] is True else "Automatik"
+    result = [f"Sensor · Build {checked(meta['exportBuild'])} · {mode}", reasons[meta["reason"]]]
+    elapsed = checked(meta["elapsedMS"], 0, 86_400_000)
+    if meta.get("needsMotion") is True:
+        result.append("Bewegungsdaten fehlen.")
+    for field, title in (("lastFrameMS", "Letztes Bild"), ("lastGoodMS", "Letzte gültige Tiefe")):
+        if meta.get(field) is not None:
+            result.append(f"{title} vor {checked(meta[field], 0, elapsed)/1000:.2f} s")
+    rows = meta["readings"]
+    if not isinstance(rows, list) or len(rows) > 96:
+        raise ValueError("invalid sensor log")
+    previous = -1
+    coverage = []
+    missing = dim = total = near = far = rejected = empty = 0
+    for row in rows:
+        item = dictionary(row)
+        ms = checked(item["milliseconds"], previous+1, elapsed)
+        if len(rows)>1 and ms < elapsed-30_000:
+            raise ValueError("invalid sensor window")
+        previous = ms
+        w, h = checked(item["width"], 0, 2048), checked(item["height"], 0, 2048)
+        valid = checked(item["valid"], 0, w*h)
+        if not w or not h:
+            missing += 1
+        else:
+            coverage.append(valid/(w*h))
+        dim += int(item.get("dim") is True)
+        n = checked(item["tested"], 0, 1_500_000)
+        numbers = [checked(item[k], 0, n) for k in ("accepted", "near", "far", "rejected", "empty")]
+        if sum(numbers) != n:
+            raise ValueError("inconsistent sensor counts")
+        total += n
+        near += numbers[1]
+        far += numbers[2]
+        rejected += numbers[3]
+        empty += numbers[4]
+    if rows:
+        result.append(f"{len(rows)} Stichproben · {missing} ohne Tiefenkarte · {dim} mit zu wenig Licht")
+    elif meta.get("lastFrameMS") is None:
+        result.append("Noch kein Kamerabild eingetroffen.")
+    else:
+        result.append("Keine aktuellen Sensorwerte.")
+    if coverage:
+        result.append(f"{100*sum(coverage)/len(coverage):.1f} % gültige Tiefe bei verfügbarem Tiefenbild")
+    if total:
+        result.append(f"{total} geprüfte Strahlen · {near} zu nah · {far} zu weit · "
+                      f"{rejected} unsicher · {empty} leer")
+    return result
+
+
 def summary(meta):
+    if meta.get("kind") == "sensor":
+        return sensor_summary(meta)
     count = checked(meta["pointCount"], 1, 750_000)
     frames = checked(meta["frameCount"])
     result = [f"{count} Punkte · {frames} Tiefenbilder"]
@@ -111,8 +169,9 @@ def summary(meta):
     windows = cap["windows"]
     if not isinstance(windows, list) or len(windows) > 120:
         raise ValueError("invalid timeline")
-    result.append(f"Build {checked(cap['build'])} · {elapsed} s · "
-                  f"{checked(cap['interrupted'])} Unterbrechungen")
+    interruptions = checked(cap["interrupted"])
+    term = "Unterbrechung" if interruptions == 1 else "Unterbrechungen"
+    result.append(f"Build {checked(cap['build'])} · {elapsed} s · {interruptions} {term}")
     if cap.get("writeIssue") is True:
         result.append("Beim Speichern der Einzelbilder gab es eine Warnung.")
     last = -1

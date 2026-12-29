@@ -9,6 +9,37 @@ func testDrive(_ directory:URL) throws {
                     extent:extent,crop:extent,count:3,voxelSize:0.02,maxRange:4.7,frameCount:0,labels:["PRIVATE_INFO"])
     let fm=FileManager.default
     defer {try? fm.removeItem(at:doc.folder)}
+    var feed=FeedHealth(started:456789)
+    let waiting=SensorReport(feed,reason:.permission,direct:false,needsMotion:false,now:456798,includeHistory:true)
+    precondition(waiting.readings.isEmpty && waiting.lastFrameMS==nil && waiting.elapsedMS==9000)
+    for i in 0..<126 {
+        let signal=i<120
+        feed.receive(at:456789+Double(i)/2,width:signal ? 32:0,height:signal ? 24:0,valid:signal ? 431:0,
+                     dim:!signal,grayscale:!signal,tracking:signal ? "ARKit":"PRIVATE_TRACKING",
+                     inertial:true,calibration:signal ? "ARKit":"PRIVATE_CAMERA",keepHistory:true)
+    }
+    let reportTime=456852.0
+    let snapshot=SensorReport(feed,reason:.noMap,direct:false,needsMotion:false,now:reportTime,includeHistory:true)
+    precondition(snapshot.readings.count==60 && snapshot.readings.last?.tracking == .waiting &&
+                 snapshot.lastGoodMS==3500 && snapshot.lastFrameMS==500 && snapshot.reason == .noMap)
+    let hidden=SensorReport(feed,reason:.noMap,direct:false,needsMotion:false,now:reportTime,includeHistory:false)
+    precondition(hidden.readings.count==1 && hidden.lastGoodMS==nil)
+    let stopped=SensorReport(feed,reason:.stopped,direct:false,needsMotion:false,now:reportTime+35,includeHistory:true)
+    precondition(stopped.readings.isEmpty && stopped.lastFrameMS==35500)
+    let packetWithoutProject=try DrivePackage.sensor(snapshot)
+    defer {packetWithoutProject.remove()}
+    precondition(packetWithoutProject.files.count==1 && packetWithoutProject.files[0].pathExtension=="json")
+    let diagnostic=try Data(contentsOf:packetWithoutProject.files[0])
+    let readable=String(decoding:diagnostic,as:UTF8.self)
+    for danger in ["PRIVATE","456789","latitude","cameraToScan","file://","/Documents/","location"] {
+        precondition(!readable.contains(danger))
+    }
+    precondition(diagnostic.count<60000)
+    try diagnostic.write(to:directory.appendingPathComponent("Sensor.json"))
+    feed.receive(at:456852,width:0,height:0,valid:0,dim:true,grayscale:true,tracking:"",inertial:false,
+                 calibration:"",keepHistory:false)
+    precondition(feed.readings.isEmpty)
+    print("Sensor · no project, bounded relative times, missing depth, stalled stream, history off and privacy OK")
     let sample=DrivePackage.ply([a,b])
     let suffix=sample.suffix(30)
     let binary=suffix.withUnsafeBytes {buf in

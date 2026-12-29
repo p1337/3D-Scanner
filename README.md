@@ -222,7 +222,9 @@ Im Editor **Teilen → MP4 · Filmstudio** öffnen. Das Modell bleibt in der Vor
 
 ## Google Drive
 
-### Auch mit Build 29
+### Mit der installierbaren Version 0.20.0 (Build 29)
+
+Im Menü **Sicherungen** gibt es in dieser Fassung nur **iCloud Drive oder Dateien**. Unter **Ordner auswählen** öffnet sich die iOS-Dateiauswahl. In der App „Dateien“ Google Drive über **Durchsuchen → … → Bearbeiten** aktivieren. Wenn Google Drive die Ordnerwahl erlaubt, einen privaten Ordner wählen, **Automatisch sichern** einschalten und **Nach iCloud-Upload auslagern** ausgeschaltet lassen. Eine eigene Zeile „Google Drive“ gibt es erst in der neueren App-Fassung. Bereits vorhandene Projekte einzeln über „Teilen“ sichern.
 
 Im Projekt unter **Teilen → RaumScan-Projekt teilen** die vollständige Sicherung oder nur sichtbare Punkte und Farben auswählen. Über das Teilen-Menü Google Drive und einen privaten Ordner wählen. Speichere die vollständige Datei nur, wenn du auch enthaltene Fotos und ggf. Standortdaten ablegen möchtest.
 
@@ -244,6 +246,8 @@ Zur lokalen Prüfung mit Python 3 liest `python3 Scripts/scan_report.py DATEI` d
 Ab Version 0.24.0 bündelt **An Drive-App übergeben** die kompakte Diagnose in einer ZIP mit den gleichen drei Dateien wie Safari. **In Dateien sichern** und der gewählte Sicherungsordner behalten die Einzeldokumente.
 
 **Nur Protokoll** enthält technische Zähler, keine Fotos, Namen, absoluten Orte, Kamerapositionen oder Punktkoordinaten. Neu aufgenommene Scans können zusätzlich zeitlich zusammengefasste Tracking- und Messwerte liefern. Die lokale Aufzeichnung lässt sich unter **Google Drive → Lokale Messstatistik** für künftige Aufnahmen abschalten. Ältere Projekte unterstützen den Export mit den verfügbaren Daten.
+
+**Ohne gespeicherten Scan** gibt es ab Version 0.25.0 unter **Optionen → Sensorcheck und Hilfe → Protokoll für Drive** eine kleine JSON-Datei. Sie enthält den Zustand des Sensors und, bei aktivierter Messstatistik, bis zu 30 Sekunden Messwerte seit dem letzten Kamerastart. Weder Bilder noch Positionen, Gerätekennungen oder frei eingegebene Texte werden übertragen. Der Verlauf bleibt bis zum manuellen Teilen im Arbeitsspeicher. Bei ausgeschalteter Statistik wird nur der aktuelle Zustand geteilt.
 
 RaumScan nutzt die Anmeldung des iOS-Dateianbieters. Die App hat keinen eigenen Google-Zugang und gibt keine Ordner frei. Ein erfolgreicher Dateivorgang bestätigt die lokale Übergabe. Prüfe den tatsächlichen Upload in Google Drive, bevor du lokale Daten entfernst. Wer Zugriff auf den Zielordner hat, kann die dort abgelegten Dateien lesen.
 
