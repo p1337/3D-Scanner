@@ -43,8 +43,8 @@ final class ScanModel {
         fusedViews = 0
     }
 
-    init(fusing points: [Point], project: Project, quality:ModelQuality = .standard, adjustedSpacing:Float?=nil, normalDistance:Bool=false, progress: (Double) -> Void) throws {
-        let surface = try DepthFusion.build(points,project:project,quality:quality,adjustedSpacing:adjustedSpacing,normalDistance:normalDistance,progress:progress)
+    init(fusing points: [Point], project: Project, quality:ModelQuality = .standard, adjustedSpacing:Float?=nil, normalDistance:Bool=false, liveSupport:Bool=false, progress: (Double) -> Void) throws {
+        let surface = try DepthFusion.build(points,project:project,quality:quality,adjustedSpacing:adjustedSpacing,normalDistance:normalDistance,liveSupport:liveSupport,progress:progress)
         mesh = surface.mesh
         extent = surface.bounds
         fusedViews = surface.views

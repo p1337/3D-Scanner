@@ -5,26 +5,45 @@ import Foundation
 /// Reject a partial fusion before editing, texturing or caching it.
 enum FinalReconstruction {
     static func coverage(_ model:ScanModel,_ data:[Point]) throws -> Double {
-        guard let vertices=model.mesh.vertices,!data.isEmpty else {return 0}
-        let width=max(0.006,model.pitch*3.5)
+        guard let vertices=model.mesh.vertices,let indices=model.mesh.indices,
+              !data.isEmpty,model.pitch.isFinite,model.pitch>0 else {return 0}
+        // Count only the vertices of actual faces and check metric distance.
+        // Simply checking nearby coarse cells counts large holes as covered.
+        let width=max(0.005,model.pitch*2.15),limit=width*width
         func cell(_ p:V) -> SIMD3<Int32> {
             SIMD3(Int32(floor(p.x/width)),Int32(floor(p.y/width)),Int32(floor(p.z/width)))
         }
-        var occupied=Set<SIMD3<Int32>>()
-        let n=Int(model.mesh.vertexCount)
-        occupied.reserveCapacity(min(200_000,n/3))
-        for i in 0..<n {
+        let n=Int(model.mesh.vertexCount),m=Int(model.mesh.indexCount)
+        guard n>0,m>0,m%3==0 else {return 0}
+        var first=[SIMD3<Int32>:Int32]()
+        first.reserveCapacity(min(150_000,n/3))
+        var next=[Int32](repeating:-2,count:n)
+        for i in 0..<m {
             if i&0x3fff==0 {try Task.checkCancellation()}
-            let v=vertices[i]
+            let j=Int(indices[i])
+            guard j<n else {return 0}
+            if next[j] != -2 {continue}
+            let v=vertices[j]
             guard abs(v.x)<20000,abs(v.y)<20000,abs(v.z)<20000 else {return 0}
-            occupied.insert(cell(V(v.x,v.y,v.z)))
+            next[j]=first.updateValue(Int32(j),forKey:cell(V(v.x,v.y,v.z))) ?? -1
         }
-        func touches(_ k:SIMD3<Int32>) -> Bool {
-            if occupied.contains(k) {return true}
+        func touches(_ point:V) -> Bool {
+            let k=cell(point)
+            func near(_ key:SIMD3<Int32>) -> Bool {
+                var j=first[key] ?? -1
+                while j>=0 {
+                    let v=vertices[Int(j)]
+                    let d=V(v.x,v.y,v.z)-point
+                    if (d*d).sum()<=limit {return true}
+                    j=next[Int(j)]
+                }
+                return false
+            }
+            if near(k) {return true}
             for z:Int32 in -1...1 {
                 for y:Int32 in -1...1 {
-                    for x:Int32 in -1...1 {
-                        if occupied.contains(k &+ SIMD3<Int32>(x,y,z)) {return true}
+                    for x:Int32 in -1...1 where x != 0 || y != 0 || z != 0 {
+                        if near(k &+ SIMD3<Int32>(x,y,z)) {return true}
                     }
                 }
             }
@@ -35,7 +54,8 @@ enum FinalReconstruction {
         for i in 0..<count {
             let p=data[i*data.count/count].p
             guard abs(p.x)<20000,abs(p.y)<20000,abs(p.z)<20000 else {return 0}
-            if touches(cell(p)) {covered+=1}
+            if i&0x3ff==0 {try Task.checkCancellation()}
+            if touches(p) {covered+=1}
         }
         return Double(covered)/Double(count)
     }
@@ -44,6 +64,7 @@ enum FinalReconstruction {
                       onGeometry:((ScanModel)->Void)?=nil,progress:@escaping (String,Double)->Void) throws -> ProcessedMesh {
         guard points.count>=3 else {throw ModelError.noSurface}
         let canFuse=project.cleanedGeometry != true && project.usedFrameCount>=2
+        let support=canFuse && DepthFusion.canConfirm(project,points)
         let photoLimit=paint && project.usedFrameCount>0 ? 64:0
         let edits=[MeshEdit(smooth:1)]
         var source:ScanModel?
@@ -63,13 +84,13 @@ enum FinalReconstruction {
                     let candidate:ScanModel
                     var step:Float?
                     do {
-                        candidate=try ScanModel(fusing:points,project:project,quality:option,normalDistance:true) {p in
+                        candidate=try ScanModel(fusing:points,project:project,quality:option,normalDistance:true,liveSupport:support) {p in
                             progress(label,base+span*0.56*p)
                         }
                     } catch let FusionIssue.budget(spacing) where (0.00001...10).contains(spacing) {
                         try Task.checkCancellation()
                         step=spacing
-                        candidate=try ScanModel(fusing:points,project:project,quality:option,adjustedSpacing:spacing,normalDistance:true) {p in
+                        candidate=try ScanModel(fusing:points,project:project,quality:option,adjustedSpacing:spacing,normalDistance:true,liveSupport:support) {p in
                             progress("Raster anpassen",base+span*(0.56+0.38*p))
                         }
                     }
@@ -88,7 +109,7 @@ enum FinalReconstruction {
         try Task.checkCancellation()
         let plan=MeshRecipe(fusion:source != nil,steps:edits,photos:photoLimit,
                             quality:chosen == .standard ? nil:chosen,adjustedSpacing:adjusted,
-                            normalDistance:source != nil ? true:nil)
+                            normalDistance:source != nil ? true:nil,liveSupport:source != nil && support ? true:nil)
         let offset=canFuse ? 0.46:0.0
         return try plan.calculate(points:points,project:project,startingWith:source,onGeometry:onGeometry) {name,p in
             progress(name,offset+(0.97-offset)*p)

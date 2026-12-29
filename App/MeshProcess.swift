@@ -91,7 +91,7 @@ extension MeshRecipe {
         else if fusion {
             progress("Tiefenbilder verbinden",0)
             model=try ScanModel(fusing:points,project:project,quality:quality ?? .standard,adjustedSpacing:adjustedSpacing,
-                                normalDistance:normalDistance==true) {p in
+                                normalDistance:normalDistance==true,liveSupport:liveSupport==true) {p in
                 progress("Tiefenbilder verbinden",buildWeight*p/total)
             }
         } else {

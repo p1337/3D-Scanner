@@ -15,6 +15,13 @@ struct Voxel {
     // The two per-pass changes occupy the original two padding bytes.
     // Measured distances stay immutable, even across repeated extraction.
     int8_t correction[2]={0,0};
+    // Bit 0 is the dense-volume occupancy flag. In the final pass bit 1
+    // indicates a repeatedly measured live surface. The other six bits
+    // identify distinct tangential directions that agreed with this depth.
+    bool observed(int minimum) const {
+        return views>=minimum || (minimum==2 && views==1 && (enabled&2) &&
+                                   __builtin_popcount(unsigned(enabled)>>2)>=2);
+    }
     float field(int pass) const {
         if(pass==0)return distance;
         const int change=int(correction[0])+(pass==2 ? int(correction[1]):0);
@@ -29,7 +36,8 @@ struct Voxel {
 static_assert(sizeof(Voxel)==16,"The fusion memory budget assumes 16 bytes per entry");
 
 struct Volume {
-    bool normalDistance=false,started=false;
+    bool normalDistance=false,started=false,confirmed=false;
+    int frames=0;
     Vec lo,hi,origin;
     float pitch=0,retry=0;
     int w,h,d,plane;
@@ -53,6 +61,13 @@ struct Volume {
         return voxels[prefix[id>>6]+__builtin_popcountll(word&(flag-1))];
     }
 
+    Voxel* active(int id) {
+        if(occupied.empty())return voxels[id].enabled ? &voxels[id]:nullptr;
+        const auto word=occupied[id>>6];
+        const uint64_t bit=uint64_t(1)<<(id&63);
+        if(!(word&bit))return nullptr;
+        return &voxels[prefix[id>>6]+__builtin_popcountll(word&(bit-1))];
+    }
     bool packed(const float *xyz,int n,float spacing,int level) {
         const Vec extent=hi-lo;
         // Limit the diameter as well as total memory. Pitch is an output,
@@ -248,13 +263,13 @@ void refine(Volume& volume,int views) {
             for(int i=0;i<span.length;i++) {
                 auto& v=volume.voxels[span.offset+i];
                 v.correction[pass]=0;
-                if(v.views<views)continue;
+                if(!v.observed(views))continue;
                 const float value=v.field(pass);
                 if(std::abs(value)>.61f)continue;
                 float sum=0,wt=0;
                 for(int step:delta) {
                     const auto &a=volume.at(base+i-step),&b=volume.at(base+i+step);
-                    if(a.views<views || b.views<views)continue;
+                    if(!a.observed(views) || !b.observed(views))continue;
                     const float mean=(a.field(pass)+b.field(pass))*.5f;
                     const float w=std::min(1.f,(a.weight+b.weight)*.8f/std::max(v.weight,.001f));
                     sum+=w*(mean-value);
@@ -291,13 +306,13 @@ RSSurface extract(Volume& volume,int views) {
             const int base=volume.index(x,y,z);
             const Voxel *samples[8];
             float field[8];
-            if(volume.voxels[span.offset+x-span.x].views<views) continue;
+            if(!volume.voxels[span.offset+x-span.x].observed(views)) continue;
             int inside=0;
             bool observed=true;
             for(int k=0;k<8;k++) {
                 const auto& node=volume.at(base+corner[k]);
                 samples[k]=&node;
-                if(node.views<views) {observed=false;break;}
+                if(!node.observed(views)) {observed=false;break;}
                 field[k]=node.field(pass);
                 if(field[k]<0) inside|=1<<k;
             }
@@ -388,6 +403,7 @@ int32_t rsIntegrate(void *owner,const uint8_t *rgbd,int32_t count,int32_t width,
        !(k[0]>0 && k[0]<=12 && k[1]>0 && k[1]<=12 &&
          k[2]>=0 && k[2]<=1 && k[3]>=0 && k[3]<=1)) return -1;
     auto& volume=*static_cast<Volume*>(owner);
+    if(volume.confirmed)return -1;
     volume.started=true;
     const Image image{rgbd,width,height,{m[0],m[1],m[2]},{m[4],m[5],m[6]},{m[8],m[9],m[10]},
                       {m[12]*scale,m[13]*scale,m[14]*scale},scale,k[0]*width,k[1]*height,
@@ -417,8 +433,77 @@ int32_t rsIntegrate(void *owner,const uint8_t *rgbd,int32_t count,int32_t width,
         }
         work(0);
         for(auto& t:threads) t.join();
+        if(total.load()>0)volume.frames++;
         return total.load();
     } catch(...) {return -1;}
+}
+
+// A pan can leave a well-observed wall in the live map with just one
+// archived RGB-D frame. Require agreement with distinct nearby surfels,
+// including a grade-3 observation (at least three live frames). Do not
+// change any depth value, colour or view count. No depth means no face.
+int32_t rsConfirmDepth(void *owner,const float *xyz,const uint32_t *normals,
+                       int32_t count,float spacing,float scale) {
+    using namespace surface;
+    if(!owner || !xyz || !normals || count<3 || count>750000 ||
+       !(spacing>=.00001f && spacing<=10.f && scale>=.01f && scale<=100.f))return -1;
+    auto& volume=*static_cast<Volume*>(owner);
+    if(!volume.normalDistance || volume.frames<2 || volume.confirmed)return -1;
+    for(int i=0;i<3*count;i++)if(!(std::abs(xyz[i])<10000))return -1;
+    volume.confirmed=true;
+    const float h=volume.pitch,truncation=std::max(2.6f*h,0.008f*scale);
+    const float gate=std::max(.0025f*scale,std::min(.55f*h,.011f*scale));
+    const float radius=std::clamp(spacing*1.52f,1.7f*h,3.8f*h);
+    const float r2=radius*radius,tiny=.03f*std::min(h*h,spacing*spacing);
+    const int reach=std::min(5,int(std::ceil(radius/h)));
+    int added=0;
+    for(int i=0;i<count;i++) {
+        const auto code=normals[i],grade=code>>24;
+        if(grade!=2 && grade!=3)continue;
+        auto component=[&](int shift) {return float(int8_t(code>>shift))/127.f;};
+        Vec n{component(0),component(8),component(16)};
+        const float sq=n.sq();
+        if(!(sq>.96f && sq<1.04f))continue;
+        n=n*(1.f/std::sqrt(sq));
+        const Vec p{xyz[3*i],xyz[3*i+1],xyz[3*i+2]};
+        const Vec c=(p-volume.origin)*(1/h);
+        if(!(c.x>=0 && c.x<volume.w && c.y>=0 && c.y<volume.h && c.z>=0 && c.z<volume.d))continue;
+        const int ax=int(std::round(c.x)),ay=int(std::round(c.y)),az=int(std::round(c.z));
+        for(int z=std::max(0,az-reach);z<=std::min(az+reach,volume.d-1);z++)
+        for(int y=std::max(0,ay-reach);y<=std::min(ay+reach,volume.h-1);y++)
+        for(int x=std::max(0,ax-reach);x<=std::min(ax+reach,volume.w-1);x++) {
+            auto* v=volume.active(volume.index(x,y,z));
+            if(!v || v->views!=1 || v->observed(2))continue;
+            const Vec d=volume.position(x,y,z)-p;
+            const float distance=d.dot(n);
+            if(std::abs(distance)>1.85f*h ||
+               std::abs(distance-v->distance*truncation)>gate)continue;
+            const Vec t=d-n*distance;
+            if(t.sq()>r2 || t.sq()<tiny)continue;
+            // The point's plane must also agree with the orientation of
+            // the measured field. Near a corner a perpendicular plane
+            // could otherwise pass the distance test along a shared edge.
+            // Active voxels have at least two cells of padding on all sides.
+            const int id=volume.index(x,y,z);
+            auto slope=[&](int step) {
+                const auto &a=volume.at(id-step),&b=volume.at(id+step);
+                if(a.views && b.views)return .5f*(b.distance-a.distance);
+                if(a.views)return v->distance-a.distance;
+                if(b.views)return b.distance-v->distance;
+                return 0.f;
+            };
+            const Vec gradient=Vec{slope(1),slope(volume.w),slope(volume.plane)}*(truncation/h);
+            const float dot=gradient.dot(n);
+            if(dot<.46f || dot>1.65f || dot*dot<.76f*gradient.sq())continue;
+            int side=std::abs(t.y)>std::abs(t.x)?1:0;
+            if(std::abs(t.z)>std::max(std::abs(t.x),std::abs(t.y)))side=2;
+            const float sign=side==0?t.x:side==1?t.y:t.z;
+            v->enabled|=uint8_t(1u<<(2+2*side+(sign>0)));
+            if(grade==3)v->enabled|=2;
+            if(v->observed(2))added++;
+        }
+    }
+    return added;
 }
 
 RSSurface rsExtractFusion(void *owner,int32_t minimumViews) {

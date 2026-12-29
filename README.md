@@ -34,6 +34,8 @@ Nach **Stopp** bleibt das Modell während der Berechnung in der Hauptansicht. Ü
 
 Die App nutzt bei der Tiefenfusion bis zu 160, 240 oder 320 Ansichten und für die Textur bis zu 64 geeignete Farbfotos. Ein gröberes Raster kann bei knappem Platz oder fehlender Abdeckung ein vollständigeres Modell liefern. Der Verlauf hält die Einstellungen und die Messdaten fest. Bei Bedarf berechnet die App das gewählte Ergebnis neu. Ein vollständiges **.raumscan**-Archiv enthält die Stände des jeweiligen Projekts. Eigenständige Kopien sicherst du separat.
 
+Ab Version 0.26.0 berücksichtigt die automatische Berechnung bei Raumscans auch Flächen, die nur in einem der gespeicherten Tiefenbilder sichtbar sind. Dazu müssen weitere Messungen aus der laufenden Aufnahme sowohl Abstand als auch Flächenrichtung bestätigen. Mindestens ein benachbarter Messpunkt muss in drei oder mehr Bildern erkannt worden sein. Das Verfahren setzt mindestens zwei nutzbare Tiefenbilder im Projekt voraus und ergänzt keine Bereiche ohne Tiefenmessung. Maskierte, bereinigte oder zusammengefügte Projekte bleiben bei der strengeren Prüfung mit zwei gespeicherten Ansichten. Die Abdeckung zählt nur noch Punkte in der Nähe tatsächlich aufgebauter Dreiecke. Ältere Berechnungen behalten ihr ursprüngliches Verfahren.
+
 **Optionen → Darstellung → Akzentfarbe** bietet Tiefblau, Kornblume, Salbei, Pflaume und Graphit. Die Auswahl bleibt auf dem Gerät gespeichert. Rot für Aufnahme und die Farben für die Messqualität sind unabhängig davon. [Farben vergleichen](https://p1337.github.io/3D-Scanner/demo/palette.png)
 
 ## Direkt im Sucher

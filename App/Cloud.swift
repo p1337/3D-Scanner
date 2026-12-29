@@ -199,8 +199,11 @@ struct MeshRecipe: Codable, Equatable {
     var adjustedSpacing:Float?
     // Nil preserves the exact original model when replaying an older project.
     var normalDistance:Bool?
+    // Only new reconstructions may use separately confirmed live measurements.
+    var liveSupport:Bool?
     var valid: Bool {
         (normalDistance==nil || fusion) &&
+        (liveSupport==nil || (fusion && normalDistance==true)) &&
         (adjustedSpacing==nil || (fusion && quality != nil && quality != .standard && (0.00001...10).contains(adjustedSpacing ?? 0))) &&
         (0...64).contains(photos) && steps.count<=8 && steps.allSatisfy{$0.active && $0.valid}
     }

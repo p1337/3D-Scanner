@@ -29,6 +29,8 @@ def load(tmp):
     lib.rsFreeFusion.restype=None
     lib.rsIntegrate.argtypes=[ptr,ptr,i,i,i,ptr,ptr,f,i]
     lib.rsIntegrate.restype=i
+    lib.rsConfirmDepth.argtypes=[ptr,ptr,ptr,i,f,f]
+    lib.rsConfirmDepth.restype=i
     lib.rsExtractFusion.argtypes=[ptr,i]
     lib.rsExtractFusion.restype=Mesh
     lib.freeSurface.argtypes=[Mesh]
@@ -88,6 +90,60 @@ def plane(lib):
         lib.freeSurface(mesh)
     cloud[0,0]=np.nan
     assert not lib.rsBeginFusion(cloud.ctypes.data,len(cloud),.01)
+
+
+def live_wall(lib,level):
+    # During a pan the stored frames have partial overlap. An opening in
+    # the wall is not observed at all. Deliberately keep points in the gap
+    # to prove they cannot create a surface without a depth measurement.
+    a,b=np.mgrid[-.95:.951:.05,-.70:.701:.05]
+    cloud=np.ascontiguousarray(np.stack((a,b,a*0-2),-1).reshape(-1,3),dtype='f4')
+    pose=np.eye(4)
+    z=np.full_like(X,2.)
+    z[(np.abs(X*2)<.15)&(np.abs(Y*2)<.185)]=0
+    partial=z.copy()
+    partial[:,W//2:]=0
+    def snapshot(v):
+        mesh=lib.rsExtractFusion(v,2)
+        try:
+            vs,faces=data(mesh)
+            loc=vs[faces,:3]
+            mid=loc.mean(axis=1)
+            assert np.max(np.abs(loc[:,:,2]+2))<1.e-5
+            assert not ((np.abs(mid[:,0])<.13)&(np.abs(mid[:,1])<.15)).any()
+            area=np.abs(np.cross(loc[:,1]-loc[:,0],loc[:,2]-loc[:,0])[:,2]).sum()/2
+            return area,loc.copy()
+        finally:
+            lib.freeSurface(mesh)
+    for label,normal,shift in [('wall',127<<16,0),('weak',127<<16,0),('back',129<<16,0),
+                                ('edge',127,0),('offset',127<<16,.045),('missing',0,0),
+                                ('masked',127<<16,0),('single',127<<16,0)]:
+        v=(lib.rsBeginFineFusion(cloud.ctypes.data,len(cloud),.05,level) if level else
+           lib.rsBeginFusion(cloud.ctypes.data,len(cloud),.05))
+        assert v and lib.rsUseNormalDistance(v)==1
+        grade=2 if label=='weak' else 3
+        packed=np.full(len(cloud),(grade<<24)|normal,dtype='u4')
+        if label=='single':packed[1:]=0
+        observed=cloud.copy()
+        observed[:,2]+=shift
+        def confirm():
+            return lib.rsConfirmDepth(v,observed.ctypes.data,packed.ctypes.data,len(cloud),.05,1)
+        try:
+            assert add(lib,v,pose,z,mask=label=='masked')>100 and confirm()<0
+            assert add(lib,v,pose,partial)>100
+            prior,old=snapshot(v)
+            promoted=confirm()
+            assert promoted>=0 and confirm()<0 and add(lib,v,pose,z)<0
+            after,new=snapshot(v)
+            assert np.array_equal(new,snapshot(v)[1])
+            if label=='wall':
+                print('Live wall',level,'supported voxels',promoted,'area [m²]',round(prior,3),'→',round(after,3))
+                assert after>1.8*prior and new[:,:,0].max()>.85
+            else:
+                assert np.array_equal(old,new),(level,label,promoted,prior,after)
+                if label in ['weak','offset','single','missing']:assert promoted==0
+        finally:
+            lib.rsFreeFusion(v)
 
 
 def sphere(lib,level=0,normal=False):
@@ -225,4 +281,5 @@ if __name__=='__main__':
             assert revised[1]>sizes[i][1]
             assert revised[2]<sizes[i][2] and revised[3]>=sizes[i][3]
             sloped(impl,i)
+            live_wall(impl,i)
         corridor(impl)

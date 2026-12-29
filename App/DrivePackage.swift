@@ -24,6 +24,7 @@ struct DriveReport:Codable {
         let usesDepth:Bool
         let adjusted:Bool
         let normalDistance:Bool?
+        let liveSupport:Bool?
         init(_ entry:ModelVersion) {
             stage=entry.stage
             quality=entry.recipe?.quality ?? (entry.recipe==nil ? nil:.standard)
@@ -34,6 +35,7 @@ struct DriveReport:Codable {
             usesDepth=entry.recipe?.fusion ?? false
             adjusted=entry.recipe?.adjustedSpacing != nil
             normalDistance=entry.recipe?.normalDistance
+            liveSupport=entry.recipe?.liveSupport
         }
     }
     let schema:Int
