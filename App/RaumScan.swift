@@ -283,6 +283,8 @@ struct Editor: View {
     @State private var note = ""
     @State private var busy = false
     @State private var axis = 0
+    @State private var loadedID: UUID?
+    @State private var retained = false
     @State private var surface: ScanModel?
     @State private var viewingMesh = false
     @State private var movieProgress: Double?
@@ -304,6 +306,7 @@ struct Editor: View {
     init(project: Project) { _project = State(initialValue: project) }
     func update() {
         surface = nil
+        retained = false
         viewingMesh = false
         measurement = "Zwei Punkte für den Abstand antippen"
         visible = points.filter { project.crop.contains($0.p) }
@@ -330,13 +333,20 @@ struct Editor: View {
                     if let cached { model = cached }
                     else {
                         let worker = Task.detached(priority: .userInitiated) {
-                            if !fused { return try ScanModel(data,voxel:snapshot.voxelSize ?? 0.01) }
-                            return try ScanModel(fusing:data,project:snapshot) { value in
-                                Task { @MainActor in if busy { movieProgress = value } }
+                            let value: ScanModel
+                            if !fused { value = try ScanModel(data,voxel:snapshot.voxelSize ?? 0.01) }
+                            else {
+                                value = try ScanModel(fusing:data,project:snapshot) { progress in
+                                    Task { @MainActor in if busy { movieProgress = progress } }
+                                }
                             }
+                            try Task.checkCancellation()
+                            return (value,value.remember(snapshot))
                         }
-                        model = try await withTaskCancellationHandler(operation:{ try await worker.value },onCancel:{ worker.cancel() })
+                        let generated = try await withTaskCancellationHandler(operation:{ try await worker.value },onCancel:{ worker.cancel() })
                         try Task.checkCancellation()
+                        model = generated.0
+                        retained = generated.1
                         surface = model
                     }
                     if format == .preview {
@@ -391,14 +401,17 @@ struct Editor: View {
         operation = Task { @MainActor in
             defer { busy = false; operation = nil; movieProgress = nil }
             let work = Task.detached(priority:.userInitiated) {
-                try ScanModel(painting:model,project:snapshot) { value in
+                let painted = try ScanModel(painting:model,project:snapshot) { value in
                     Task { @MainActor in if busy { movieProgress = value } }
                 }
+                try Task.checkCancellation()
+                return (painted,painted.remember(snapshot))
             }
             do {
                 let result = try await withTaskCancellationHandler(operation:{ try await work.value },onCancel:{ work.cancel() })
                 try Task.checkCancellation()
-                surface = result
+                surface = result.0
+                retained = result.1
                 viewingMesh = true
                 revision = UUID()
             } catch is CancellationError { note = "Fototextur abgebrochen" }
@@ -443,11 +456,26 @@ struct Editor: View {
                 Button("Zurück zu Punktfarben") {
                     let fused = model.fusedViews>0
                     surface = nil
+                    retained = false
+                    viewingMesh = false
                     export(.preview,fusion:fused)
                 }.font(.footnote)
             } else if project.usedFrameCount>0 {
                 Button("Fototextur berechnen",systemImage:"photo.stack") { applyPhotos(model) }
                     .buttonStyle(.bordered)
+            }
+            if retained {
+                Menu {
+                    Button("Modell aus dem Cache entfernen",systemImage:"trash",role:.destructive) {
+                        let id = project.id
+                        retained = false
+                        Task.detached { ModelCache.shared.remove(id) }
+                    }
+                    Text("Originalpunkte, Fotos und Exporte bleiben erhalten.")
+                } label: {
+                    Label("Modell lokal zwischengespeichert",systemImage:"internaldrive.fill")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
     }
@@ -656,15 +684,31 @@ struct Editor: View {
         }
         .onDisappear { operation?.cancel() }
         .task(id:project.id) {
+            // Returning from full-screen measurement or Quick Look must
+            // preserve the current surface, crop, camera and view mode.
+            guard loadedID != project.id else { return }
             let input = project
             loading = true
             visible = []
             points = []
+            surface = nil
+            viewingMesh = false
+            retained = false
+            loadedID = nil
             do {
-                let loaded = try await Task.detached(priority:.userInitiated) { try input.load() }.value
+                let loaded = try await Task.detached(priority:.userInitiated) {
+                    let points = try input.load()
+                    return (points,ScanModel.restore(input,points:points))
+                }.value
                 guard !Task.isCancelled, input.id == project.id else { return }
-                points = loaded
+                points = loaded.0
                 update()
+                loadedID = input.id
+                if let saved = loaded.1 {
+                    surface = saved
+                    retained = true
+                    viewingMesh = true
+                }
             } catch { note = error.localizedDescription }
             loading = false
         }

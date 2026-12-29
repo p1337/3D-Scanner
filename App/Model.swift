@@ -59,6 +59,32 @@ final class ScanModel {
         photoCoverage = 100*bake.covered/max(1,Int(bake.mesh.indexCount)/3)
     }
 
+    private init(cached: RSCachedSurface,bounds: Bounds) {
+        mesh = cached.mesh
+        extent = bounds
+        fusedViews = Int(cached.fusedViews)
+        photoCount = Int(cached.photos)
+        photoCoverage = Int(cached.coverage)
+    }
+
+    /// Use measured point bounds for framing, just like the original mesh.
+    static func restore(_ project: Project,points: [Point]) -> ScanModel? {
+        guard let saved = ModelCache.shared.fetch(project) else { return nil }
+        var bounds = Bounds()
+        for value in points where project.crop.contains(value.p) { bounds.add(value.p) }
+        guard bounds.low.x.isFinite else { freeSurface(saved.mesh);return nil }
+        return ScanModel(cached:saved,bounds:bounds)
+    }
+
+    @discardableResult
+    func remember(_ project: Project) -> Bool {
+        let data = RSCachedSurface(mesh:mesh,fusedViews:Int32(fusedViews),
+                                   photos:Int32(photoCount),coverage:Int32(photoCoverage))
+        let saved = ModelCache.shared.put(data,project:project)
+        if !saved && !Task.isCancelled { ModelCache.shared.remove(project.id) }
+        return saved
+    }
+
     deinit { freeSurface(mesh) }
 
     func sceneGeometry() -> SCNGeometry {

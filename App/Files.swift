@@ -104,6 +104,7 @@ final class Storage: ObservableObject {
                     throw RecordIssue.corrupt
                 }
                 try FileManager.default.removeItem(at:project.folder)
+                ModelCache.shared.remove(project.id)
                 return true
             }
         }

@@ -256,7 +256,15 @@ struct SimulatorHarness: View {
                     Fixture.report("Eraser, undo, derived project with 28 views · \(reloaded.count) points")
                 } else if Fixture.mode == "photoModel" || Fixture.mode == "movieFull" {
                     let model = try ScanModel(fusing:p,project:project) { _ in }
-                    let painted = try await Task.detached { try ScanModel(painting:model,project:project) { _ in } }.value
+                    let painted = try await Task.detached {
+                        let result = try ScanModel(painting:model,project:project) { _ in }
+                        guard result.remember(project),
+                              let restored = ScanModel.restore(project,points:p),
+                              restored.photoCount==result.photoCount,
+                              restored.triangles==result.triangles,
+                              restored.fusedViews==result.fusedViews else { throw RecordIssue.corrupt }
+                        return restored
+                    }.value
                     guard painted.photoCoverage>90, painted.photoCount>15 else { throw RecordIssue.corrupt }
                     baked = painted
                     let movie = try await Turntable.write(model:painted) { _ in }
@@ -268,7 +276,7 @@ struct SimulatorHarness: View {
                         try FileManager.default.copyItem(at:painted.usdz(),to:directory.appendingPathComponent("Textured.usdz"))
                         try FileManager.default.copyItem(at:painted.obj(),to:directory.appendingPathComponent("Textured.zip"))
                     }
-                    Fixture.report("Photo projection · \(painted.photoCount) views · \(painted.photoCoverage) % · GLB and MP4")
+                    Fixture.report("Reopened local photo model · \(painted.photoCount) views · \(painted.photoCoverage) % · GLB and MP4")
                 } else if Fixture.mode == "practice" {
                     guard project.frameCount==28 && project.count==23_734 else { throw RecordIssue.corrupt }
                     let model = try ScanModel(fusing:p,project:project) { _ in }

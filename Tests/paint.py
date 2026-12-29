@@ -10,16 +10,21 @@ ptr,i,f=c.c_void_p,c.c_int32,c.c_float
 class Texture(c.Structure):
     _fields_=[('side',i),('tile',i),('rgb',ptr)]
 
+class Cached(c.Structure):
+    _fields_=[('mesh',Mesh),('fused',i),('photos',i),('coverage',i)]
+
 def load(tmp):
     file=Path(tmp)/'paint.so'
     subprocess.run(['c++','-std=c++17','-pthread','-O3','-Wall','-Wextra','-Werror','-shared','-fPIC',
-        'App/Surface.cpp','App/Paint.cpp','App/Fusion.cpp','App/USDZ.cpp','App/ModelFiles.cpp',
+        'App/Surface.cpp','App/Paint.cpp','App/SurfaceCache.cpp','App/Fusion.cpp','App/USDZ.cpp','App/ModelFiles.cpp',
         '-lz','-o',str(file)],check=True)
     lib=c.CDLL(str(file))
     def call(name,result,*args):
         fun=getattr(lib,name)
         fun.restype=result
         fun.argtypes=list(args)
+    call('rsStoreSurface',i,Cached,c.c_uint32,c.c_char_p)
+    call('rsReadSurface',Cached,c.c_uint32,c.c_char_p)
     call('rsBeginPaint',ptr,Mesh,i,f)
     call('rsRankPhoto',i,ptr,i,ptr,i,i,i,ptr,ptr)
     call('rsPlanPaint',i,ptr)
@@ -110,6 +115,41 @@ def practice():
             frames.append((d,rgba,m['width'],m['height'],k,pose))
         return np.ascontiguousarray(points['xyz']),project['voxelSize'],frames
 
+def roundtrip(lib,folder,surface,photos,coverage):
+    name=folder/'mesh-test.rss'
+    path=str(name).encode()
+    h=183_004
+    test=Cached(surface,28,photos,coverage)
+    assert lib.rsStoreSurface(test,h,path)==1
+    assert not lib.rsReadSurface(h+1,path).mesh.owner
+    loaded=lib.rsReadSurface(h,path)
+    assert loaded.mesh.owner and loaded.mesh.owner!=surface.owner
+    try:
+        assert (loaded.fused,loaded.photos,loaded.coverage)==(28,photos,coverage)
+        for a,b in zip(data(surface),data(loaded.mesh)):
+            assert np.array_equal(a,b)
+        assert surface.pitch==loaded.mesh.pitch
+        if photos:
+            a,ta=texture(lib,surface)
+            b,tb=texture(lib,loaded.mesh)
+            assert ta==tb and np.array_equal(a,b)
+    finally:
+        lib.freeSurface(loaded.mesh)
+    blob=name.read_bytes()
+    for chunk in (blob[:42],blob[:-1],blob+b'x',blob[:64]+b'!' +blob[65:]):
+        name.write_bytes(chunk)
+        assert not lib.rsReadSurface(h,path).mesh.owner
+    # Mutations with matching checksum still have to pass structural checks.
+    for offset,value in [(12,50000000),(16,7),(20,65536),(24,1),(28,0x7f800000),
+                        (32,0xffffffff),(40,102),(44,0x7fc00000),(44+surface.vertexCount*40,0xffffffff)]:
+        forged=bytearray(blob)
+        struct.pack_into('<I',forged,offset,value)
+        struct.pack_into('<I',forged,len(blob)-4,zlib.crc32(memoryview(forged)[:-4]))
+        name.write_bytes(forged)
+        assert not lib.rsReadSurface(h,path).mesh.owner,offset
+    name.unlink()
+    print('Local model cache',photos,'photos,',len(blob),'bytes, stale settings, corrupt input and all indices checked')
+
 def verify(lib,folder):
     xyz,voxel,frames=practice()
     volume=lib.rsBeginFusion(xyz.ctypes.data,len(xyz),voxel)
@@ -139,6 +179,8 @@ def verify(lib,folder):
     p1,f1=data(mesh)
     p2,f2=data(painted)
     assert np.array_equal(f1,f2) and np.array_equal(p1,p2)
+    roundtrip(lib,folder,mesh,0,0)
+    roundtrip(lib,folder,painted,photos,100*done//(mesh.indexCount//3))
     lib.freeSurface(mesh)
     expanded=np.empty((painted.indexCount,8),dtype='f4')
     assert lib.rsExpandUV(painted,expanded.ctypes.data,expanded.size)==1

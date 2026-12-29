@@ -109,6 +109,7 @@ struct Library: View {
     private func remove(_ item: Project) {
         storage.perform {
             try FileManager.default.removeItem(at:item.folder)
+            ModelCache.shared.remove(item.id)
             return "„\(item.name)“ vom iPhone entfernt"
         }
     }
