@@ -35,8 +35,14 @@
     const decoder=new TextDecoder('utf-8',{fatal:true});
     const signature='RAUMSCAN-2\n';
     let cursor=signature.length;
-    if (await blob.slice(0,cursor).text()!==signature)
-      throw Error('Bitte eine .raumscan-Datei im Format 2 wählen.');
+    const start=await blob.slice(0,cursor).text(),zip=start.startsWith('PK\x03\x04');
+    if(zip || start.startsWith('ply\n')) {
+      if(blob.size>16*1024*1024)throw Error('Bitte nur eine kompakte RaumScan-Diagnose öffnen.');
+      const {raw,n,report}=ScanPacket.portable(new Uint8Array(await blob.arrayBuffer()),zip,crc);
+      const model=geometry(raw,n,null,report.pointSpacingMM/1000);
+      return {...model,report};
+    }
+    if(start!==signature)throw Error('Bitte ein RaumScan-Projekt oder eine kompakte Diagnose wählen.');
     async function block(maximum) {
       const prefix=await blob.slice(cursor,cursor+8).arrayBuffer();
       valid(prefix.byteLength===8);
@@ -53,20 +59,26 @@
     valid(Number.isInteger(n) && n>0 && n<=750000);
     const raw=await block(n*15);
     valid(raw.byteLength===n*15);
-    const data=new DataView(raw), rgba=new Uint8Array(raw);
-    const bounds=meta.crop||meta.extent;
+    valid(meta.crop||meta.extent);
+    const model=geometry(new Uint8Array(raw),n,meta.crop||meta.extent,meta.voxelSize);
+    return {...model,source:blob,frameOffset:cursor,report:ScanPacket.summary(meta,model.used)};
+  }
+  function geometry(rgba,n,bounds,step) {
+    const data=new DataView(rgba.buffer,rgba.byteOffset,rgba.byteLength),zUp=bounds===null;
     const min=[Infinity,Infinity,Infinity], max=[-Infinity,-Infinity,-Infinity];
-    for(let a=0;a<3;a++) valid(Number.isFinite(bounds?.low?.[a]) && Number.isFinite(bounds?.high?.[a]) &&
+    if(!zUp)for(let a=0;a<3;a++) valid(Number.isFinite(bounds?.low?.[a]) && Number.isFinite(bounds?.high?.[a]) &&
       bounds.high[a]>=bounds.low[a]);
     const samples=new Float32Array(6*n);
     let used=0;
     for(let i=0;i<n;i++) {
       let inside=true;
       for(let a=0;a<3;a++) {
-        const p=data.getFloat32(i*15+4*a,true);
+        // PLY uses (x, -z, y). The native archive already uses Y up.
+        const axis=zUp && a>0 ? 3-a:a;
+        const p=data.getFloat32(i*15+4*axis,true)*(zUp && a===2 ? -1 : 1);
         valid(Math.abs(p)<10000);
         // Match the exact single-precision crop used by the native exporter.
-        if (p<Math.fround(bounds.low[a]) || p>Math.fround(bounds.high[a])) inside=false;
+        if(!zUp && (p<Math.fround(bounds.low[a]) || p>Math.fround(bounds.high[a])))inside=false;
         samples[6*used+a]=p;
         samples[6*used+3+a]=rgba[15*i+12+a]/255;
       }
@@ -80,9 +92,8 @@
     if (!used) throw Error('Im gespeicherten Ausschnitt liegen keine Punkte.');
     const focus=max.map((x,i)=>(x+min[i])/2), span=max.map((x,i)=>x-min[i]);
     const size=Math.max(.001,Math.hypot(...span));
-    const step=meta.voxelSize;
     return {points:samples.subarray(0,6*used),used,focus,span,size,min,max,
-      source:blob,frameOffset:cursor,report:ScanPacket.summary(meta,used),step:Number.isFinite(step) && step>0 && step<10 ? step : size/220};
+      step:Number.isFinite(step) && step>0 && step<10 ? step : size/220};
   }
 
   // Orthographic projection, with the closest sample winning the z-test.
@@ -372,7 +383,7 @@
       const result=await parse(file);
       if(id!==token)return;
       cloud=result;active=key;
-      $('subject').textContent=local?'Eigener Scan':presets[key][1];
+      $('subject').textContent=local?(result.source?'Eigener Scan':'Diagnose'):presets[key][1];
       $('count').textContent=decimal(cloud.used,0)+' Punkte · '+(local?'Lokal geöffnet':key==='kugeln'?'Simulation · Sollmaße':'Simulation');
       for(const el of document.querySelectorAll('[data-scan]'))
         el.setAttribute('aria-pressed',String(el.dataset.scan===key));
@@ -514,11 +525,11 @@
     $('measurements').scrollTop=0;
     const note=()=>{
       const f=report.frameSummary;
-      if(!f)info.textContent='Dieses Projekt enthält nur gespeicherte Projektwerte.';
+      if(!f)info.textContent=project.source?'Keine einzelnen Bildwerte gespeichert.':'Im Paket liegen nur zusammengefasste Messwerte vor.';
       else if(f.sampled<report.frameCount)info.textContent='Bildwerte aus einer gleichmäßig verteilten Stichprobe. Die Mittelwerte stehen im Protokoll.';
-      else info.textContent='Bildwerte im Protokoll. Fotos und Positionen bleiben auf diesem Gerät.';
+      else info.textContent='Bildwerte im Protokoll. Ohne Originalfotos oder Kamerapositionen.';
     };
-    if(!report.frameCount || report.frameSummary){note();return;}
+    if(!project.source || !report.frameCount || report.frameSummary){note();return;}
     inspection?.abort();
     inspection=new AbortController();
     const {signal}=inspection;
@@ -612,7 +623,7 @@
     driveMode=true;showDrive();reset();prepare();
   };
   $('startLoad').onclick=()=>$('file').click();
-  $('startDemo').onclick=()=>open('raum');
+  $('startDemo').onclick=()=>open('figur');
   $('bundle').onclick=()=>{onlyLog=false;prepare();};
   $('onlyLog').onclick=()=>{onlyLog=true;prepare();};
   $('send').onclick=async()=>{
@@ -628,6 +639,6 @@
     } finally {if(id===revision)$('send').disabled=false;}
   };
   const key=query.get('scan');
-  if(driveMode)showDrive();
+  if(driveMode){showDrive();if(Object.hasOwn(presets,key))open(key);}
   else open(Object.hasOwn(presets,key)?key:'figur');
 })();

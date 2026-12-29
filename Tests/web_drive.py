@@ -104,6 +104,48 @@ def metrics(page,folder,name):
           sum(b-a for a,b in expected[5:]),'extra bytes',flush=True)
 
 
+def reopen(page,packet):
+    send=page.locator('#send')
+    with zipfile.ZipFile(packet) as z:
+        ply=z.read('Punktwolke.ply')
+        original=json.loads(z.read('Protokoll.json'))
+    log=dict(original,location=[49,53],cameraToScan=[1,2],freeText='PRIVATE')
+    edited=io.BytesIO()
+    with zipfile.ZipFile(edited,'w') as archive:
+        archive.writestr('Protokoll.json',json.dumps(log))
+        archive.writestr('Ansichten.jpg',b'PRIVATE IMAGE')
+        archive.writestr('Punktwolke.ply',ply)
+    corrupt=bytearray(edited.getvalue())
+    corrupt[corrupt.index(b'end_header')+19]^=1
+    page.locator('#file').set_input_files({'name':'test.zip','mimeType':'application/zip','buffer':bytes(corrupt)})
+    expect(page.locator('#startInfo')).to_have_attribute('data-error','true')
+    expect(send).to_be_disabled()
+    for name,mime,contents in [('check.zip','application/zip',edited.getvalue()),
+                                ('points.ply','application/octet-stream',ply)]:
+        page.locator('#file').set_input_files({'name':name,'mimeType':mime,'buffer':contents})
+        expect(page.locator('#subject')).to_have_text('Diagnose')
+        expect(send).to_be_enabled()
+        page.locator('#bundle').tap()
+        expect(send).to_contain_text('ZIP')
+        expect(send).to_be_enabled()
+        with page.expect_download(timeout=20000) as downloaded:
+            send.tap()
+        with zipfile.ZipFile(downloaded.value.path()) as z:
+            assert z.testzip() is None and z.read('Punktwolke.ply')==ply
+            data=z.read('Protokoll.json')
+            assert b'PRIVATE' not in data and b'location' not in data and b'cameraToScan' not in data
+            assert b'PRIVATE IMAGE' not in z.read('Ansichten.jpg')
+            output=json.loads(data)
+            assert output['visiblePoints']==original['visiblePoints']
+            if name.endswith('.zip'):
+                assert output['selected']['faces']==original['selected']['faces']
+                assert output['capture']==original['capture']
+        page.locator('#file').set_input_files({'name':'reset','mimeType':'application/octet-stream','buffer':b'INVALID'})
+        expect(page.locator('#startInfo')).to_have_attribute('data-error','true')
+        expect(send).to_be_disabled()
+    print('ZIP + PLY reopened · Z up and colors byte-identical · invalid CRC, camera poses and unrelated image rejected',flush=True)
+
+
 def exercise(pw,base,folder,resolution,webkit=False,large=False):
     browser=(pw.webkit.launch(executable_path=os.environ.get('WEBKIT')) if webkit else
              pw.chromium.launch(executable_path=os.environ.get('CHROMIUM') or '/usr/bin/chromium',
@@ -178,6 +220,8 @@ def exercise(pw,base,folder,resolution,webkit=False,large=False):
     expect(page.locator('#analysis')).to_contain_text('unvollständig')
     expect(page.locator('#analysis')).to_have_attribute('data-error','true')
     page.locator('#metricsDone').tap()
+    if width in (390,430):
+        reopen(page,path)
     if width in (390,430,844):
         metrics(page,folder,name)
     # Emulate only the two outcomes of the OS share extension, not an actual upload.
@@ -205,7 +249,7 @@ def exercise(pw,base,folder,resolution,webkit=False,large=False):
     assert len(net)==before,net[before:]
     assert not errors,errors
     page.locator('#startDemo').tap()
-    expect(page.locator('#count')).to_contain_text('159.760',timeout=30000)
+    expect(page.locator('#count')).to_contain_text('23.079',timeout=30000)
     expect(send).to_be_enabled()
     print(name,'read',end,'of',doc.stat().st_size,'bytes · cropped XYZRGB, 2 views, log only, no network, ZIP and cancellation OK',flush=True)
     browser.close()
