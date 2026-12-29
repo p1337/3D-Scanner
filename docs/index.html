@@ -48,6 +48,14 @@
 <a href="demo/Orbit-115mm.3mf" download>3MF mit Sockel · 9,8 MB</a></div>
 </div>
 <p>Tippe in „Projekte“ auf das Filtermenü und dann auf „Übungsprojekt öffnen“. Bei leerer Liste genügt „Ohne Kamera ausprobieren“. Die Datei oben lässt sich auch über „Dateien“ → „Projekt aus Datei laden“ importieren. Die Testfigur ist 364 mm hoch. Das Druckbeispiel misst mit Sockel 115 mm. Mit einem Tipp auf das Bild kannst du das texturierte Modell direkt in Safari ansehen.</p>
+<details id="foto"><summary>Im Foto messen · Beispiel mit Tiefenwerten</summary>
+<figure class="screens">
+<div><a href="demo/photoMeasure.png"><img src="demo/photoMeasure.png" loading="lazy" alt="Messlinie vom Visier bis zum Gurt mit der Länge 0,140 m"></a><figcaption>Im Foto messen</figcaption></div>
+<div><a href="demo/survey.png"><img src="demo/survey.png" loading="lazy" alt="Vier Punkte begrenzen eine Fläche von 18,72 Quadratmetern"></a><figcaption>Im Projekt weiterarbeiten</figcaption></div>
+</figure>
+<p>Öffne das Übungsprojekt Orbit, dann „Einzelbilder“ und das erste Bild. Wähle „Im Bild messen“. Tippe zwischen dem unteren Rand des Visiers und dem Gurt auf zwei Stellen. Im Beispiel liegen die beiden Punkte rund 14 cm auseinander. Die App rechnet mit den zugehörigen Tiefenwerten. Über die Pfeile kannst du den Blickwinkel wechseln und weitere Punkte setzen.</p>
+<p>Mit „Sichern“ legst du die Messung im Projekt ab. Unter „3D messen“ findest du die gespeicherten Punkte auch für den Export als CSV oder DXF.</p>
+</details>
 <details id="flug"><summary>Orbit · 8 Sekunden Video aus der App</summary>
 <video controls playsinline loop muted preload="none" poster="demo/Orbit.jpg" src="demo/Orbit.mp4" aria-label="Rundflug um den Übungsastronauten"></video>
 <p>Im iOS-Simulator hat RaumScan die 28 simulierten Ansichten zusammengeführt und das Modell mit den Bildern eingefärbt. Am Helm fehlen einzelne Messungen. Für ein gleichmäßigeres Ergebnis auch von oben und unten aufnehmen.</p>
@@ -111,10 +119,15 @@
 </div>
 <h2>Neuigkeiten</h2>
 <p class="meta" id="build">Version 0.1.0 · In Vorbereitung</p>
+<p><b>Im Foto messen.</b> Tippe auf zwei Stellen, auch in verschiedenen Einzelbildern eines Projekts. Angezeigt wird die räumliche Strecke. Die Messpunkte lassen sich als Linie oder geschlossene Fläche sichern.</p>
+<p><b>Fotos lokal durchsuchen.</b> Wähle bis zu 64 Ansichten für die Motiv-, Text- und Codesuche. Wenn eine passende Tiefe vorliegt, kannst du einen Treffer im 3D-Scan markieren. Prüfe den Vorschlag im Bild.</p>
+<p><b>Vor dem Teilen schwärzen.</b> Unter „Einzelbilder“ → „Export“ kannst du Gesichter und Schrift verdecken. Prüfe jede Aufnahme, ziehe bei Bedarf eigene Rechtecke und teile die bearbeiteten Kopien einzeln oder als ZIP. Das Original bleibt im Projekt.</p>
+<details><summary>LiDAR, IFC4 und 3D-Modelle</summary>
 <p><b>Schon vor dem Scan.</b> Im Modus „LiDAR S/W“ siehst du die Tiefenwerte, sobald der Sensor sie liefert. Fehlt noch die Kamerakalibrierung, zeigt die App „Nur Vorschau“. Für die 3D-Aufnahme muss die Kalibrierung vorliegen.</p>
 <p><b>Objekte von allen Seiten.</b> Die Minikarte zeigt beim Umrunden, welche Blickrichtungen du von oben, auf gleicher Höhe und von unten erfasst hast. Prüfe verdeckte Stellen anschließend in der Punktwolke.</p>
 <p><b>IFC4 für Revit.</b> Zeichne im Grundriss einen geschlossenen Umriss und wähle „Wände und Öffnungen“. Prüfe die Höhe und die angenommene Wandstärke. Tür- und Fensteröffnungen kannst du vorschlagen lassen oder selbst eintragen. Im Exportmenü des Projekts gibt es außerdem das farbige Netz als 3D-Referenz.</p>
 <p><b>Modell wieder öffnen.</b> Die zuletzt berechneten Oberflächen und Fototexturen bleiben in einem lokalen Zwischenspeicher mit bis zu 400 MB. iOS darf ihn bei Bedarf leeren. Du kannst das Modell aus dem Projekt erneut berechnen.</p>
+</details>
 <details><summary>Scannen, Messen und Verbinden</summary>
 <p><b>Im Dunkeln starten.</b> „Auto“ und „LiDAR S/W“ stehen oben links nebeneinander. Wähle im Dunkeln „LiDAR S/W“ und richte das iPhone auf eine Ecke. Wenn die Position verloren geht, setzt der Scanner das Einfügen neuer Punkte aus. Gehe langsam zur letzten erkannten Stelle zurück.</p>
 <p><b>3D messen.</b> Vergrößere dein Modell auf den ganzen Bildschirm. Wechsle zwischen Perspektive, Draufsicht, Vorderansicht und rechter Seite. Messe Strecken, Winkel und geschlossene Flächen und exportiere sie als CSV oder DXF.</p>
