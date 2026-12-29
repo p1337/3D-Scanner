@@ -229,15 +229,32 @@ struct LightBar: View {
     @ObservedObject var lamp: ScanLight
     let level: Double
     let switchMode: () -> Void
+
+    private func sensor(_ title: String,_ symbol: String,_ depth: Bool) -> some View {
+        let chosen = depth == scanner.direct
+        return Button {
+            if !chosen { switchMode() }
+        } label: {
+            Label(title,systemImage:symbol)
+                .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.82)
+                .padding(.horizontal,11).frame(minHeight:38)
+                .foregroundStyle(chosen ? Color.black:Color.white)
+                .background(chosen ? Color.mint:Color.clear,in:Capsule())
+                .contentShape(Capsule())
+        }.buttonStyle(.plain)
+            .accessibilityAddTraits(chosen ? .isSelected:[])
+            .accessibilityHint(depth ? "Direktes LiDAR-Tiefenbild ohne Farbkamera." : "ARKit mit Farbe und automatischem Tiefenbild.")
+    }
+
     var body: some View {
         VStack(spacing:8) {
             HStack(spacing:10) {
                 if !scanner.active {
-                    Button(action:switchMode) {
-                        Label(scanner.direct ? "Auto" : "LiDAR S/W",systemImage:scanner.direct ? "camera" : "circle.lefthalf.filled")
-                            .font(.subheadline.bold()).padding(.horizontal,14).frame(minHeight:44)
-                            .background(.black.opacity(0.64),in:Capsule())
-                    }.accessibilityHint("Wechselt zwischen Kamera mit ARKit und direktem LiDAR-Scan.")
+                    HStack(spacing:2) {
+                        sensor("Auto","camera",false)
+                        sensor("LiDAR S/W","circle.lefthalf.filled",true)
+                    }.padding(4).background(.black.opacity(0.67),in:Capsule())
+                        .overlay(Capsule().stroke(.white.opacity(0.20)))
                 }
                 if scanner.active && scanner.savedImages > 0 {
                     Label(scanner.savedImages.formatted(),systemImage:"photo.stack")
@@ -266,6 +283,10 @@ struct LightBar: View {
                 }.buttonStyle(.borderedProminent)
             } else if let note = lamp.note {
                 Text(note).font(.footnote).foregroundStyle(.yellow)
+            } else if scanner.active && scanner.trackingLost && !scanner.paused {
+                Label("Position gesucht · keine neuen Punkte",systemImage:"exclamationmark.triangle.fill")
+                    .font(.footnote.bold()).foregroundStyle(.orange).lineLimit(2)
+                    .padding(.horizontal,12).padding(.vertical,8).background(.black.opacity(0.80),in:Capsule())
             } else if scanner.dark {
                 Label("Zu dunkel · LiDAR in S/W",systemImage:"moon.fill")
                     .font(.footnote.bold()).foregroundStyle(.yellow)

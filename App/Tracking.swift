@@ -54,6 +54,7 @@ final class DepthSnapshot {
     }
 
     deinit { rsFreeDepth(value) }
+    var supportsTracking: Bool { rsSupportsTracking(value) != 0 }
 
     func preview(shaded: Bool = false) -> UIImage? {
         var bytes = Data(count:width*height)
@@ -174,10 +175,96 @@ final class DepthTracker {
     private var lastTime: Double = 0
     private var velocity: V = .zero
     private var fromAR: simd_float4x4?
-    private var key: DepthSnapshot?
-    private var keyPose = matrix_identity_float4x4
-    private var keyMotion: MotionReading?
-    private var keyTime: Double = 0
+    private struct Key {
+        let depth: DepthSnapshot
+        let pose: simd_float4x4
+        let motion: MotionReading?
+        let time: Double
+        var pixels: Int { depth.width*depth.height }
+    }
+    private var primary: Key?
+    private var history = [Key]()
+    private var lastRetry = -Double.infinity
+    private(set) var recoveries = 0
+    private(set) var lacksAnchor = false
+
+    private func remember(_ new: Key, ar: Bool, recovery: Bool) {
+        if let latest = primary {
+            let shift = simd_distance(xyz(new.pose[3]),xyz(latest.pose[3]))
+            let cosine = simd_dot(xyz(new.pose[2]),xyz(latest.pose[2]))
+            if !recovery && shift<=0.12 && cosine>=0.986 && (!ar || new.time-latest.time<=0.18) { return }
+            // Never replace a usable corner with a single planar wall when
+            // there is no independent ARKit translation to carry us along.
+            if !ar && !new.depth.supportsTracking { return }
+            let distinct: Bool
+            if let older = history.last {
+                distinct = simd_distance(xyz(latest.pose[3]),xyz(older.pose[3]))>0.08 ||
+                    simd_dot(xyz(latest.pose[2]),xyz(older.pose[2]))<0.989
+            } else { distinct = true }
+            if distinct && latest.pixels<=600000 && latest.depth.supportsTracking {
+                history.append(latest)
+                // Bound retained geometry even if a future sensor is larger.
+                while history.count>5 || history.reduce(0,{ $0+$1.pixels })>600000 { history.removeFirst() }
+            }
+        }
+        primary = new
+        lacksAnchor = !ar && !new.depth.supportsTracking
+    }
+
+    private func localize(_ depth: DepthSnapshot, time: Double, last: simd_float4x4,
+                          motion: MotionReading?, dt: Float) -> (simd_float4x4,RSAlignment)? {
+        guard let key = primary else { return nil }
+        func attempt(_ reference: Key, recovery: Bool) -> (simd_float4x4,RSAlignment)? {
+            let inertial = motion != nil && reference.motion != nil
+            let rotation: simd_float4x4
+            if let ref = reference.motion,let motion {
+                rotation = simd_mul(ref.orientation.inverse,motion.orientation)
+            } else { rotation = simd_mul(reference.pose.inverse,last) }
+            // Old views looking in another direction are not relocalization candidates.
+            if recovery && (rotation[2].z<0.83 || time-reference.time>20) { return nil }
+            var guess: simd_float4x4 = simd_mul(reference.pose,rotation)
+            var predicted = xyz(last[3])
+            if !recovery && dt>0 && dt<0.15 {
+                predicted += velocity*dt
+                if let motion {
+                    let acc: SIMD4<Float> = simd_mul(guess,SIMD4<Float>(motion.acceleration,0))
+                    if simd_length_squared(xyz(acc))<100 { predicted += xyz(acc)*(0.5*dt*dt) }
+                }
+            }
+            guess[3] = SIMD4<Float>(predicted,1)
+            let relative = simd_mul(reference.pose.inverse,guess)
+            guard let (match,quality) = depth.match(reference:reference.depth,initial:relative,inertial:inertial)
+            else { return nil }
+            let pose = simd_mul(reference.pose,match)
+            let shift = simd_distance(xyz(pose[3]),xyz(last[3]))
+            guard shift<min(0.5,0.07+max(0,dt)*3.2) else { return nil }
+            if recovery {
+                guard quality.pairs>=150,quality.overlap>0.57,quality.residual<0.016,
+                      quality.structure>0.00025,shift<0.24 else { return nil }
+            }
+            return (pose,quality)
+        }
+        if let result = attempt(key,recovery:false) { return result }
+        guard !history.isEmpty,time-lastRetry>=0.12 else { return nil }
+        lastRetry = time
+        var best: (simd_float4x4,RSAlignment)?
+        var accepted = 0
+        for anchor in history.reversed() {
+            if let match = attempt(anchor,recovery:true) {
+                if let other = best {
+                    // Inconsistent proposals are unsafe around repeated structures.
+                    guard simd_distance(xyz(match.0[3]),xyz(other.0[3]))<0.035,
+                          simd_dot(xyz(match.0[2]),xyz(other.0[2]))>0.998 else { return nil }
+                    if match.1.residual < other.1.residual { best = match }
+                } else { best = match }
+                accepted += 1
+                if accepted==2 { break }
+            }
+        }
+        guard let best,accepted>=2 || (best.1.overlap>0.78 && best.1.residual<0.009) else { return nil }
+        recoveries += 1
+        return best
+    }
 
     private static func leveled(_ pose: simd_float4x4) -> simd_float4x4 {
         var back = V(pose[2].x,0,pose[2].z)
@@ -190,6 +277,7 @@ final class DepthTracker {
     func next(depth: DepthSnapshot, time: Double, ar: simd_float4x4?, motion: MotionReading?) -> ScanPose? {
         guard depth.value.count >= 80 else { return nil }
         let dt = Float(time-lastTime)
+        let previousRecovery = recoveries
         var current: simd_float4x4
         var aligned: RSAlignment?
         var viaAR = false
@@ -205,33 +293,11 @@ final class DepthTracker {
                 viaAR = true
             } else {
                 fromAR = nil
-                guard let key else { return nil }
-                let predictedRotation: simd_float4x4
-                if let keyMotion, let motion {
-                    predictedRotation = simd_mul(keyMotion.orientation.inverse,motion.orientation)
-                } else {
-                    predictedRotation = simd_mul(keyPose.inverse,last)
-                }
-                var guess: simd_float4x4 = simd_mul(keyPose,predictedRotation)
-                var predicted = xyz(last[3])
-                if dt > 0 && dt < 0.15 {
-                    predicted += velocity*dt
-                    if let motion {
-                        let acc: SIMD4<Float> = simd_mul(guess,SIMD4<Float>(motion.acceleration,0))
-                        if simd_length_squared(xyz(acc)) < 100 { predicted += xyz(acc)*(0.5*dt*dt) }
-                    }
-                }
-                guess[3] = SIMD4<Float>(predicted,1)
-                let relative: simd_float4x4 = simd_mul(keyPose.inverse,guess)
-                guard let (match,quality) = depth.match(reference:key,initial:relative,
-                                                        inertial:motion != nil && keyMotion != nil) else {
+                guard let (pose,quality) = localize(depth,time:time,last:last,motion:motion,dt:dt) else {
                     velocity = .zero
                     return nil
                 }
-                let projected: simd_float4x4 = simd_mul(keyPose,match)
-                let distance = simd_distance(xyz(projected[3]),xyz(last[3]))
-                guard distance < min(0.5,0.07+max(0,dt)*3.2) else { velocity = .zero; return nil }
-                current = projected
+                current = pose
                 aligned = quality
                 if let ar { fromAR = simd_mul(current,ar.inverse) }
             }
@@ -249,14 +315,7 @@ final class DepthTracker {
             current = simd_mul(alignment,first)
             current[3] = SIMD4(0,0,0,1)
         }
-        let shift = simd_distance(xyz(current[3]),xyz(keyPose[3]))
-        let cosine = simd_dot(xyz(current[2]),xyz(keyPose[2]))
-        if key == nil || shift > 0.12 || cosine < 0.986 || (viaAR && time-keyTime > 0.15) {
-            key = depth
-            keyPose = current
-            keyMotion = motion
-            keyTime = time
-        }
+        remember(Key(depth:depth,pose:current,motion:motion,time:time),ar:viaAR,recovery:recoveries != previousRecovery)
         lastTime = time
         lastPose = current
         return ScanPose(camera:current,alignment:aligned,viaAR:viaAR)

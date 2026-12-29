@@ -79,6 +79,7 @@ struct Capture: View {
     @State private var discard = false
     @AppStorage("directLiDAR") private var direct = false
     @AppStorage("darkFallback") private var fallback = true
+    @AppStorage("trackingFeedback") private var feedback = true
     @AppStorage("showMap") private var map = true
     @AppStorage("forceGray") private var forceGray = false
     @AppStorage("adaptiveRoom") private var adaptiveRoom = true
@@ -168,6 +169,7 @@ struct Capture: View {
                         }.pickerStyle(.segmented)
                         Toggle("Bei Dunkelheit oder Bildausfall zu LiDAR wechseln",isOn:$fallback)
                         Toggle("Karte beim Scannen",isOn:$map)
+                        Toggle("Haptik bei Trackingverlust und Rückkehr",isOn:$feedback)
                         Toggle("Immer S/W-Tiefenbild",isOn:$forceGray).disabled(scanner.direct)
                         Toggle("Objekt mit Vision freistellen",isOn:$useVision).disabled(room || scanner.direct)
                         Picker("Punktabstand",selection:$spacing) {

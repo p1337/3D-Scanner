@@ -6,6 +6,7 @@ struct FeedHealth {
     private(set) var lastFrame: Double?
     private(set) var lastGood: Double?
     private(set) var darkSince: Double?
+    private(set) var missingDepthSince: Double?
     private(set) var width = 0, height = 0, valid = 0
     private(set) var tracking = "Startet"
     private(set) var orientation = false
@@ -24,6 +25,9 @@ struct FeedHealth {
         self.tracking = tracking
         self.orientation = inertial
         self.calibration = calibration
+        if width==0 || height==0 {
+            if missingDepthSince==nil { missingDepthSince = now }
+        } else { missingDepthSince = nil }
         if valid>=80 {
             lastGood = now
             darkSince = nil
@@ -49,6 +53,7 @@ struct FeedHealth {
         // Some AR sessions supply black frames without depth. Others never
         // deliver a first frame at all while visual tracking initializes.
         if let darkSince, now-darkSince >= 1.3 { return true }
+        if let missingDepthSince,now-missingDepthSince>=3.2 { return true }
         return now-(lastFrame ?? started) >= 4
     }
 
@@ -58,5 +63,31 @@ struct FeedHealth {
          "Kalibrierung · "+calibration, "Tracking · "+tracking,
          "Bewegungsdaten · "+(orientation ? "ja" : "nein"),
          "Dunkel · "+(dim ? "ja" : "nein")].joined(separator:"\n")
+    }
+}
+
+/// Debounce short LiDAR dropouts. Only transition events should cause haptics.
+struct TrackingSignal {
+    enum Event { case lost, recovered }
+    private(set) var lost = false
+    private var since: Double?
+    private var stableSince: Double?
+    mutating func receive(at t: Double,valid: Bool) -> Event? {
+        if valid {
+            since = nil
+            if stableSince == nil { stableSince = t }
+            if lost,t-(stableSince ?? t)>=0.18 {
+                lost = false
+                return .recovered
+            }
+        } else {
+            stableSince = nil
+            if since == nil { since = t }
+            if !lost,t-(since ?? t)>=0.34 {
+                lost = true
+                return .lost
+            }
+        }
+        return nil
     }
 }

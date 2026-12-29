@@ -195,6 +195,13 @@ RSDepth rsDepth(const float *depth,int32_t zRow,const uint8_t *quality,int32_t q
 
 void rsFreeDepth(RSDepth d) {delete static_cast<Frame*>(d.owner);}
 
+int32_t rsSupportsTracking(RSDepth image) {
+    if(!image.owner || image.count<80)return 0;
+    auto& frame=*static_cast<Frame*>(image.owner);
+    try {frame.prepare();} catch(...) {return 0;}
+    return frame.spatialSupport>=0.00015;
+}
+
 int32_t rsShadedDepth(RSDepth image,uint8_t *output,int32_t size) {
     if(!image.owner || !output) return 0;
     const auto& f=*static_cast<const Frame*>(image.owner);

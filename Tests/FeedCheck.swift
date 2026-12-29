@@ -25,5 +25,23 @@ func testFeed() {
     receive(18.5,false,45000)
     precondition(!monitor.missing(at:18.55) && monitor.lastGood==18.5 && monitor.darkSince==nil)
     precondition(monitor.samples.hasSuffix("91 %"))
+    for t in [19.0,20.5,22.0,22.3] {
+        monitor.receive(at:t,width:0,height:0,valid:0,dim:false,grayscale:false,tracking:"Sucht",inertial:true,calibration:"ARKit")
+    }
+    precondition(monitor.tryDirect(at:22.3,direct:false,recording:false))
+    precondition(!monitor.tryDirect(at:22.3,direct:false,recording:true))
+    receive(23,false,1000)
+    precondition(!monitor.tryDirect(at:23,direct:false,recording:false))
+    var signal = TrackingSignal()
+    for (i,v) in [true,false,false,true,false,false,false,false].enumerated() {
+        precondition(signal.receive(at:Double(i)*0.1,valid:v)==nil)
+    }
+    precondition(signal.receive(at:0.80,valid:false) == .lost)
+    precondition(signal.receive(at:1.55,valid:false)==nil && signal.lost)
+    precondition(signal.receive(at:1.59,valid:true)==nil)
+    precondition(signal.receive(at:1.67,valid:false)==nil && signal.lost)
+    precondition(signal.receive(at:1.69,valid:true)==nil)
+    precondition(signal.receive(at:1.91,valid:true) == .recovered)
+    precondition(signal.receive(at:2.1,valid:true)==nil && !signal.lost)
     print("Black frames, stalled stream, recovered depth, timers and active recording guard OK")
 }

@@ -16,6 +16,8 @@ def library(folder):
     lib.rsDepth.restype=Depth
     lib.rsFreeDepth.argtypes=[Depth]
     lib.rsFreeDepth.restype=None
+    lib.rsSupportsTracking.argtypes=[Depth]
+    lib.rsSupportsTracking.restype=c.c_int32
     lib.rsTrack.argtypes=[Depth,Depth,c.c_void_p,c.c_void_p,c.c_int32]
     lib.rsTrack.restype=Score
     lib.rsGrayPoints.argtypes=[Depth,c.c_void_p,c.c_void_p,c.c_int32]
@@ -81,6 +83,7 @@ def verify(lib):
     for noise in [0,0.001,0.002,0.003,0.005,0.01]:
         flat=render(lib,I,rng,noise,wall=True)
         other=render(lib,transform(0,0,[0.05,0,0]),rng,noise,wall=True)
+        assert not lib.rsSupportsTracking(flat)
         score,pose=align(lib,flat,other,I)
         assert not score.ok and not pose.any(), ("plane",noise)
         lib.rsFreeDepth(flat)
@@ -90,6 +93,7 @@ def verify(lib):
     lib.rsFreeDepth(empty)
     for noise in [0,0.002,0.005]:
         ref=render(lib,I,rng,noise=noise)
+        assert lib.rsSupportsTracking(ref) and lib.rsSupportsTracking(ref)
         errors=[]; ms=[]
         for i in range(25):
             a,b=rng.uniform(-0.1,0.1,2)

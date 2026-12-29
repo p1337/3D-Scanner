@@ -13,7 +13,7 @@ enum Fixture {
     }
 
     /// An offset sphere in a rectangular niche. Sensor coordinates are landscape.
-    static func sensor() throws -> DepthSnapshot {
+    static func sensor(flat: Bool = false) throws -> DepthSnapshot {
         let w = 256, h = 192
         var raw: CVPixelBuffer?
         guard CVPixelBufferCreate(nil,w,h,kCVPixelFormatType_DepthFloat32,nil,&raw) == kCVReturnSuccess, let d = raw,
@@ -29,6 +29,7 @@ enum Fixture {
                 let discriminant = b*b-a*c
                 var z = discriminant < 0 ? wall : (b-sqrt(discriminant))/a
                 if u>0.28 && abs(v+0.068)<0.3 { z = min(z,1.44+0.1*v) }
+                if flat { z = 1.7 }
                 base.storeBytes(of:z,toByteOffset:y*step+4*x,as:Float.self)
             }
         }
@@ -36,6 +37,21 @@ enum Fixture {
         guard let snapshot = DepthSnapshot(depth:d,quality:nil,intrinsics:SIMD4<Float>(206/256,206/192,0.5,0.5)),
               snapshot.value.count > 40_000, snapshot.center != nil else { throw ScanError.empty }
         return snapshot
+    }
+
+    static func recovery(_ reference: DepthSnapshot) throws {
+        let wall = try sensor(flat:true)
+        let tracker = DepthTracker()
+        let fixed = matrix_identity_float4x4
+        guard reference.supportsTracking,!wall.supportsTracking,
+              tracker.next(depth:reference,time:1,ar:fixed,motion:nil)?.viaAR == true,
+              tracker.next(depth:wall,time:1.26,ar:fixed,motion:nil)?.viaAR == true,
+              tracker.next(depth:wall,time:1.31,ar:nil,motion:nil)==nil,
+              let recovered = tracker.next(depth:reference,time:1.61,ar:nil,motion:nil),
+              tracker.recoveries==1,recovered.alignment != nil,
+              simd_length(recovered.camera[3]-SIMD4<Float>(0,0,0,1))<0.001,
+              tracker.next(depth:reference,time:1.65,ar:nil,motion:nil) != nil
+              else { throw RecordIssue.corrupt }
     }
 
     static func photos() throws -> Project {

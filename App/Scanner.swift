@@ -90,6 +90,10 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     // Single-owner scan state. ARKit and AVFoundation hand off at most one frame.
     private var cloud = Cloud()
     private let tracking = DepthTracker()
+    private var signal = TrackingSignal()
+    @Published var weakStructure = false
+    @Published var trackingLost = false
+    @Published var recoveryCount = 0
     private var last = -Double.infinity
     private var lastRender = -Double.infinity
     private var chunkStart = 0
@@ -148,6 +152,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             return "Kein Tiefensignal · anhalten oder sichern"
         }
         if !active && ready {
+            if weakStructure { return "Wenig Struktur · eine Ecke oder Kante ins Bild nehmen" }
             if grayscale { return "LiDAR in S/W · nah hell, fern dunkel" }
             return "Start Scan legt ein neues Projekt an"
         }
@@ -168,7 +173,8 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                 guard let pose = tracking.next(depth:image,time:1,ar:nil,motion:nil) else { throw ScanError.empty }
                 image.merge(into:cloud,pose:pose.camera,scratch:&scratch)
                 guard cloud.points.count > 5000 else { throw ScanError.empty }
-                Fixture.report("LiDAR S/W · \(image.value.count) depths, \(cloud.points.count) grayscale points")
+                try Fixture.recovery(image)
+                Fixture.report("Tracking recovered · LiDAR S/W · \(image.value.count) depths, \(cloud.points.count) grayscale points")
             } catch { Fixture.report(String(describing:error),error:true) }
             return
         }
@@ -411,16 +417,33 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         DispatchQueue.main.asyncAfter(deadline:.now()+0.38) { [weak self] in self?.checkFeed() }
     }
 
+    private func recordTracking(time: Double,valid: Bool) {
+        guard recording else { return }
+        guard let event = signal.receive(at:time,valid:valid) else { return }
+        DispatchQueue.main.async {
+            guard self.visible && self.active else { return }
+            self.trackingLost = event == .lost
+            if !self.paused && UserDefaults.standard.object(forKey:"trackingFeedback") as? Bool != false {
+                UINotificationFeedbackGenerator().notificationOccurred(event == .lost ? .warning:.success)
+            }
+        }
+    }
+
     private func report(_ image: DepthSnapshot?,time: Double,dim: Bool,gray: Bool,
                         tracking: String,calibration: String) {
+        if (image?.value.count ?? 0)<80 { recordTracking(time:time,valid:false) }
         guard time-lastHealth>=0.32 else { return }
         lastHealth = time
         let width = image?.width ?? 0, height = image?.height ?? 0
         let valid = Int(image?.value.count ?? 0)
         let inertial = motion.reading(at:time) != nil
+        let weak = draft == nil && valid>=80 && tracking != "ARKit" && image?.supportsTracking == false
+        let recovered = self.tracking.recoveries
         let now = ProcessInfo.processInfo.systemUptime
         DispatchQueue.main.async {
             guard self.visible else { return }
+            if self.weakStructure != weak { self.weakStructure = weak }
+            if self.recoveryCount != recovered { self.recoveryCount = recovered }
             self.health.receive(at:now,width:width,height:height,valid:valid,dim:dim,
                                 grayscale:gray,tracking:tracking,inertial:inertial,calibration:calibration)
             if valid>=80 {
@@ -448,7 +471,8 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                 self.report(nil,time:time,dim:dim,gray:gray,tracking:trackingOK ? "ARKit" : "Sucht",
                             calibration:"ARKit")
                 self.show(nil,gray:gray,dark:dim,time:time)
-                self.message(dim ? "Keine Tiefe · oben „LiDAR S/W“ wählen" : "Warte auf LiDAR")
+                if self.draft != nil { self.message("Kein Tiefensignal · anhalten oder sichern") }
+                else { self.message(dim ? "Keine Tiefe · oben „LiDAR S/W“ wählen" : "Warte auf LiDAR") }
                 return
             }
             var input: FrameInput?
@@ -517,9 +541,12 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             return
         }
         guard let pose = tracking.next(depth:depth,time:time,ar:reliable ? ar : nil,motion:motion.reading(at:time)) else {
-            message("Zu wenig Struktur · zurück zur letzten Ecke")
+            recordTracking(time:time,valid:false)
+            message(tracking.lacksAnchor ? "Startfläche zu glatt · sichern und an einer Ecke neu starten" :
+                    "Zu wenig Struktur · zurück zur letzten Ecke")
             return
         }
+        recordTracking(time:time,valid:true)
         let transform = pose.camera
         if cloud.radius != nil && cloud.target == nil, let center = depth.center {
             let hit: SIMD4<Float> = simd_mul(transform,SIMD4<Float>(center,1))
