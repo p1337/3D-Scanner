@@ -10,7 +10,7 @@ name: iOS Simulator
       suite:
         type: choice
         description: Test all views or focus on exports and editing
-        options: [all, editing, controls, fullVideo, live, vision, printing, inspection, overview, diagnostics, documents, flight, cutout, metric]
+        options: [all, editing, controls, fullVideo, live, vision, printing, inspection, overview, diagnostics, documents, flight, cutout, metric, release]
         default: all
 permissions:
   contents: read
@@ -22,6 +22,10 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+          sparse-checkout: |
+            App
+            Scripts
+            Tests
       - run: bash Scripts/generate.sh
       - run: bash Scripts/simulator.sh build
         timeout-minutes: 16
@@ -67,7 +71,7 @@ jobs:
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite == 'fullVideo' }}
         run: bash Scripts/simulator.sh movieFull
         timeout-minutes: 24
-      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'live' || inputs.suite == 'diagnostics' || inputs.suite == 'metric') }}
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'live' || inputs.suite == 'diagnostics' || inputs.suite == 'metric' || inputs.suite == 'release') }}
         run: bash Scripts/simulator.sh darkScan
         timeout-minutes: 10
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'controls') }}
@@ -100,13 +104,13 @@ jobs:
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'documents') }}
         run: bash Scripts/simulator.sh shelf
         timeout-minutes: 5
-      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite == 'flight' }}
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'flight' || inputs.suite == 'release') }}
         run: bash Scripts/simulator.sh flight
         timeout-minutes: 24
-      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'cutout' || inputs.suite == 'metric') }}
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'cutout' || inputs.suite == 'metric' || inputs.suite == 'release') }}
         run: bash Scripts/simulator.sh cutout
         timeout-minutes: 8
-      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'metric') }}
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'metric' || inputs.suite == 'release') }}
         run: bash Scripts/simulator.sh metric
         timeout-minutes: 6
       - if: always()

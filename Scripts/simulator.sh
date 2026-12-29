@@ -26,9 +26,16 @@ fi
 device="$(cat "$RUNNER_TEMP/device-id")"
 app="$RUNNER_TEMP/qa-build/Build/Products/Debug-iphonesimulator/RaumScan.app"
 if [[ "$1" == boot ]]; then
-xcrun simctl boot "$device"
-xcrun simctl bootstatus "$device" -b
-xcrun simctl install "$device" "$app"
+# Wait for SpringBoard and its install service, even on first boot.
+# A hosted runner can briefly restart CoreSimulator while the runtime mounts.
+if ! xcrun simctl bootstatus "$device" -b; then
+    xcrun simctl shutdown "$device" || true
+    xcrun simctl bootstatus "$device" -b
+fi
+if ! xcrun simctl install "$device" "$app"; then
+    xcrun simctl bootstatus "$device" -b
+    xcrun simctl install "$device" "$app"
+fi
 bundle=de.p1337.raumscan
 root="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents"
 xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100 || true
