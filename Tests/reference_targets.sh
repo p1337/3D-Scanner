@@ -36,6 +36,7 @@ import Foundation
 }
 SWIFT
 c++ -std=c++17 -O2 -c App/Archive.cpp -o "$out/Archive.o"
-swiftc -O -whole-module-optimization -import-objc-header App/Bridge.h App/{Cloud,FrameData,Backup,Reference}.swift "$out/Targets.swift" "$out/Archive.o" "$runtime" -lz -o "$out/test"
+c++ -std=c++17 -O2 -c App/Refinement.cpp -o "$out/Refinement.o"
+swiftc -O -whole-module-optimization -import-objc-header App/Bridge.h App/{Cloud,Draft,FrameData,ScanSurface,Backup,Reference}.swift "$out/Targets.swift" "$out/Archive.o" "$out/Refinement.o" "$runtime" -lz -o "$out/test"
 mkdir -p "$out/home/Documents"
 HOME="$out/home" "$out/test" "${1:-docs/demo/Kugeln.raumscan}"

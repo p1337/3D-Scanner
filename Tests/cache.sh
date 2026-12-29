@@ -4,13 +4,13 @@ out="$(mktemp -d)"
 trap 'rm -rf -- "$out"' EXIT
 runtime=-lstdc++
 if [ "$(uname -s)" = Darwin ]; then runtime=-lc++; fi
-for f in Archive Surface SurfaceCache; do
+for f in Refinement Archive Surface SurfaceCache; do
     c++ -std=c++17 -Wall -Wextra -Werror -O2 -c "App/$f.cpp" -o "$out/$f.o"
 done
 cat > "$out/main.swift" <<'SWIFT'
 import Foundation
 try testModelCache(URL(fileURLWithPath:CommandLine.arguments[1],isDirectory:true))
 SWIFT
-swiftc -O -whole-module-optimization -import-objc-header App/Bridge.h App/{Cloud,Draft,FrameData,FrameChoice,ModelCache,PracticeRoom}.swift Tests/CacheCheck.swift "$out/main.swift" \
+swiftc -O -whole-module-optimization -import-objc-header App/Bridge.h App/{Cloud,Draft,FrameData,ScanSurface,FrameChoice,ModelCache,PracticeRoom}.swift Tests/CacheCheck.swift "$out/main.swift" \
     "$out"/*.o "$runtime" -lz -o "$out/check"
 "$out/check" "$out"
