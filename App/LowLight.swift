@@ -256,10 +256,24 @@ struct LightBar: View {
                     }.padding(4).background(.black.opacity(0.67),in:Capsule())
                         .overlay(Capsule().stroke(.white.opacity(0.20)))
                 }
-                if scanner.active && scanner.savedImages > 0 {
-                    Label(scanner.savedImages.formatted(),systemImage:"photo.stack")
-                        .font(.subheadline.monospacedDigit().bold()).padding(.horizontal,12)
-                        .frame(minHeight:40).background(.black.opacity(0.65),in:Capsule())
+                if scanner.active {
+                    Button { scanner.takePhoto() } label: {
+                        HStack(spacing:8) {
+                            if scanner.awaitingPhoto { ProgressView() }
+                            else { Image(systemName:"camera.badge.plus").font(.title3) }
+                            Text(scanner.savedImages.formatted())
+                                .font(.subheadline.monospacedDigit().bold()).contentTransition(.numericText())
+                        }.padding(.horizontal,14).frame(minHeight:46)
+                            .background(.black.opacity(0.68),in:Capsule())
+                            .overlay(Capsule().stroke(.white.opacity(0.26)))
+                    }.buttonStyle(.plain)
+                        .disabled(scanner.paused || scanner.awaitingPhoto || scanner.imageNote != nil)
+                        .accessibilityLabel("Einzelbild mit Tiefendaten aufnehmen")
+                        .accessibilityValue("\(scanner.savedImages) aufgenommen")
+                    if !scanner.photoStatus.isEmpty {
+                        Text(scanner.photoStatus).font(.caption.bold()).lineLimit(2)
+                            .padding(8).background(.black.opacity(0.72),in:RoundedRectangle(cornerRadius:12))
+                    }
                 }
                 Spacer()
                 Button {

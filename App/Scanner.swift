@@ -100,6 +100,10 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     private var recording = false
     private var draft: Draft?
     private var recorder: Recorder?
+    private var photoRequest: UUID?
+    @Published var awaitingPhoto = false
+    @Published var photoStatus = ""
+    private var lastPhotoMessage: UUID?
     private var journalOK = true
     private var adaptive = false
     private var stopped = false
@@ -264,6 +268,35 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         } else if !direct { arView.scene.background.contents = background }
         pointsOnly.toggle()
     }
+    /// A manual photo is paired only with a fresh, accepted depth pose. Never
+    /// take an unrelated shot after a tracking outage or a long pause.
+    func takePhoto() {
+        guard active && !busy && !paused && !awaitingPhoto else { return }
+        awaitingPhoto = true
+        photoStatus = ""
+        let request = UUID()
+        queue.async {
+            self.photoRequest = request
+            self.queue.asyncAfter(deadline:.now()+1.25) { [weak self] in
+                guard let self,self.photoRequest == request else { return }
+                self.photoRequest = nil
+                self.photoFeedback("Kein Einzelbild · kurz still halten")
+            }
+        }
+    }
+    private func photoFeedback(_ text: String) {
+        DispatchQueue.main.async {
+            let id = UUID()
+            self.lastPhotoMessage = id
+            self.awaitingPhoto = false
+            self.photoStatus = text
+            self.queue.asyncAfter(deadline:.now()+1.4) {
+                DispatchQueue.main.async {
+                    if self.lastPhotoMessage == id { self.photoStatus = "" }
+                }
+            }
+        }
+    }
     func togglePause() {
         guard active && !busy else { return }
         paused.toggle()
@@ -276,6 +309,10 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             self.sampleTime = 0
             self.sampleCount = 0
             self.recording = resume
+            if !resume && self.photoRequest != nil {
+                self.photoRequest = nil
+                self.photoFeedback("")
+            }
         }
     }
     func start(radius: Float?, spacing: Float, vision: Bool, frequency: Int, adaptive: Bool) {
@@ -531,7 +568,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             message("Bereit")
             return
         }
-        if cloud.points.count>=Cloud.limit && (!adaptive || cloud.voxel>=0.0799) && recorder==nil {
+        if cloud.points.count>=Cloud.limit && (!adaptive || cloud.voxel>=0.0799) && recorder?.automatic != true && photoRequest == nil {
             message("Punktlimit erreicht · sichern")
             return
         }
@@ -607,8 +644,13 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         }
         let n = cloud.points.count
         if n > 0 {
-            recorder?.capture(snapshot:depth,image:photo,gray:input == nil,pose:pose,time:time,
-                              target:cloud.target,mask:mask,hot:hot)
+            let manual = photoRequest != nil
+            let started = recorder?.capture(snapshot:depth,image:photo,gray:input == nil,pose:pose,time:time,
+                                             target:cloud.target,mask:mask,hot:hot,manual:manual) ?? false
+            if manual && started {
+                photoRequest = nil
+                photoFeedback(input == nil ? "Tiefenbild aufgenommen" : "Foto aufgenommen")
+            }
         }
         if n == 0 { message("Kein Messpunkt im Ausschnitt") }
         else if n >= Cloud.limit { message("Punktlimit erreicht · Einzelbilder prüfen") }

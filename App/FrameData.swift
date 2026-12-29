@@ -31,6 +31,9 @@ struct FrameHeader: Codable {
     // When two separately calibrated projects are registered, retain the
     // physical camera's depth scale and a rigid cameraToScan for every image.
     var relativeScale: Float?
+    var manual: Bool?
+    var detailScore: Float?
+    var depthFraction: Float?
     func metricScale(_ projectScale: Float) -> Float { projectScale*(relativeScale ?? 1) }
     var suffix: String { hasImage ? "jpg" : "png" }
     var payloadSize: Int { width*height*8 }
@@ -42,6 +45,7 @@ struct FrameHeader: Codable {
               (0...1).contains(intrinsics.z), (0...1).contains(intrinsics.w),
               cameraToScan.count == 16, cameraToScan.allSatisfy({ abs($0) < 10_000 }),
               (0.0001...10000).contains(relativeScale ?? 1),
+              (0...1).contains(detailScore ?? 0), (0...1).contains(depthFraction ?? 0),
               seconds >= 0, seconds < 86400 else { throw RecordIssue.corrupt }
         let m = cameraToScan
         let a = V(m[0],m[1],m[2]), b = V(m[4],m[5],m[6]), c = V(m[8],m[9],m[10])
@@ -162,15 +166,6 @@ extension Project {
     }
 
     var usedFrameCount: Int { max(0,(frameCount ?? 0)-(excludedFrames?.count ?? 0)) }
-
-    func selectedFrames(limit: Int) throws -> [FrameItem] {
-        let skip = Set(excludedFrames ?? [])
-        let all = try frames().filter { !skip.contains($0.id) }
-        guard limit>0 else { return [] }
-        if all.count <= limit { return all }
-        if limit==1 { return [all[all.count/2]] }
-        return (0..<limit).map { all[$0*(all.count-1)/(limit-1)] }
-    }
 
     /// Keep persisted RGB-D samples immutable. Reproduce the filter flags of a
     /// reprocessed point cloud before using its frames in a subsequent fit.

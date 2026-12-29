@@ -84,7 +84,7 @@ enum Fixture {
         let pose = ScanPose(camera:matrix_identity_float4x4,alignment:nil,viaAR:true)
         for i in 1...3 {
             recorder.capture(snapshot:depth,image:i<3 ? color : nil,gray:i==3,
-                             pose:pose,time:Double(i),target:nil,mask:nil,hot:false)
+                             pose:pose,time:Double(i),target:nil,mask:nil,hot:false,manual:i==2)
             guard recorder.finish()==i else {
                 throw NSError(domain:"Test",code:i,userInfo:[NSLocalizedDescriptionKey:message ?? "No photo"])
             }
@@ -92,6 +92,12 @@ enum Fixture {
         var result = scan
         result.frameCount = 3
         try result.save()
+        let frames = try result.frameChoices(result.frames())
+        guard frames.count==3,frames[1].manual,frames[1].color,!frames[2].color,
+              !frames[0].manual,frames[0].detail>0,frames[2].coverage>0.5 else { throw RecordIssue.corrupt }
+        guard let manual = Recorder(project:scan,frequency:0,report:{ _,_ in }) else { throw RecordIssue.corrupt }
+        guard !manual.capture(snapshot:depth,image:color,gray:false,pose:pose,time:1,target:nil,mask:nil,hot:false),
+              manual.finish()==0 else { throw RecordIssue.corrupt }
         let restored = try result.rebuild(RebuildSettings()) { _ in }
         guard restored.count > 5000 else { throw RecordIssue.corrupt }
         let destination = Project.root.appendingPathComponent("export")

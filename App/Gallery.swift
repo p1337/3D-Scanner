@@ -12,6 +12,9 @@ struct Gallery: View {
     @State private var progress = 0.0
     @State private var activity = ""
     @State private var mode = 0
+    @State private var previous: Set<Int>?
+    @State private var selectionNote = ""
+    private enum Suggestion { case similar, manual, color }
     private var selected: Int { files.count-settings.skip.count }
     private var busy: Bool { operation != nil }
 
@@ -56,15 +59,81 @@ struct Gallery: View {
         }
     }
 
+    private func select(_ suggestion: Suggestion) {
+        guard !busy else { return }
+        let source = project,items = files,prior = settings.skip
+        activity = "Kamerapositionen vergleichen"
+        progress = 0
+        operation = Task { @MainActor in
+            defer { operation = nil }
+            let update: (Double) -> Void = { value in
+                Task { @MainActor in if busy { progress = value } }
+            }
+            do {
+                let child = Task.detached(priority:.userInitiated) { () -> Set<Int> in
+                    let rows = try source.frameChoices(items,progress:update)
+                    let selected: [FrameChoice]
+                    switch suggestion {
+                    case .manual: selected = rows.filter(\.manual)
+                    case .color: selected = rows.filter(\.color)
+                    case .similar:
+                        let subset = rows.filter { !prior.contains($0.item.id) }
+                        let distinct = FrameChoice.distinct(subset,threshold:source.radius == nil ? 0.045:0.018)
+                        // A single stationary view cannot support multi-frame fusion.
+                        if distinct.count==1 && subset.count>1 {
+                            selected = [distinct[0],subset.first { $0.item.id != distinct[0].item.id }!]
+                        } else { selected = distinct }
+                    }
+                    return Set(selected.map { $0.item.id })
+                }
+                let keep = try await withTaskCancellationHandler(operation:{ try await child.value },onCancel:{ child.cancel() })
+                try Task.checkCancellation()
+                guard !keep.isEmpty else { note = "Keine passenden Aufnahmen gefunden."; return }
+                let next = Set(items.map(\.id)).subtracting(keep)
+                guard prior != next else { selectionNote = "Die aktuelle Auswahl passt bereits."; return }
+                previous = prior
+                settings.skip = next
+                switch suggestion {
+                case .manual: selectionNote = "Nur manuell aufgenommene Bilder gewählt."
+                case .color: selectionNote = "Nur Farbaufnahmen gewählt."
+                case .similar: selectionNote = "\(next.count-prior.count) ähnliche Ansichten abgewählt. Alle Dateien bleiben erhalten."
+                }
+            } catch is CancellationError {} catch { note = error.localizedDescription }
+        }
+    }
+
+    private var selectionMenu: some View {
+        Menu {
+            Button("Ähnliche Ansichten reduzieren",systemImage:"rectangle.stack.badge.minus") { select(.similar) }
+                .disabled(selected<3)
+            Button("Manuell aufgenommen",systemImage:"camera") { select(.manual) }
+            Button("Nur Farbfotos",systemImage:"photo") { select(.color) }
+            Divider()
+            Button("Alle wählen",systemImage:"checkmark.circle") {
+                previous = settings.skip
+                selectionNote = ""
+                settings.skip = []
+            }.disabled(settings.skip.isEmpty)
+            Button("Vorige Auswahl",systemImage:"arrow.uturn.backward") {
+                if let previous { settings.skip = previous }
+                self.previous = nil
+                selectionNote = ""
+            }.disabled(previous==nil)
+        } label: { Label("Auswahl",systemImage:"line.3.horizontal.decrease.circle") }
+    }
+
     private var grid: some View {
         ScrollView {
             VStack(alignment:.leading,spacing:14) {
                 HStack {
                     Text("\(selected) von \(files.count) gewählt").font(.subheadline.monospacedDigit().bold())
                     Spacer()
-                    Button("Alle wählen") { settings.skip = [] }.disabled(settings.skip.isEmpty)
+                    selectionMenu
                 }
-                Text("Bild öffnen, um es einzeln zu teilen, lokal zu analysieren oder von der Berechnung auszunehmen.")
+                if !selectionNote.isEmpty {
+                    Text(selectionNote).font(.footnote).foregroundStyle(.mint)
+                }
+                Text("Bild antippen zum Teilen oder Erkennen. Über „Auswahl“ lassen sich ähnliche Kamerapositionen zusammenfassen. Manuell aufgenommene Bilder bleiben dabei ausgewählt.")
                     .font(.footnote).foregroundStyle(.secondary)
                 LazyVGrid(columns:[GridItem(.adaptive(minimum:102),spacing:6)],spacing:6) {
                     ForEach(files.indices,id:\.self) { index in
@@ -82,6 +151,7 @@ struct Gallery: View {
                                     }.clipShape(RoundedRectangle(cornerRadius:12)).opacity(use ? 1 : 0.48)
                             }.accessibilityLabel("Bild \(index+1)")
                             Button {
+                                selectionNote = ""
                                 if use { settings.skip.insert(item.id) } else { settings.skip.remove(item.id) }
                             } label: {
                                 Image(systemName:use ? "checkmark.circle.fill" : "circle")

@@ -44,7 +44,8 @@ struct RigidPose {
             imageWidth:original.imageWidth,imageHeight:original.imageHeight,
             intrinsics:original.intrinsics,cameraToScan:values,seconds:seconds,
             viaAR:original.viaAR,hasImage:original.hasImage,gray:original.gray,masked:true,
-            overlap:original.overlap,target:nil,relativeScale:scale/to)
+            overlap:original.overlap,target:nil,relativeScale:scale/to,
+            manual:original.manual,detailScore:original.detailScore,depthFraction:original.depthFraction)
         try h.validate()
         return h
     }

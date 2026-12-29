@@ -8,7 +8,7 @@ c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Archive.cpp -o "$out/Archive.o"
 c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Cleanup.cpp -o "$out/Cleanup.o"
 c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Plan.cpp -o "$out/Plan.o"
 c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Register.cpp -o "$out/Register.o"
-swiftc -O -import-objc-header App/Bridge.h App/{Cloud,Draft,FrameData,Backup,PhotoZip,Reference,FeedHealth,Cleanup,Orbit,Plan,PlanDXF,PracticeRoom,Registration}.swift Tests/{NativeData,MarkerCheck,FeedCheck,CleanupCheck,OrbitCheck,PlanCheck,RegistrationCheck}.swift \
+swiftc -O -import-objc-header App/Bridge.h App/{Cloud,Draft,FrameData,FrameChoice,Backup,PhotoZip,Reference,FeedHealth,Cleanup,Orbit,Plan,PlanDXF,PracticeRoom,Registration}.swift Tests/{NativeData,MarkerCheck,FeedCheck,CleanupCheck,OrbitCheck,PlanCheck,RegistrationCheck,FrameChoiceCheck}.swift \
     "$out/Archive.o" "$out/Cleanup.o" "$out/Plan.o" "$out/Register.o" "$runtime" -lz -o "$out/check"
 "$out/check" "$out"
 python3 - "$out" <<'PY'

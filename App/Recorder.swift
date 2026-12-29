@@ -19,17 +19,21 @@ final class Recorder {
     private let report: (Int,String?) -> Void
 
     init?(project: Project, frequency: Int, report: @escaping (Int,String?) -> Void) {
-        guard frequency > 0 else { return nil }
+        guard frequency >= 0 else { return nil }
         self.project = project
-        self.interval = 1/Double(min(frequency,4))
+        self.interval = frequency == 0 ? .infinity : 1/Double(min(frequency,4))
         self.report = report
     }
 
+    var automatic: Bool { interval.isFinite }
+
+    @discardableResult
     func capture(snapshot: DepthSnapshot, image: CVPixelBuffer?, gray: Bool,
-                 pose: ScanPose, time: Double, target: V?, mask: ObjectMask?, hot: Bool) {
-        guard time-last >= (hot ? max(interval,1) : interval),
-              slot.wait(timeout:.now()) == .success else { return }
-        guard !failed else { slot.signal(); return }
+                 pose: ScanPose, time: Double, target: V?, mask: ObjectMask?, hot: Bool,
+                 manual: Bool = false) -> Bool {
+        guard manual || (automatic && time-last >= (hot ? max(interval,1) : interval)),
+              slot.wait(timeout:.now()) == .success else { return false }
+        guard !failed else { slot.signal(); return false }
         if start == nil { start = time }
         let seconds = time-(start ?? time)
         last = time
@@ -49,7 +53,9 @@ final class Recorder {
                     let header = FrameHeader(width:snapshot.width,height:snapshot.height,
                         imageWidth:width,imageHeight:height,intrinsics:snapshot.k,cameraToScan:columns,
                         seconds:seconds,viaAR:pose.viaAR,hasImage:image != nil,gray:gray,
-                        masked:mask != nil,overlap:pose.alignment?.overlap,target:target)
+                        masked:mask != nil,overlap:pose.alignment?.overlap,target:target,manual:manual,
+                        detailScore:gray ? nil:self.detail(image),
+                        depthFraction:Float(snapshot.value.count)/Float(snapshot.width*snapshot.height))
                     try header.validate()
                     var packed = try self.pack(snapshot, color:gray ? nil : image)
                     if let mask { header.applyMask(to:&packed,visible:mask.contains) }
@@ -64,6 +70,18 @@ final class Recorder {
                 self.report(self.count,error.localizedDescription)
             }
         }
+        return true
+    }
+
+    private func detail(_ image: CVPixelBuffer?) -> Float? {
+        guard let image,CVPixelBufferGetPlaneCount(image)>0,
+              CVPixelBufferLockBaseAddress(image,.readOnly)==kCVReturnSuccess else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(image,.readOnly) }
+        guard let first = CVPixelBufferGetBaseAddressOfPlane(image,0) else { return nil }
+        return DetailProbe.score(first.assumingMemoryBound(to:UInt8.self),
+                                 width:CVPixelBufferGetWidthOfPlane(image,0),
+                                 height:CVPixelBufferGetHeightOfPlane(image,0),
+                                 stride:CVPixelBufferGetBytesPerRowOfPlane(image,0))
     }
 
     func finish() -> Int { queue.sync { count } }

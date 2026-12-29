@@ -187,13 +187,13 @@ struct Capture: View {
                     }
                     Section {
                         Picker("Bilder pro Sekunde",selection:$frequency) {
-                            Text("Aus").tag(0)
+                            Text("Manuell").tag(0)
                             Text("1 / s").tag(1)
                             Text("2 / s").tag(2)
                             Text("4 / s").tag(4)
                         }.pickerStyle(.segmented)
                     } header: { Text("Einzelbilder und Tiefendaten") } footer: {
-                        Text("Maximale Bildrate für die spätere Neuberechnung. Auto sichert unbeschnittene Kamerabilder als JPEG, der direkte LiDAR-Modus speichert S/W-Tiefenbilder als PNG. Bilder können auch Personen und Hintergründe außerhalb des Zuschnitts zeigen.")
+                        Text("Bei „Manuell“ wird nur mit der Kamerataste oben links ein Bild gesichert. Sie funktioniert auch zusätzlich zu den automatischen Aufnahmen. Auto sichert unbeschnittene Kamerabilder als JPEG, der direkte LiDAR-Modus speichert S/W-Tiefenbilder als PNG. Bilder können auch Personen und Hintergründe außerhalb des Zuschnitts zeigen.")
                     }
                     Section("Sensoren") {
                         LabeledContent("Aufnahme",value:scanner.direct ? "LiDAR direkt" : "ARKit + LiDAR")

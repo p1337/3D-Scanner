@@ -47,7 +47,7 @@ final class SplatAsset: Identifiable {
     /// During this phase the background worker exclusively owns the scene.
     /// No rendering or file export may observe a partially updated buffer.
     private func optimize(_ project: Project, detail: Bool,progress: (Double) -> Void) throws {
-        let frames = try project.selectedFrames(limit:detail ? 56 : 24)
+        let frames = try project.selectedFrames(limit:detail ? 56 : 24,colorsOnly:true)
         var references = [(FrameItem,FrameHeader)]()
         for frame in frames {
             try Task.checkCancellation()

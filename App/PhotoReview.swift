@@ -140,6 +140,13 @@ struct ImageInspector: View {
                         Spacer()
                         Text(header.viaAR ? "ARKit" : "LiDAR")
                     }.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    if header.manual == true || header.depthFraction != nil {
+                        HStack {
+                            if header.manual == true { Label("Manuell",systemImage:"camera.fill") }
+                            Spacer()
+                            if let ratio = header.depthFraction { Text("Gültige Tiefe \(Int((ratio*100).rounded())) %") }
+                        }.font(.caption.monospacedDigit()).foregroundStyle(.mint)
+                    }
                 }
                 Toggle("Für Berechnung und ZIP nutzen",isOn:Binding(
                     get:{ !settings.skip.contains(item.id) },
