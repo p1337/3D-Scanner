@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>RaumScan · Profil kopieren</title>
+<style>
+body{color:#fafafa;background:#08090b;font:17px/1.5 system-ui;max-width:510px;margin:6vh auto;padding:20px}a{color:#50adff}h1{font-size:27px}button,label{display:block;color:white;background:#0669cf;padding:14px;border:0;border-radius:20px;text-align:center;font:600 16px system-ui;width:100%;box-sizing:border-box;cursor:pointer}textarea{width:100%;box-sizing:border-box;background:#191c22;border:1px solid #48505c;color:white;font:14px monospace;padding:10px;border-radius:10px;margin-bottom:12px}#msg{color:#6be0c9}input{position:absolute;width:1px;height:1px;opacity:0}small{color:#c3c6ce}
+</style>
+<main><a href="./">RaumScan Store</a>
+<h1>Profil für GitHub kopieren</h1>
+<p>Wähle <b>RaumScan.mobileprovision</b> aus deinen Downloads. Die Umwandlung läuft auf diesem Gerät. Die Seite lädt keine Datei hoch.</p>
+<label>Profil auswählen<input id="file" type="file"></label>
+<p id="msg" role="status"></p>
+<div id="result" hidden><textarea readonly id="value" aria-label="Base64-Wert" rows="5" spellcheck="false"></textarea>
+<button id="copy">Base64 kopieren</button>
+<p>Öffne <a href="https://github.com/p1337/3D-Scanner/settings/secrets/actions/new" rel="noreferrer">Neues GitHub Secret</a>. Gib als Namen <b>PROFILE_BASE64</b> ein und füge den kopierten Wert im Feld Secret ein.</p></div>
+<p><small>Nur für das RaumScan-Profil. Keine privaten Schlüssel oder Passwörter auswählen.</small></p></main>
+<script>
+const input=document.querySelector('#file'), output=document.querySelector('#value'), msg=document.querySelector('#msg'), result=document.querySelector('#result');
+input.onchange=async()=>{
+ result.hidden=true;output.value='';msg.textContent='';
+ const file=input.files[0];if(!file)return;
+ try{
+ if(!file.name.toLowerCase().endsWith('.mobileprovision')||file.size>100000)throw Error();
+ const bytes=new Uint8Array(await file.arrayBuffer());
+ let raw='';for(const b of bytes)raw+=String.fromCharCode(b);
+ if(!raw.includes('.de.p1337.raumscan'))throw Error();
+ const value=btoa(raw);
+ const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));
+ const hex=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+ if(hex!=='1c5a6f889bbd4b6480508f0351ea30c3cfe6e64035f0d9482f84d5c2a11dc5b6')throw Error();
+ output.value=value;result.hidden=false;msg.textContent='Profil geprüft · 16.376 Zeichen';
+ }catch{msg.textContent='Bitte wähle das ursprüngliche RaumScan-Profil vom Apple-Download.'}
+};
+document.querySelector('#copy').onclick=async()=>{
+ try{await navigator.clipboard.writeText(output.value);msg.textContent='Kopiert · Jetzt bei GitHub einfügen.'}
+ catch{output.focus();output.select();output.setSelectionRange(0,output.value.length);msg.textContent='Wähle im Textmenü „Kopieren“.'}
+};
+</script></html>

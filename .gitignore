@@ -5,3 +5,11 @@
 DerivedData/
 .env
 .DS_Store
+*.p8
+*.p8.enc
+*.pem
+*.cer
+*.certSigningRequest
+*.key
+*BASE64*.txt
+__pycache__/

@@ -52,3 +52,17 @@ E57 direkt in der Projektansicht exportieren. Enthalten sind XYZ in Metern mit Z
 ## Store
 
 https://p1337.github.io/3D-Scanner/ wird zunächst vom Branch gh-pages bereitgestellt. Für den optionalen automatischen Store-Upload unter Settings → Pages die Quelle auf GitHub Actions umstellen und für das Environment github-pages den Release-Branch main zulassen. Der Schalter sign erzeugt nur das kurzlebige Build-Artefakt. publish signiert und veröffentlicht die IPA samt Manifest öffentlich. Die IPA enthält das eingebettete Profil mit den registrierten Geräte-IDs. Nur aktivieren, wenn die Veröffentlichung dieser Daten zulässig ist. Ad-hoc-Installation funktioniert nur auf Geräten im Profil.
+
+## Nur mit dem iPhone einrichten
+
+Falls bereits eine passende .p12 samt Passwort vorliegt, die vorhandene Identität wie oben nutzen. Ein .cer enthält ausschließlich das öffentliche Zertifikat.
+
+Ohne private Schlüsselkopie zuerst bei Apple prüfen, ob eine weitere Apple-Distribution-Identität verfügbar ist. Keine bestehende Identität widerrufen. Auf [Apple-Einrichtung](https://p1337.github.io/3D-Scanner/apple.html) erzeugt Safari lokal eine PKCS#10-Anfrage und eine mit PBES2 verschlüsselte PKCS#8-Datei. Diese Seite nutzt Web Crypto, keine externen Skripte und keine Uploads. Schlüsseldatei und Passwort separat sichern. Der öffentliche Antrag (.certSigningRequest) gehört zu Apple. Für die neu ausgestellte Identität anschließend ein eigenes Ad-hoc-Profil mit der exakten App-ID und den gewünschten Geräten anlegen.
+
+Drei Actions-Secrets im Scanner-Repository oder im geschützten Environment apple-signing hinterlegen:
+
+* RAUMSCAN_KEY_BASE64 enthält nur den Base64-Wert der verschlüsselten .p8.enc-Datei.
+* RAUMSCAN_KEY_PASSWORD enthält das eigens gewählte Exportpasswort.
+* PROFILE_BASE64 enthält das aktualisierte Geräteprofil.
+
+Bei gesetztem RAUMSCAN_KEY_BASE64 hat dieser Weg Vorrang. Beim Signieren prüft der Runner die Übereinstimmung des öffentlichen Schlüssels mit dem Zertifikat im Profil. Die temporäre Schlüsseldatei und der Schlüsselbund werden beim Beenden entfernt. Der Workflow „Apple-Profil prüfen“ benötigt kein Schlüsselmaterial und prüft die Anwesenheit der Secret-Namen sowie Typ und App-ID des Profils. Für einen End-to-End-Test in einer lokalen Entwicklungsumgebung mit Chromium, Playwright, Python und OpenSSL dient `python3 Tests/apple_setup.py`. Der Test benutzt ausschließlich Testschlüssel.
