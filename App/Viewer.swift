@@ -118,6 +118,7 @@ struct Viewer: UIViewRepresentable {
     var closedChain: Bool?
     var fitView = false
     var hideBacks = true
+    var showGrid = false
     private func cloudGeometry() -> SCNGeometry {
         geometry(style.display(points,bounds:bounds),voxel:voxel*pointScale,
                  hideBacks:hideBacks,ortho:angle != .free)
@@ -250,6 +251,7 @@ struct Viewer: UIViewRepresentable {
         v.backgroundColor = UIColor(white: 0.06, alpha: 1)
         let scene = SCNScene()
         v.scene = scene
+        if showGrid {scene.rootNode.addChildNode(SurveyGrid.make(bounds))}
         if let model {
             scene.rootNode.addChildNode(SCNNode(geometry: model.sceneGeometry()))
             illuminate(scene)

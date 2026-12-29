@@ -90,6 +90,7 @@ struct Capture: View {
         _scanner = StateObject(wrappedValue:Scanner(forceDirect:forceDirect))
     }
     @AppStorage("objectRadius") private var radius = 1.0
+    @AppStorage("alignRoomAxes") private var alignRoom=true
     @AppStorage("roomMode") private var room = true
     @AppStorage("personMask") private var person=false
     @AppStorage("scanRange") private var range=5.0
@@ -312,7 +313,7 @@ struct Capture: View {
                             Text("3D").tag(true)
                             Text("Karte").tag(false)
                         }.pickerStyle(.segmented)
-                        Text("Im 3D-Fenster zum Drehen wischen, mit zwei Fingern zoomen und zum Zurücksetzen doppelt tippen. Mit einem Tipp auf die Uhr blendest du das Fenster aus.")
+                        Text("Im 3D-Fenster zum Drehen wischen, mit zwei Fingern zoomen und zum Zurücksetzen doppelt tippen. ")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     Toggle("Haptik bei Trackingverlust und Rückkehr",isOn:$feedback)
@@ -339,7 +340,10 @@ struct Capture: View {
                 }
                 Section("Projektdaten") {
                     LabeledContent("Standort", value: scanner.accuracy.map { "± \(Int($0)) m" } ?? "Nicht verfügbar")
-                    LabeledContent("Ursprung", value: "Kamera bei Scanstart")
+                    if room && !fixed {
+                        Toggle("Boden und Wände ausrichten",isOn:$alignRoom)
+                    }
+                    LabeledContent("Ursprung",value:room && !fixed && alignRoom ? "Boden, falls erkannt":"Kamera bei Scanstart")
                     LabeledContent("RaumScan",value:appVersion)
                 }
             }.navigationTitle("Optionen")
@@ -405,7 +409,7 @@ struct Capture: View {
                           maxRange:Float(range),minimum:minimum,person:person)
         } else if scanner.count == 0 {
             discard = true
-        } else { scanner.save(done: completed) }
+        } else { scanner.save(alignRoom:room && !fixed && alignRoom,done: completed) }
     }
 }
 
@@ -455,6 +459,7 @@ struct Editor: View {
     @State private var splats = false
     @State private var pictures = false
     @State private var reference = false
+    @State private var alignment = false
     @State private var cleanup = false
     @State private var surveying = false
     @State private var checkingSurface = false
@@ -524,7 +529,12 @@ struct Editor: View {
                         if Fixture.mode=="finish" {
                             let images=try snapshot.frames()
                             let poses=try images.map{try $0.header().cameraToScan}
-                            guard poses.count>=2,poses.allSatisfy({abs($0[12])<0.008 && abs($0[13])<0.008 && abs($0[14])<0.008}),
+                            let start=snapshot.scanAxes?.origin ?? .zero
+                            let aligned=poses.allSatisfy { m in
+                                let shift=V(m[12],m[13],m[14])-start
+                                return (shift*shift).sum()<0.000064
+                            }
+                            guard poses.count>=2,aligned,
                                   model.triangles>1000,retained,snapshot.hasViewData==true else {
                                 throw RecordIssue.corrupt
                             }
@@ -734,6 +744,7 @@ struct Editor: View {
             let slices = project.sections?.count ?? 0
             tool("3D messen","ruler",measures>0 ? "\(measures) gesichert":"Strecke und Fläche") { surveying = true }
             tool("Grundriss & Schnitt","square.split.2x2",slices>0 ? "\(slices) gesichert":"PDF, DXF, IFC4") { plan = true }
+            tool("Ausrichten","move.3d",project.groundAligned==true ? "Boden auf Z = 0":"Boden, Wand, Standfläche") { alignment=true }
             tool("Punkte bearbeiten","eraser","Freistellen und filtern") { cleanup = true }
             tool("3D-Druck","printer","3MF, STL und Sockel") { printSheet = true }
             if project.usedFrameCount>0 {
@@ -830,6 +841,11 @@ struct Editor: View {
                             if let range=project.maxRange {LabeledContent("Reichweite",value:range.scanDistance)}
                             if let pitch=project.voxelSize {
                                 LabeledContent("Punktabstand",value:String(Int((pitch*1000).rounded()))+" mm")
+                            }
+                            if let origin=project.scanAxes?.origin {
+                                if project.groundAligned==true {LabeledContent("Boden",value:"Z = 0 m")}
+                                if project.wallAligned==true {LabeledContent("Drehung",value:"Wandachse")}
+                                LabeledContent("Kamera bei Scanstart",value:String(format:"Z = %.3f m",origin.y))
                             }
                             LabeledContent("Korrigierte Kamerapositionen",value:corrected.formatted())
                             LabeledContent("Entfernte Fehlpunkte",value:retired.formatted())
@@ -983,6 +999,10 @@ struct Editor: View {
         }
         .fullScreenCover(isPresented:$register) {
             RegisterStudio(project:$project,points:visible).environmentObject(storage)
+        }
+        .fullScreenCover(isPresented:$alignment) {
+            OrientationStudio(project:$project,points:visible) { buildMesh=true }
+                .environmentObject(storage)
         }
         .fullScreenCover(isPresented:$cleanup) {
             CleanupStudio(project:$project,points:visible).environmentObject(storage)

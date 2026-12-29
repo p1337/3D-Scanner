@@ -3,6 +3,26 @@ import ARKit
 import SwiftUI
 
 extension Fixture {
+    static func testOrientation() throws -> Project {
+        let v=ScanAxes.yaw(-0.49)
+        let data=PracticeRoom.points().map(v.applying)
+        var bounds=Bounds()
+        for p in data {bounds.add(p.p)}
+        let document=Project(name:"Atelier · gedreht",extent:bounds,crop:bounds,count:data.count,voxelSize:0.02)
+        try document.save(data)
+        let tap=Alignment.pick(data,pitch:0.02,hit:v.move(V(0,0,-2.7)),ray: -v.back,role:.wall,extent:bounds)
+        guard let tap,tap.count>100,abs(tap.axes.rotate(v.right).z)<0.001 else {throw RecordIssue.corrupt}
+        let result=Alignment.room(data,pitch:0.02,eyeY:0)
+        let oriented=try document.oriented(result,points:data)
+        let q=try oriented.load()
+        let residual=zip(q,PracticeRoom.points()).map { simd_distance($0.0.p,$0.1.p+V(0,1.45,0)) }.max() ?? 10
+        guard residual<0.003,oriented.groundAligned==true,oriented.wallAligned==true else {throw RecordIssue.corrupt}
+        let folder=Project.root.appendingPathComponent("export")
+        try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+        try ProjectBackup.write(oriented,to:folder.appendingPathComponent("Atelier-Z0.raumscan"))
+        return document
+    }
+
     // The front plane is red, seen from inside with a -Z normal. It should
     // disappear when an outside camera at +Z looks into the room.
     static func testFaces() throws -> Project {

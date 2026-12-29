@@ -126,6 +126,26 @@ struct MeasureRecord: Identifiable, Codable {
         return result
     }
 }
+/// Original capture space to this project's metric coordinates. Keeping the
+/// rigid basis permits a reversible ground/wall alignment after export/import.
+struct ScanAxes: Codable, Equatable {
+    var right=V(1,0,0), up=V(0,1,0), back=V(0,0,1), origin=V.zero
+    var valid:Bool {
+        let n=V(right.y*up.z-right.z*up.y,right.z*up.x-right.x*up.z,right.x*up.y-right.y*up.x)
+        return abs((right*right).sum()-1)<0.0002 && abs((up*up).sum()-1)<0.0002 &&
+            abs((back*back).sum()-1)<0.0002 && abs((right*up).sum())<0.0002 &&
+            ((n-back)*(n-back)).sum()<0.00000004 &&
+            abs(origin.x)<10000 && abs(origin.y)<10000 && abs(origin.z)<10000
+    }
+    func rotate(_ p:V) -> V {right*p.x+up*p.y+back*p.z}
+    func move(_ p:V) -> V {rotate(p)+origin}
+    func rescaled(_ f:Float) -> Self {
+        var axes=self
+        axes.origin *= f
+        return axes
+    }
+}
+
 struct Project: Identifiable, Codable {
     var id = UUID()
     var name: String
@@ -151,6 +171,9 @@ struct Project: Identifiable, Codable {
     var frameCount: Int?
     var target: V?
     var scaleFromSensor: Float?
+    var scanAxes: ScanAxes?
+    var groundAligned: Bool?
+    var wallAligned: Bool?
     // Applied to a reprocessed copy only. Its complete source images are kept
     // for recovery, but later mesh and splat fitting respect this selection.
     var excludedFrames: [Int]?

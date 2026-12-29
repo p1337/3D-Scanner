@@ -172,7 +172,7 @@ struct Library: View {
                     Button("Atelier · 18,72 m² Übungsraum",systemImage:"square.split.2x2") { openExample(room:true) }
                     Button("Gefälle · Übungsfläche",systemImage:"square.grid.3x3") { openExample(room:false,floor:true) }
                     ContentUnavailableView("Erster Scan",systemImage:"viewfinder.circle",
-                        description:Text("Objekt anvisieren und langsam umrunden. Die erste stabile Kameraposition wird zum Ursprung."))
+                        description:Text("Objekt anvisieren und langsam umrunden. Der Scanstart bleibt als Bezug gespeichert."))
                 } else if filtered.isEmpty {
                     ContentUnavailableView("Keine Treffer",systemImage:"magnifyingglass",description:Text("Prüfe Suche und Favoritenfilter."))
                 } else {

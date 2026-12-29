@@ -128,6 +128,7 @@ extension Project {
         guard (0..<3).allSatisfy({ abs(bounds.low[$0])<10000 && abs(bounds.high[$0])<10000 }) else { throw RecordIssue.corrupt }
         return try derived(points:updated,bounds:bounds,suffix:"Kalibriert") { result in
             result.scaleFromSensor = scale
+            result.scanAxes = scanAxes?.rescaled(factor)
             result.target = target.map { $0*factor }
             result.radius = radius.map { $0*factor }
             result.voxelSize = (voxelSize ?? 0.01)*factor

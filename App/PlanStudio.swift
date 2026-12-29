@@ -31,7 +31,9 @@ struct PlanStudio: View {
         _project = project
         self.points = points
         let p = project.wrappedValue
-        _cut = State(initialValue:CutSettings(p.crop,voxel:p.voxelSize ?? 0.01))
+        var initial=CutSettings(p.crop,voxel:p.voxelSize ?? 0.01)
+        if p.groundAligned==true,p.crop.low.y<0.85,p.crop.high.y>1.45 {initial.level=1.15}
+        _cut = State(initialValue:initial)
     }
     private var range: ClosedRange<Float> { cut.axis.range(project.crop) }
     private var widthRange: ClosedRange<Float> { 0.01...max(0.02,min(2,range.upperBound-range.lowerBound)) }
@@ -219,7 +221,7 @@ struct PlanStudio: View {
         VStack(spacing:5) {
             if range.upperBound>range.lowerBound {
                 HStack {
-                    Text(cut.axis == .level ? "Höhe ab Ursprung":"Position ab Ursprung")
+                    Text(cut.axis == .level ? project.groundAligned==true ? "Höhe über Boden":"Höhe ab Ursprung":"Position ab Ursprung")
                     Spacer()
                     Text(String(format:"%@  %+.3f m",cut.axis.axisName,cut.level).replacingOccurrences(of:".",with:","))
                         .monospacedDigit()

@@ -25,7 +25,13 @@ struct RoomStudio: View {
         self.trace = trace
         self.spacing = project.voxelSize ?? 0.01
         self.commit = commit
-        _draft = State(initialValue:profile ?? RoomShape.profile(project.crop))
+        var preset=RoomShape.profile(project.crop)
+        if project.groundAligned==true && project.crop.low.y<0.05 && project.crop.high.y>0 {
+            preset.floor=0
+            let ceiling=Double(project.crop.high.y)
+            if (1.3...15).contains(ceiling) {preset.height=(ceiling*1000).rounded()/1000}
+        }
+        _draft = State(initialValue:profile ?? preset)
     }
 
     private var model: RoomShape? { try? RoomShape(trace,draft) }

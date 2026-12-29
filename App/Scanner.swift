@@ -524,7 +524,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             }
         }
     }
-    func save(done: @escaping (Project) -> Void) {
+    func save(alignRoom:Bool=false,done: @escaping (Project) -> Void) {
         guard !busy else { return }
         busy = true
         let location = fix, heading = initialHeading, reading = altitude
@@ -540,7 +540,8 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
                     height: reading?.relativeAltitude.doubleValue, pressure: reading?.pressure.doubleValue,
                     frameCount:self.recorder?.finish() ?? 0,target:cloud.target,actualVoxel:cloud.voxel,
                     correctedFrames:surface.corrected,retiredPoints:surface.retired)
-                DispatchQueue.main.async { done(project) }
+                let final=alignRoom ? project.aligningNewRoom(cloud.points):project
+                DispatchQueue.main.async { done(final) }
             } catch {
                 DispatchQueue.main.async {
                     self.error = error.localizedDescription

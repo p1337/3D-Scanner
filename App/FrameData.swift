@@ -199,7 +199,9 @@ extension Project {
     /// Image data is immutable. New edits get a new ID and a self-contained
     /// frame tree. A hard link only shares file content, never a project folder.
     func derived(points: [Point], bounds: Bounds, suffix: String,
-                 corrections:[Int:[Float]] = [:], configure: (inout Project) -> Void) throws -> Project {
+                 corrections:[Int:[Float]] = [:],
+                 transformHeader: ((inout FrameHeader) throws -> Void)? = nil,
+                 configure: (inout Project) -> Void) throws -> Project {
         guard !points.isEmpty else { throw ScanError.empty }
         var copy = self
         copy.id = UUID()
@@ -219,9 +221,10 @@ extension Project {
                 try fm.createDirectory(at:next.folder,withIntermediateDirectories:true)
                 for file in [item.metadata,item.raw,item.photo] {
                     let to = next.folder.appendingPathComponent(file.lastPathComponent)
-                    if file==item.metadata,let pose=corrections[item.id] {
+                    if file==item.metadata && (corrections[item.id] != nil || transformHeader != nil) {
                         var header=try item.header()
-                        header.cameraToScan=pose
+                        if let pose=corrections[item.id] {header.cameraToScan=pose}
+                        try transformHeader?(&header)
                         try header.validate()
                         try JSONEncoder().encode(header).write(to:to,options:.atomic)
                         continue

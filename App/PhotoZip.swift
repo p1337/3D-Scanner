@@ -37,6 +37,8 @@ struct ImageBundle: Encodable {
     let target: V?
     let crop: Bounds
     let units = "m"
+    var scanAxes:ScanAxes?
+    var groundAligned:Bool?
 }
 
 extension Project {
@@ -77,27 +79,30 @@ extension Project {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted,.sortedKeys,.withoutEscapingSlashes]
             if !poses.frames.isEmpty { try add("transforms.json",encoder.encode(poses)) }
-            try add("scan.json",encoder.encode(ImageBundle(scaleFromSensor:scale,radius:radius,target:target,crop:crop)))
+            try add("scan.json",encoder.encode(ImageBundle(scaleFromSensor:scale,radius:radius,target:target,crop:crop,scanAxes:scanAxes,groundAligned:groundAligned)))
             let info = """
             RaumScan RGB-D v1
             images/ enthält unbeschnittene, im Uhrzeigersinn um 90° gedrehte Aufnahmen.
             JPG = Kamera, PNG = Tiefenvorschau. Die Bilder können Personen enthalten.
             transforms.json enthält bei Farbaufnahmen Kameras im Nerfstudio-Format
             mit Z nach oben, OpenGL-Kamera und skalierten Translationen in Metern.
-            Keine nachträgliche Optimierung der Kamerapositionen. Die Metadaten enthalten kein GPS.
+            Die Kamerapositionen enthalten die angewandten Lagekorrekturen. Die Metadaten enthalten kein GPS.
 
             poses/*.json und depth/*.rgbd verwenden die native Sensorlage ohne Drehung.
             Pro Pixel 8 Byte zeilenweise ab links oben, Little Endian.
             Float32 z = optische Tiefe in Metern, UInt8 R G B, UInt8 flags.
-            flags & 3 ergibt 0 ungültig, 1 mittel, 2 hoch, 3 keine Konfidenz verfügbar.
+            flags & 7 ergibt 0 ungültig, 1 mittel, 2 hoch, 3 ohne Vertrauenswert, 5 niedrig.
             flags & 128 kennzeichnet Pixel außerhalb der optionalen Objektmaske.
-            Ungültige Tiefen, schwache Konfidenz und Punkte über 5 m sind ausgefiltert.
+            Nur gültige Tiefen im gewählten Messbereich sind enthalten.
             k = intrinsics, u = (x+0.5)/width, v = (y+0.5)/height.
             P = ((u-k[2])*z/k[0], (k[3]-v)*z/k[1], -z, 1).
             Relative Skalierung je Bild aus relativeScale, Standardwert 1.
             Scanpunkt = (cameraToScan * P).xyz * scan.scaleFromSensor * relativeScale.
             Die 4×4-Matrix steht spaltenweise. Y ist oben, -Z ist vorne.
-            Für Revit und E57 (X,-Z,Y) verwenden. Der Scanstart bleibt der Ursprung.
+            Für Revit und E57 (X,-Z,Y) verwenden. Bei groundAligned liegt der Boden auf Z = 0.
+            scanAxes beschreibt den ursprünglichen Scanstart im ausgerichteten Projekt.
+            right, up und back sind die drei Spalten der Rotation. origin ist die Translation in Metern.
+            Die Posen sind bereits transformiert, scanAxes nicht ein zweites Mal anwenden.
             """
             try add("README.txt",Data(info.utf8))
         }

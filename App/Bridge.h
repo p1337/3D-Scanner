@@ -12,3 +12,4 @@
 #include "Register.h"
 #include "SurfaceCache.h"
 #include "Refinement.h"
+#include "RoomAxes.h"

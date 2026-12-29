@@ -41,10 +41,12 @@ struct MetricFrame:Encodable {
 
 struct DepthBundle:Encodable {
     let format="RaumScan-RGBD-1"
-    let world="right-handed, Z up, metres, initial camera origin"
+    let world="right-handed, Z up, metres, project origin"
+    var scan_start_metres:[Float]?
+    var ground_at_z_zero:Bool?
     let camera="OpenCV, x right, y down, z forward, integer pixel centers"
     let depth_unit="sensor millimetres, 0 invalid, divide by depth_scale for project metres"
-    let confidence_values=["invalid","medium","high","unavailable"]
+    let confidence_values=["invalid","medium","high","unavailable","low"]
     var frames=[MetricFrame]()
 }
 
@@ -73,7 +75,7 @@ struct DepthRaster {
                 guard let p=h.point(at:i,z:z),crop?.contains(p*scale) != false else {continue}
                 let j=(i%l)*w+(w-1-i/l)
                 distance[j]=UInt16((z*1000).rounded()).littleEndian
-                quality[j]=flag&3
+                quality[j]=(flag&7)==5 ? 4:flag&3
                 rgb[3*j]=bytes[k+4]
                 rgb[3*j+1]=bytes[k+5]
                 rgb[3*j+2]=bytes[k+6]
@@ -136,6 +138,10 @@ extension Project {
             if !complete {try? FileManager.default.removeItem(at:url)}
         }
         var bundle=DepthBundle()
+        if let axes=scanAxes {
+            bundle.scan_start_metres=[axes.origin.x,-axes.origin.z,axes.origin.y]
+            bundle.ground_at_z_zero=groundAligned
+        }
         // The same calibration can be composed in a different order when
         // merging surveys. Accommodate round-off only at the original bounds.
         // Explicit user cuts remain strict on each modified face.
@@ -173,7 +179,7 @@ extension Project {
         depth enthält 16-Bit-Tiefe entlang der optischen Achse in Sensormillimetern.
         0 steht für ungültige oder ausgeblendete Messungen. Die Farben dieser Pixel sind schwarz.
         color enthält die zugeordneten RGB-Werte am Tiefenraster. Bei has_color=false sind es Graustufen.
-        confidence enthält pro Pixel einen Code. 0 ungültig, 1 mittel, 2 hoch, 3 ohne Konfidenzangabe.
+        confidence enthält pro Pixel einen Code. 0 ungültig, 1 mittel, 2 hoch, 3 ohne Konfidenzangabe, 4 niedrig.
         Das Paket enthält keine Originalfotos oder GPS-Felder. Sichtbare Personen können erkennbar sein.
 
         In cameras.json gehört jede Matrix zu genau einem Bild. Pixelzentren u,v beginnen bei 0.

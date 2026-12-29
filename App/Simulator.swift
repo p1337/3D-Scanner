@@ -248,6 +248,7 @@ struct SimulatorHarness: View {
             else if Fixture.mode == "help" { DiagnosticExample() }
             else if let test {
                 switch Fixture.mode {
+                case "axes": OrientationStudio(project:.constant(test),points:points,didSave:{})
                 case "faces": FaceExample(points:points,bounds:test.extent)
                 case "cutout": CutoutStudio(project:.constant(test),points:points)
                 case "cleanup": CleanupStudio(project:.constant(test),points:points)
@@ -301,6 +302,12 @@ struct SimulatorHarness: View {
             guard Fixture.mode != "shelf" && Fixture.mode != "help" && !Fixture.scanner else { return }
             do {
                 let project: Project
+                if Fixture.mode=="axes" {
+                    let example=try await Task.detached {try Fixture.testOrientation()}.value
+                    points=try example.displayPoints()
+                    test=example
+                    return
+                }
                 if Fixture.mode=="faces" {
                     let example=try await Task.detached{try Fixture.testFaces()}.value
                     points=try example.displayPoints()

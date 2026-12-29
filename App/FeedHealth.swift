@@ -162,7 +162,7 @@ enum SensorAdvice:Equatable {
         case .lowConfidence:return "Das iPhone ruhig halten. Eine matte Oberfläche anvisieren und bei Bedarf Licht einschalten."
         case .noReturn:return "Rückkamera und LiDAR freihalten. Eine matte Wand in 1 bis 3 m Abstand wählen. Glas und Spiegel meiden."
         case .flat:return "Eine Ecke oder einen Vorsprung mit ins Bild nehmen. Für reine Drehungen am festen Standort eignet sich der Standscan."
-        case .ready:return "Mit dem roten Knopf starten. Die erste erfasste Kameraposition ist der Ursprung."
+        case .ready:return "Mit dem roten Knopf starten. Die erste Kameraposition bleibt als Bezug gespeichert."
         }
     }
 }
