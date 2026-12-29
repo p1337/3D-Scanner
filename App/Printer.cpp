@@ -681,6 +681,6 @@ RSPrintSection rsPrintSection(RSPrint model,float zMM) {
     try {return printsection::slice(model.surface,zMM);}
     catch(...) {return {};}
 }
-void rsFreeSection(RSPrintSection section) {
+void rsFreePrintSection(RSPrintSection section) {
     delete static_cast<printsection::Paths*>(section.owner);
 }

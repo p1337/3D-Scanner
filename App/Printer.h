@@ -38,7 +38,7 @@ typedef struct RSPrintSection {
     void *owner;
 } RSPrintSection;
 RSPrintSection rsPrintSection(RSPrint model, float zMM);
-void rsFreeSection(RSPrintSection section);
+void rsFreePrintSection(RSPrintSection section);
 void rsFreePrint(RSPrint model);
 int32_t rsWriteSTL(RSPrint model,const char *path);
 int32_t rsWrite3MF(RSPrint model,const char *path);

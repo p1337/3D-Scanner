@@ -9,7 +9,7 @@ private struct PrintCut: Sendable {
 
     init?(_ model:PrintObject,at z:Double) {
         let section=rsPrintSection(model.data,Float(z))
-        defer {rsFreeSection(section)}
+        defer {rsFreePrintSection(section)}
         guard let points=section.xy,let indices=section.offsets,
               section.pointCount>2,section.loopCount>0,section.areaMM2>0 else {return nil}
         xy=Array(UnsafeBufferPointer(start:points,count:Int(section.pointCount)*2))

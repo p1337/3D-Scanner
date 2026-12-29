@@ -18,8 +18,8 @@ class Section(c.Structure):
 def api(lib):
     lib.rsPrintSection.argtypes = [print_mesh.Model,c.c_float]
     lib.rsPrintSection.restype = Section
-    lib.rsFreeSection.argtypes = [Section]
-    lib.rsFreeSection.restype = None
+    lib.rsFreePrintSection.argtypes = [Section]
+    lib.rsFreePrintSection.restype = None
     return lib
 
 def inspect(lib,model,z):
@@ -40,7 +40,7 @@ def inspect(lib,model,z):
         assert np.isclose(p,cut.perimeter,atol=.002,rtol=.0001)
         return cut.loops,cut.area,cut.perimeter
     finally:
-        lib.rsFreeSection(cut)
+        lib.rsFreePrintSection(cut)
 
 def run(lib,xyz,pitch,base,ring=False):
     points=np.ascontiguousarray(xyz,'f4')
@@ -54,7 +54,7 @@ def run(lib,xyz,pitch,base,ring=False):
         for invalid in [-1, -float('inf'),float('nan'),float('inf'),p.height,p.height+1]:
             result=lib.rsPrintSection(p,invalid)
             assert not result.owner and not result.points
-            lib.rsFreeSection(result)
+            lib.rsFreePrintSection(result)
         if base:
             for z in [0,.001,2.5,4.99]:
                 n,a,l=inspect(lib,p,z)

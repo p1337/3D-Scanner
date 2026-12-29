@@ -23,12 +23,12 @@ static_assert(sizeof(Preview)==56 && sizeof(RSVertex)==40 && offsetof(Preview,wi
 
 extern "C" {
 const RSPrintSection* rsWebSection(float zMM) {
-    rsFreeSection(plane);
+    rsFreePrintSection(plane);
     plane=rsPrintSection(result,zMM);
     return plane.owner ? &plane:nullptr;
 }
 void rsWebRelease() {
-    rsFreeSection(plane);
+    rsFreePrintSection(plane);
     plane={};
     rsFreePrint(result);
     result={};
