@@ -115,6 +115,9 @@ struct Gallery: View {
                 Button("Als neues Projekt berechnen",systemImage:"cube.transparent") { process(rebuild:true) }
                     .disabled(selected==0)
             } footer: {
+                if project.cleanedGeometry==true {
+                    Text("Manuell entfernte Punkte können beim Neuberechnen aus den Einzelbildern wieder erscheinen.").foregroundStyle(.orange)
+                }
                 Text("Ausgewählte Tiefenbilder werden mit ihren ursprünglichen Kamerapositionen zusammengeführt. Das Ergebnis kann weniger Punkte als der Live-Scan enthalten. Das Original und alle Einzelbilder bleiben erhalten.")
             }
         }

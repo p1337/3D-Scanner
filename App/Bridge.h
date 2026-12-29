@@ -6,3 +6,4 @@
 #include "Archive.h"
 #include "Splat.h"
 #include "Fusion.h"
+#include "Cleanup.h"

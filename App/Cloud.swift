@@ -48,6 +48,7 @@ struct Project: Identifiable, Codable {
     var useFrameMasks: Bool?
     var highConfidenceOnly: Bool?
     var filterDepthEdges: Bool?
+    var cleanedGeometry: Bool?
     var favorite: Bool?
     var labels: [String]?
     var folder: URL { Self.root.appendingPathComponent(id.uuidString) }

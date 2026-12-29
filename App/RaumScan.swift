@@ -248,9 +248,11 @@ struct Viewer: UIViewRepresentable {
     var voxel: Float = 0.01
     var references: [V]?
     var onReference: ((V,V) -> Void)?
+    var selectionID: UUID?
     func makeCoordinator() -> PickerDelegate { PickerDelegate(self) }
     final class PickerDelegate: NSObject {
         var owner: Viewer
+        weak var cloudNode: SCNNode?
         var first: V?
         var dots = [SCNNode]()
         var current = [V]()
@@ -329,7 +331,9 @@ struct Viewer: UIViewRepresentable {
             scene.rootNode.addChildNode(SCNNode(geometry: model.sceneGeometry()))
             illuminate(scene)
         } else {
-            scene.rootNode.addChildNode(SCNNode(geometry: geometry(points,voxel:voxel)))
+            let node = SCNNode(geometry:geometry(points,voxel:voxel))
+            scene.rootNode.addChildNode(node)
+            context.coordinator.cloudNode = node
         }
         let camera = SCNNode()
         camera.camera = SCNCamera()
@@ -347,6 +351,10 @@ struct Viewer: UIViewRepresentable {
         return v
     }
     func updateUIView(_ uiView: SCNView, context: Context) {
+        if selectionID != context.coordinator.owner.selectionID {
+            context.coordinator.cloudNode?.geometry = geometry(points,voxel:voxel)
+            uiView.setNeedsDisplay()
+        }
         context.coordinator.owner = self
         if let references { context.coordinator.draw(references,in:uiView) }
     }
@@ -392,6 +400,7 @@ struct Editor: View {
     @State private var splats = false
     @State private var pictures = false
     @State private var reference = false
+    @State private var cleanup = false
     @State private var loading = true
     @State private var operation: Task<Void,Never>?
     @State private var editingName = false
@@ -545,6 +554,14 @@ struct Editor: View {
                 else if project.usedFrameCount>=2 && !visible.isEmpty { fusionButton }
                 Text(measurement).font(.footnote.monospacedDigit()).foregroundStyle(.mint)
                 if !visible.isEmpty {
+                    Button { cleanup = true } label: {
+                        HStack(spacing:8) {
+                            Image(systemName:"eraser")
+                            Text("Punkte bearbeiten")
+                            Spacer()
+                            Image(systemName:"chevron.right").font(.caption)
+                        }.font(.subheadline)
+                    }.buttonStyle(.bordered)
                     Button { reference = true } label: {
                         HStack(spacing:8) {
                             Image(systemName:"ruler")
@@ -669,6 +686,9 @@ struct Editor: View {
         }
         .fullScreenCover(isPresented:$splats) {
             SplatStudio(points:visible,project:project)
+        }
+        .fullScreenCover(isPresented:$cleanup) {
+            CleanupStudio(project:$project,points:visible).environmentObject(storage)
         }
         .sheet(isPresented:$reference) {
             ReferenceSheet(project:$project,points:points,visible:visible).environmentObject(storage)
