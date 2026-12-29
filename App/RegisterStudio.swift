@@ -227,7 +227,7 @@ struct RegisterStudio: View {
                     else { onSecond = true; status = ""; keyboard = false }
                 } label: {
                     Text(onSecond ? "Ausrichten":"Zweiter Scan").frame(maxWidth:.infinity)
-                }.buttonStyle(.borderedProminent)
+                }.primaryControl()
                     .disabled(onSecond ? secondMarks.count != firstMarks.count : firstMarks.count<3)
             }.controlSize(.large)
         }.padding(.horizontal).padding(.bottom,8)
@@ -252,7 +252,7 @@ struct RegisterStudio: View {
                             .foregroundStyle(.orange)
                     } else if result.refined {
                         Text(String(format:"Oberflächenabgleich · %.0f %% zugeordnet. RMS %.1f → %.1f mm.",
-                                    stats.overlap*100,stats.before*1000,stats.after*1000)).foregroundStyle(.mint)
+                                    stats.overlap*100,stats.before*1000,stats.after*1000)).foregroundStyle(Color.accentColor)
                     } else {
                         Text(polish ? "Keine sichere Verbesserung. Ausrichtung über die Marken." : "Ausrichtung über die Marken.")
                     }
@@ -268,7 +268,7 @@ struct RegisterStudio: View {
             HStack {
                 Button("Zurück") { preview = nil; status = "" }.buttonStyle(.bordered)
                 Button { confirm = true } label: { Text("Verbinden").frame(maxWidth:.infinity) }
-                    .buttonStyle(.borderedProminent).disabled(!result.acceptable)
+                    .primaryControl().disabled(!result.acceptable)
             }.controlSize(.large)
         }.padding(.horizontal).padding(.bottom,8)
     }

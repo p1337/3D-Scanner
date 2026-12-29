@@ -134,7 +134,7 @@ struct PhotoSearch: View {
                                 Text(item.findings.prefix(4).map{$0.content}.joined(separator:" · "))
                                     .lineLimit(2).font(.caption).foregroundStyle(.secondary)
                                 let n = item.findings.filter{$0.mark != nil}.count
-                                if n>0 { Label("\(n) mit Tiefe",systemImage:"scope").font(.caption).foregroundStyle(.mint) }
+                                if n>0 { Label("\(n) mit Tiefe",systemImage:"scope").font(.caption).foregroundStyle(Color.accentColor) }
                             }
                         }
                     }
@@ -193,12 +193,12 @@ struct FindingsView: View {
                     if let region = chosen?.box {
                         let size = geo.size
                         RoundedRectangle(cornerRadius:5)
-                            .stroke(.mint,lineWidth:3)
+                            .stroke(Color.accentColor,lineWidth:3)
                             .shadow(color:.black.opacity(0.62),radius:2)
                             .frame(width:region.width*size.width,height:region.height*size.height)
                             .position(x:region.midX*size.width,y:region.midY*size.height)
                         if let mark = chosen?.onPhoto {
-                            Circle().fill(.mint).frame(width:10,height:10)
+                            Circle().fill(Color.accentColor).frame(width:10,height:10)
                                 .overlay(Circle().stroke(.black,lineWidth:2))
                                 .position(x:CGFloat(mark.x)*size.width,y:CGFloat(mark.y)*size.height)
                         }
@@ -220,9 +220,9 @@ struct FindingsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }.multilineTextAlignment(.leading)
                 Spacer()
-                if f.mark != nil {Image(systemName:"scope").foregroundStyle(.mint)}
+                if f.mark != nil {Image(systemName:"scope").foregroundStyle(Color.accentColor)}
             }.padding(12)
-                .background(chosen?.id==f.id ? Color.mint.opacity(0.19):Color.secondary.opacity(0.11),in:RoundedRectangle(cornerRadius:14))
+                .background(chosen?.id==f.id ? Color.accentColor.opacity(0.19):Color.secondary.opacity(0.11),in:RoundedRectangle(cornerRadius:14))
         }.buttonStyle(.plain)
     }
 
@@ -232,7 +232,7 @@ struct FindingsView: View {
             if let point=result.mark {
                 let xyz = Survey.zUp(point)
                 Text(String(format:"X %.3f   Y %.3f   Z %.3f m",locale:Locale(identifier:"de_DE"),xyz.x,xyz.y,xyz.z))
-                    .font(.footnote.monospacedDigit()).foregroundStyle(.mint)
+                    .font(.footnote.monospacedDigit()).foregroundStyle(Color.accentColor)
                 Button("3D-Punkt benennen",systemImage:"mappin.and.ellipse") {
                     title = result.kind == .code ? "Code im Bild "+match.file.name:String(result.content.prefix(70))
                     asking = true
@@ -242,7 +242,7 @@ struct FindingsView: View {
             } else if result.box != nil {
                 Text("Keine eindeutige Tiefe für diesen Bereich.").font(.footnote).foregroundStyle(.secondary)
             }
-            if !info.isEmpty {Text(info).font(.footnote).foregroundStyle(.mint)}
+            if !info.isEmpty {Text(info).font(.footnote).foregroundStyle(Color.accentColor)}
         }
     }
     var body: some View {

@@ -15,7 +15,7 @@ struct ScanOptions:View {
     private var quality:String {direct ? filter.rawValue:["Alle","Mittel","Hoch"][min(2,max(0,minimum))]}
     private var mask:String {subject == .room ? "Raum":subject == .person ? "Person":"Objekt"}
     private var length:String {Float(distance).scanDistance}
-    private var accent:Color {Color(red:0.41,green:0.98,blue:0.83)}
+    @Environment(\.scanPalette) private var palette
 
     var body:some View {
         VStack(spacing:6) {
@@ -67,7 +67,7 @@ struct ScanOptions:View {
         .background(Color.black.opacity(0.74),in:RoundedRectangle(cornerRadius:20))
         .overlay(RoundedRectangle(cornerRadius:20).stroke(.white.opacity(0.15)))
         .padding(.horizontal,12)
-        .tint(accent)
+        .tint(palette.ink)
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
     private func tile(_ key:Adjustment,_ title:String,_ value:String,_ symbol:String) -> some View {
@@ -81,12 +81,15 @@ struct ScanOptions:View {
                     Text(value).font(.system(size:15,weight:.semibold,design:.rounded)).monospacedDigit()
                 }
                 Text(title).font(.system(size:11,weight:.medium))
-                    .foregroundStyle(selected ? .black.opacity(0.74):.white.opacity(0.73))
+                    .foregroundStyle(Color.white.opacity(selected ? 0.92:0.73))
             }
             .padding(.horizontal,3).lineLimit(1).minimumScaleFactor(0.72)
             .frame(maxWidth:.infinity,minHeight:52)
-            .foregroundStyle(selected ? Color.black:Color.white)
-            .background(selected ? accent:Color.white.opacity(0.10),in:RoundedRectangle(cornerRadius:14))
+            .foregroundStyle(Color.white)
+            .background(selected ? palette.fill:Color.white.opacity(0.10),in:RoundedRectangle(cornerRadius:14))
+            .overlay {
+                if selected {RoundedRectangle(cornerRadius:14).strokeBorder(palette.ink.opacity(0.86),lineWidth:1.25)}
+            }
         }.buttonStyle(.plain)
         .accessibilityLabel(title).accessibilityValue(value)
         .accessibilityAddTraits(selected ? .isSelected:[])
@@ -138,7 +141,7 @@ struct ScanStatus:View {
                 Button {coverage.toggle()} label:{
                     HStack(spacing:9) {
                         Image(systemName:coverage ? "eye.fill":"eye.slash")
-                            .foregroundStyle(coverage ? Color.mint:Color.white)
+                            .foregroundStyle(coverage ? Color.accentColor:Color.white)
                         if coverage {CoverageKey(style:style)}
                         else {Text("Abdeckung einblenden").font(.caption.bold())}
                     }
@@ -166,7 +169,7 @@ struct ScanStatus:View {
                 Text("\(Int((scanner.actualPitch*1000).rounded())) mm")
                 if scanner.corrections>0 {
                     Label(scanner.corrections.formatted(),systemImage:"scope")
-                        .foregroundStyle(.mint)
+                        .foregroundStyle(Color.accentColor)
                         .accessibilityLabel("\(scanner.corrections) Bilder ausgerichtet")
                 }
             }.font(.caption.monospacedDigit().weight(.medium)).foregroundStyle(.white.opacity(0.85))

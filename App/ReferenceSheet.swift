@@ -145,7 +145,7 @@ struct ReferenceSheet: View {
                     Text("Eine Strecke bestimmt den Faktor. Für eine zusätzliche Kontrolle wähle drei Punkte.").font(.footnote)
                 }
             }.frame(maxWidth:.infinity,alignment:.leading)
-                .padding().background(.mint.opacity(0.10),in:RoundedRectangle(cornerRadius:16))
+                .padding().background(Color.accentColor.opacity(0.10),in:RoundedRectangle(cornerRadius:16))
         } else if marks.count == count {
             Text("Trage die bekannten Abstände in mm ein. Strecke ab 30 mm, Faktor zwischen 0,5 und 2. Drei Referenzen müssen ein Dreieck bilden.")
                 .font(.footnote).foregroundStyle(.secondary)
@@ -160,7 +160,7 @@ struct ReferenceSheet: View {
                     Viewer(points:visible,bounds:project.crop,model:nil,measurement:$message,references:marks,onReference:add)
                         .frame(height:320).clipShape(RoundedRectangle(cornerRadius:20))
                     HStack {
-                        Text(message).font(.footnote).foregroundStyle(.mint)
+                        Text(message).font(.footnote).foregroundStyle(Color.accentColor)
                         Spacer()
                         Button("Zurück",systemImage:"arrow.uturn.backward") {
                             if !marks.isEmpty { marks.removeLast(); message = "Referenz erneut wählen" }
@@ -169,7 +169,7 @@ struct ReferenceSheet: View {
                     }.buttonStyle(.bordered)
                     HStack {
                         Label("A",systemImage:"circle.fill").foregroundStyle(.orange)
-                        Label("B",systemImage:"circle.fill").foregroundStyle(.mint)
+                        Label("B",systemImage:"circle.fill").foregroundStyle(Color.accentColor)
                         if count==3 { Label("C",systemImage:"circle.fill").foregroundStyle(.pink) }
                         Spacer()
                         Text("Maße in Millimetern").foregroundStyle(.secondary)
@@ -198,7 +198,7 @@ struct ReferenceSheet: View {
                 } label: {
                     if working { ProgressView().frame(maxWidth:.infinity) }
                     else { Label("Kalibrierte Kopie",systemImage:"square.on.square").frame(maxWidth:.infinity) }
-                }.buttonStyle(.borderedProminent).controlSize(.large).padding().background(.bar)
+                }.primaryControl().controlSize(.large).padding().background(.bar)
                     .disabled(working || (fit?.maxRelativeError ?? 1)>=0.05)
             }
             .confirmationDialog("Maßstab um mehr als 10 % ändern?",isPresented:$confirm) {

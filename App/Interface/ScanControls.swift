@@ -7,9 +7,9 @@ struct RaumScan: App {
             #if targetEnvironment(simulator) && DEBUG
             if Fixture.mode != nil {
                 SimulatorHarness()
-            } else { ScannerHome().preferredColorScheme(.dark).tint(.mint) }
+            } else { ScannerHome().preferredColorScheme(.dark).scanTheme() }
             #elseif os(iOS)
-            ScannerHome().preferredColorScheme(.dark).tint(.mint)
+            ScannerHome().preferredColorScheme(.dark).scanTheme()
             #else
             SampleHome()
             #endif
@@ -35,7 +35,8 @@ struct ScanControls: View {
     var unavailable: (() -> Void)? = nil
     var adjustment: AnyView? = nil
 
-    var accent: Color { Color(red: 0.41, green: 0.98, blue: 0.83) }
+    @Environment(\.scanPalette) private var palette
+    var accent: Color { palette.ink }
     var red: Color { Color(red: 1, green: 0.18, blue: 0.22) }
 
     var body: some View {
@@ -112,8 +113,8 @@ struct ScanControls: View {
         Button { select(isRoom) } label: {
             Text(label).font(.subheadline).bold()
                 .frame(width: 90, height: 33)
-                .foregroundColor(room == isRoom ? .black : .white)
-                .background(room == isRoom ? accent : Color.clear).clipShape(Capsule())
+                .foregroundColor(.white)
+                .background(room == isRoom ? palette.fill : Color.clear).clipShape(Capsule())
         }.buttonStyle(.plain)
     }
 }

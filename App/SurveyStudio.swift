@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SurveyStudio: View {
+    @Environment(\.scanPalette) private var palette
     @Binding var project: Project
     let points: [Point]
     let model: ScanModel?
@@ -170,8 +171,8 @@ struct SurveyStudio: View {
                     Spacer()
                     Button { measuring.toggle(); hint = "" } label: {
                         Image(systemName:"ruler").font(.body.bold()).frame(width:45,height:45)
-                            .foregroundStyle(measuring ? Color.black:Color.white)
-                            .background(measuring ? Color.mint:Color.black.opacity(0.7),in:Circle())
+                            .foregroundStyle(Color.white)
+                            .background(measuring ? palette.fill:Color.black.opacity(0.7),in:Circle())
                     }.accessibilityLabel(measuring ? "Messung ausblenden":"Messung anzeigen")
                 }
                 Spacer()
@@ -227,7 +228,7 @@ struct SurveyStudio: View {
                     else { stat("Messpunkte","\(survey.marks.count)") }
                 }
             }
-            HStack { stat("X",metric(xyz.x)); stat("Y",metric(xyz.y)); stat("Z",metric(xyz.z)) }.foregroundStyle(.mint)
+            HStack { stat("X",metric(xyz.x)); stat("Y",metric(xyz.y)); stat("Z",metric(xyz.z)) }.foregroundStyle(Color.accentColor)
         } else {
             Text("Tippe auf Messpunkte für Position, Strecke und Winkel. Ecken einer ebenen Fläche der Reihe nach wählen.")
                 .frame(maxWidth:.infinity,alignment:.leading).font(.footnote).foregroundStyle(.secondary)
@@ -253,7 +254,7 @@ struct SurveyStudio: View {
                     name = "Messung \(records.count+1)"
                     naming = true
                 } label: { Label("Sichern",systemImage:"plus.circle") }
-                    .buttonStyle(.borderedProminent).disabled(survey.marks.isEmpty || !dirty || storage.working)
+                    .primaryControl().disabled(survey.marks.isEmpty || !dirty || storage.working)
             }.buttonStyle(.bordered)
             if survey.marks.count>=3 && !survey.closed {
                 Button("Fläche schließen",systemImage:"pentagon") { closeFace() }.font(.footnote)

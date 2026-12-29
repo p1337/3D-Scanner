@@ -49,6 +49,7 @@ struct ScanMap {
 }
 
 struct ScanGuide: View {
+    @Environment(\.scanPalette) private var palette
     let map: ScanMap
     @State private var compact = false
     @State private var enlarged = false
@@ -129,7 +130,7 @@ struct ScanGuide: View {
                 }
             }
             Text("\(map.coverage.directions) / 12 Richtungen").font(.caption2).foregroundStyle(.white)
-            Text(map.coverage.hint).font(.caption2.bold()).foregroundStyle(.mint)
+            Text(map.coverage.hint).font(.caption2.bold()).foregroundStyle(Color.accentColor)
                 .lineLimit(1).minimumScaleFactor(0.75).frame(maxWidth:112)
         }
     }
@@ -184,8 +185,8 @@ struct ScanGuide: View {
         let chosen=look==spatial
         return Button { spatial=look } label:{
             Text(title).font(.caption.bold()).frame(width:enlarged ? 95:62,height:32)
-                .foregroundStyle(chosen ? Color.black:Color.white)
-                .background(chosen ? Color.mint:Color.white.opacity(0.12),in:Capsule())
+                .foregroundStyle(Color.white)
+                .background(chosen ? palette.fill:Color.white.opacity(0.12),in:Capsule())
         }.accessibilityAddTraits(chosen ? .isSelected:[])
     }
 }

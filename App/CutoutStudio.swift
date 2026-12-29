@@ -186,7 +186,7 @@ struct CutoutStudio:View {
                         } label:{
                             FramePreview(frame:frame).aspectRatio(0.75,contentMode:.fill)
                                 .frame(width:43,height:55).clipShape(RoundedRectangle(cornerRadius:7))
-                                .overlay(RoundedRectangle(cornerRadius:7).stroke(.mint,lineWidth:current?.id==frame.id ? 2:0))
+                                .overlay(RoundedRectangle(cornerRadius:7).stroke(Color.accentColor,lineWidth:current?.id==frame.id ? 2:0))
                                 .padding(2)
                         }.id(frame.id).accessibilityLabel("Bild \(frame.id)")
                     }
@@ -227,7 +227,7 @@ struct CutoutStudio:View {
         } else if let result {
             let views=result.volume.recognized
             let mode=views>0 ? "Vision · \(views) "+(views==1 ? "Bild":"Bilder"):"LiDAR · Tiefenkanten"
-            Text("\(result.points.count.formatted()) Punkte  ·  \(mode)").foregroundStyle(.mint)
+            Text("\(result.points.count.formatted()) Punkte  ·  \(mode)").foregroundStyle(Color.accentColor)
         } else if tap != nil {
             Text("Auswahl mit den geänderten Werten erneut berechnen.").foregroundStyle(.secondary)
         } else {
@@ -243,7 +243,7 @@ struct CutoutStudio:View {
             let title=result != nil ? "Als Kopie sichern":(tap==nil ? "Motiv im Bild antippen":"Auswahl berechnen")
             Label(title,systemImage:result != nil ? "plus.square.on.square":"hand.tap")
                 .frame(maxWidth:.infinity)
-        }.buttonStyle(.borderedProminent).controlSize(.large).disabled(tap==nil || bitmap==nil)
+        }.primaryControl().controlSize(.large).disabled(tap==nil || bitmap==nil)
     }
 
     private var loadingPanel:some View {

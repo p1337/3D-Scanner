@@ -50,7 +50,7 @@ struct DeviationStudio: View {
                     Spacer()
                     Picker("Bezug",selection:$options.reference) {
                         ForEach(allowed,id:\.self) { s in Text(s.rawValue).tag(s) }
-                    }.labelsHidden().tint(.mint)
+                    }.labelsHidden().tint(Color.accentColor)
                 }
             }
         }
@@ -147,7 +147,7 @@ struct DeviationStudio: View {
                 stat("Minimum",DeviationMap.mm(map.low))
                 stat("Maximum",DeviationMap.mm(map.high))
             }
-            Text(map.trendDirection).foregroundStyle(.mint).font(.caption.weight(.medium).monospacedDigit())
+            Text(map.trendDirection).foregroundStyle(Color.accentColor).font(.caption.weight(.medium).monospacedDigit())
             HStack {
                 stat("5. Perzentil",DeviationMap.mm(map.p05))
                 stat("Median",DeviationMap.mm(map.median))
@@ -290,7 +290,7 @@ private struct DeviationSpace:View {
             VStack {
                 Viewer(points:points,bounds:bounds,model:nil,measurement:$measure,voxel:grid,angle:angle,pointScale:1.6,fitView:true)
                     .id(angle)
-                if !measure.isEmpty {Text(measure).font(.footnote.monospacedDigit()).foregroundStyle(.mint)}
+                if !measure.isEmpty {Text(measure).font(.footnote.monospacedDigit()).foregroundStyle(Color.accentColor)}
                 Picker("Blick",selection:$angle) {
                     ForEach(ViewAngle.allCases,id:\.self){ a in Text(a.rawValue).tag(a) }
                 }.pickerStyle(.segmented).padding()

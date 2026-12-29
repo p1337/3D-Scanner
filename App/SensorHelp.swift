@@ -31,7 +31,7 @@ struct SensorHelp: View {
             Section {
                 VStack(alignment:.leading,spacing:9) {
                     Label(title,systemImage:valid ? "checkmark.circle.fill":"exclamationmark.triangle.fill")
-                        .foregroundStyle(valid ? Color.mint:Color.orange).font(.headline)
+                        .foregroundStyle(valid ? Color.accentColor:Color.orange).font(.headline)
                     Text(help).font(.subheadline)
                     if advice == .permission {
                         Button("Einstellungen öffnen") {

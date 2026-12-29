@@ -10,7 +10,7 @@ struct ProjectRow: View {
                     PhotoView(url:project.frame(1).photo).scaledToFill()
                 } else {
                     Image(systemName:project.radius == nil ? "square.split.bottomrightquarter" : "cube.transparent")
-                        .font(.title2).foregroundStyle(.mint)
+                        .font(.title2).foregroundStyle(Color.accentColor)
                 }
             }.frame(width:64,height:74).clipShape(RoundedRectangle(cornerRadius:13))
             VStack(alignment:.leading,spacing:5) {
@@ -23,7 +23,7 @@ struct ProjectRow: View {
                     Label(project.count.formatted(),systemImage:"cube.transparent")
                     if let n = project.frameCount,n>0 { Label(n.formatted(),systemImage:"photo.stack") }
                     if project.location != nil { Image(systemName:"location.fill") }
-                }.lineLimit(1).minimumScaleFactor(0.8).font(.caption.monospacedDigit()).foregroundStyle(.mint)
+                }.lineLimit(1).minimumScaleFactor(0.8).font(.caption.monospacedDigit()).foregroundStyle(Color.accentColor)
                 if let first = project.labels?.first { Label(first,systemImage:"tag").font(.caption).foregroundStyle(.secondary) }
             }
         }.padding(.vertical,4)
@@ -73,7 +73,7 @@ struct Library: View {
     private var practiceLink: some View {
         Button(action:openPractice) {
             HStack(spacing:12) {
-                Image(systemName:"cube.fill").font(.title2).foregroundStyle(.mint)
+                Image(systemName:"cube.fill").font(.title2).foregroundStyle(Color.accentColor)
                 VStack(alignment:.leading,spacing:4) {
                     Text("Ohne Kamera ausprobieren").font(.subheadline.bold())
                     Text("Orbit · 28 simulierte Ansichten")
@@ -147,7 +147,7 @@ struct Library: View {
     private var summary: some View {
         Section {
             HStack(spacing:14) {
-                Image(systemName:"cube.transparent.fill").font(.largeTitle).foregroundStyle(.mint)
+                Image(systemName:"cube.transparent.fill").font(.largeTitle).foregroundStyle(Color.accentColor)
                 VStack(alignment:.leading,spacing:4) {
                     Text("\(projects.count) Projekte").font(.headline)
                     Text("\(projects.reduce(0) { $0 + $1.count }.formatted()) Punkte")
@@ -223,7 +223,7 @@ struct Library: View {
             .safeAreaInset(edge:.bottom) {
                 Button { dismiss() } label: {
                     Label("Zur Kamera",systemImage:"plus.viewfinder").frame(maxWidth:.infinity)
-                }.buttonStyle(.borderedProminent).controlSize(.large).padding().background(.bar)
+                }.primaryControl().controlSize(.large).padding().background(.bar)
             }
         }
     }

@@ -270,7 +270,7 @@ struct LightBar: View {
                 .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.82)
                 .padding(.horizontal,11).frame(minHeight:38)
                 .foregroundStyle(chosen ? Color.black:Color.white)
-                .background(chosen ? Color.mint:Color.clear,in:Capsule())
+                .background(chosen ? Color.accentColor:Color.clear,in:Capsule())
                 .contentShape(Capsule())
         }.buttonStyle(.plain)
             .accessibilityAddTraits(chosen ? .isSelected:[])
@@ -325,7 +325,7 @@ struct LightBar: View {
             if scanner.permissionDenied {
                 Button("Kamerazugriff erlauben") {
                     if let url = URL(string:UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-                }.buttonStyle(.borderedProminent)
+                }.primaryControl()
             } else if let note = lamp.note {
                 Text(note).font(.footnote).foregroundStyle(.yellow)
             } else if scanner.active && scanner.trackingLost && !scanner.paused {

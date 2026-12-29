@@ -133,7 +133,7 @@ struct Gallery: View {
                     selectionMenu
                 }
                 if !selectionNote.isEmpty {
-                    Text(selectionNote).font(.footnote).foregroundStyle(.mint)
+                    Text(selectionNote).font(.footnote).foregroundStyle(Color.accentColor)
                 }
                 NavigationLink {
                     PhotoSearch(project:$project,files:files.filter{!settings.skip.contains($0.id)})
@@ -163,7 +163,7 @@ struct Gallery: View {
                             } label: {
                                 Image(systemName:use ? "checkmark.circle.fill" : "circle")
                                     .font(.title2).symbolRenderingMode(.palette)
-                                    .foregroundStyle(use ? .mint : .white,Color.black.opacity(0.6))
+                                    .foregroundStyle(use ? Color.accentColor : .white,Color.black.opacity(0.6))
                                     .frame(width:44,height:44)
                             }.accessibilityLabel(use ? "Abwählen" : "Auswählen")
                         }

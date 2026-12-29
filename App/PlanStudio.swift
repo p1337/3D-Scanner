@@ -200,7 +200,7 @@ struct PlanStudio: View {
 
     private var measuring: some View {
         VStack(spacing:9) {
-            Text(summary).font(.subheadline.monospacedDigit().weight(.medium)).foregroundStyle(.mint)
+            Text(summary).font(.subheadline.monospacedDigit().weight(.medium)).foregroundStyle(Color.accentColor)
             HStack {
                 Button("Zurück",systemImage:"arrow.uturn.backward") {
                     trace.undo(); room = nil; dirty = !trace.marks.isEmpty; message = ""
@@ -295,7 +295,7 @@ struct PlanStudio: View {
                             if trace.closed && cut.axis == .level {
                                 Button(room == nil ? "Wände und Öffnungen · IFC4":"Raummodell bearbeiten · IFC4",systemImage:"building.2") {
                                     preparingRoom = true
-                                }.buttonStyle(.borderedProminent).disabled(!ready)
+                                }.primaryControl().disabled(!ready)
                                 if room != nil {
                                     Text("Mit „Sichern“ werden die Maße und Öffnungen im Schnitt gespeichert.")
                                         .font(.footnote).foregroundStyle(.secondary)

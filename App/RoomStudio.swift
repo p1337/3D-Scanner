@@ -134,11 +134,11 @@ struct RoomStudio: View {
                         else { wall.addLine(to:map.project(v)) }
                     }
                     wall.closeSubpath()
-                    ctx.fill(wall,with:.color(active ? .mint:.white.opacity(0.6)))
-                    ctx.stroke(wall,with:.color(active ? .mint:.white.opacity(0.5)),lineWidth:1.75)
+                    ctx.fill(wall,with:.color(active ? Color.accentColor:.white.opacity(0.6)))
+                    ctx.stroke(wall,with:.color(active ? Color.accentColor:.white.opacity(0.5)),lineWidth:1.75)
                     let offset = shape.parameters.thickness+11/map.scale
                     let label = map.project(s.mid+s.normal*offset)
-                    ctx.draw(Text("\(i+1)").font(.caption.bold()).foregroundColor(active ? .mint:.white),at:label)
+                    ctx.draw(Text("\(i+1)").font(.caption.bold()).foregroundColor(active ? Color.accentColor:.white),at:label)
                     if active {
                         let corner = map.project(s.start)
                         ctx.fill(Path(ellipseIn:CGRect(x:corner.x-4,y:corner.y-4,width:8,height:8)),with:.color(.orange))
@@ -196,7 +196,7 @@ struct RoomStudio: View {
             }
             TextField("Meter",value:amount,format:.number.grouping(.never).precision(.fractionLength(0...3)))
                 .keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit()
-                .frame(width:96).foregroundStyle(.mint)
+                .frame(width:96).foregroundStyle(Color.accentColor)
             Text("m").foregroundStyle(.secondary)
         }
     }
@@ -291,7 +291,7 @@ struct RoomStudio: View {
                 preview.frame(height:235).padding(.horizontal)
                 if let model {
                     Text(String(format:"%.2f m² · %.2f m³ · %d Öffnungen",model.area,model.volume,draft.includeWalls ? draft.holes.count:0))
-                        .font(.subheadline.monospacedDigit()).foregroundStyle(.mint)
+                        .font(.subheadline.monospacedDigit()).foregroundStyle(Color.accentColor)
                 }
                 Picker("Bearbeiten",selection:$page) {
                     Text("Raum").tag(0)
@@ -305,7 +305,7 @@ struct RoomStudio: View {
                 }.scrollDismissesKeyboard(.immediately)
                 Button { export() } label: {
                     Label("IFC4 exportieren",systemImage:"square.and.arrow.up").frame(maxWidth:.infinity)
-                }.buttonStyle(.borderedProminent).controlSize(.large).padding(.horizontal).disabled(model==nil)
+                }.primaryControl().controlSize(.large).padding(.horizontal).disabled(model==nil)
             }.padding(.bottom,8)
             .navigationTitle("Raummodell").navigationBarTitleDisplayMode(.inline)
             .toolbar {

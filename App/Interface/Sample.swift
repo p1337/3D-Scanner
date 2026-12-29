@@ -49,7 +49,7 @@ struct SampleHome: View {
                     Button("Ansicht drehen") { angle = (angle+1)%8 }.buttonStyle(.bordered)
                     HStack(spacing: 24) {
                         Button("Projekte") { screen = 2 }
-                        Button("Neuer Scan") { screen = 0 }.buttonStyle(.borderedProminent)
+                        Button("Neuer Scan") { screen = 0 }.primaryControl()
                     }
                 }.padding(28)
             } else {
@@ -82,7 +82,7 @@ struct SampleHome: View {
                     }
                     Spacer()
                     Text("Demo · Projekte bleiben bis zum Neuladen erhalten.").font(.caption)
-                    Button("Zur Kamera") { screen = 0 }.buttonStyle(.borderedProminent)
+                    Button("Zur Kamera") { screen = 0 }.primaryControl()
                 }.padding(24)
             }
         }.foregroundColor(.white)

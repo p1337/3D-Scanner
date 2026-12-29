@@ -244,6 +244,19 @@ struct SimulatorHarness: View {
     var body: some View {
         Group {
             if Fixture.scanner {ScannerHome()}
+            else if Fixture.mode=="palette" {
+                NavigationStack {
+                    Form {
+                        Section("Darstellung") {PaletteControls()}
+                        Section("Vorschau") {
+                            ForEach(ScanPalette.allCases,id:\.self) { shade in
+                                Button {} label:{Label(shade.rawValue,systemImage:"square.and.arrow.up").frame(maxWidth:.infinity)}
+                                    .primaryControl().controlSize(.large).environment(\.scanPalette,shade)
+                            }
+                        }
+                    }.navigationTitle("Akzentfarbe")
+                }.onAppear {Fixture.report("Appearance · \(ScanPalette.allCases.count) colors · default \(ScanPalette.deep.rawValue)")}
+            }
             else if Fixture.mode == "coverMesh" {CoverExample()}
             else if Fixture.mode == "shelf" { ShelfExample() }
             else if Fixture.mode == "help" { DiagnosticExample() }
@@ -272,7 +285,7 @@ struct SimulatorHarness: View {
                             Text("Fototextur").font(.title.bold())
                             Viewer(points:points,bounds:test.crop,model:baked,measurement:$measurement)
                             Label("\(baked.photoCount) Fotos · \(baked.photoCoverage) % der Dreiecke",systemImage:"photo.stack.fill")
-                                .font(.subheadline.monospacedDigit()).foregroundStyle(.mint)
+                                .font(.subheadline.monospacedDigit()).foregroundStyle(Color.accentColor)
                         }
                     } else { ProgressView("Textur erstellen …") }
                 case "print","colorPrint": PrintStudio(points:points,voxel:test.voxelSize ?? 0.004)
@@ -299,9 +312,9 @@ struct SimulatorHarness: View {
                 default: NavigationStack { Editor(project:test) }
                 }
             } else { ProgressView(message) }
-        }.environmentObject(storage).preferredColorScheme(.dark).tint(.mint)
+        }.environmentObject(storage).preferredColorScheme(.dark).scanTheme()
         .task {
-            guard Fixture.mode != "coverMesh" && Fixture.mode != "shelf" && Fixture.mode != "help" && !Fixture.scanner else { return }
+            guard Fixture.mode != "palette" && Fixture.mode != "coverMesh" && Fixture.mode != "shelf" && Fixture.mode != "help" && !Fixture.scanner else { return }
             do {
                 let project: Project
                 if Fixture.mode=="quickResult" {

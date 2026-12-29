@@ -266,7 +266,7 @@ struct OrientationStudio:View {
                 else {save()}
             } label:{
                 Text("Als Kopie sichern").bold().frame(maxWidth:.infinity)
-            }.buttonStyle(.borderedProminent).controlSize(.large).disabled(staged.axes == ScanAxes() && !staged.reset)
+            }.primaryControl().controlSize(.large).disabled(staged.axes == ScanAxes() && !staged.reset)
         }.padding(.horizontal,16).padding(.bottom,10).padding(.top,4)
     }
     var body:some View {

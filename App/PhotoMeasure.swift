@@ -96,7 +96,7 @@ struct PhotoMeasure: View {
             path.move(to:a)
             path.addLine(to:b)
             gc.stroke(path,with:.color(.black.opacity(0.7)),lineWidth:4)
-            gc.stroke(path,with:.color(.mint),lineWidth:2)
+            gc.stroke(path,with:.color(Color.accentColor),lineWidth:2)
             if hypot(b.x-a.x,b.y-a.y)>96 && chain.marks.count<=8 {
                 let x=(a.x+b.x)*0.5, y=(a.y+b.y)*0.5
                 let badge=CGRect(x:x-37,y:y-11,width:74,height:22)
@@ -107,7 +107,7 @@ struct PhotoMeasure: View {
         for i in chain.marks.indices {
             guard let p=point(i) else {continue}
             let rect = CGRect(x:p.x-4.5,y:p.y-4.5,width:9,height:9)
-            gc.fill(Path(ellipseIn:rect),with:.color(.mint))
+            gc.fill(Path(ellipseIn:rect),with:.color(Color.accentColor))
             gc.stroke(Path(ellipseIn:rect),with:.color(.black),lineWidth:1.5)
             let label = CGRect(x:p.x-10,y:p.y-28,width:20,height:20)
             gc.fill(Path(ellipseIn:label),with:.color(.black.opacity(0.72)))
@@ -148,7 +148,7 @@ struct PhotoMeasure: View {
 
     private var details: some View {
         VStack(alignment:.leading,spacing:6) {
-            if !hint.isEmpty { Text(hint).font(.footnote.bold()).foregroundStyle(.mint) }
+            if !hint.isEmpty { Text(hint).font(.footnote.bold()).foregroundStyle(Color.accentColor) }
             if let p = chain.marks.last {
                 let m = Survey.zUp(p)
                 Text("X \(format(m.x))   Y \(format(m.y))   Z \(format(m.z))")
@@ -185,7 +185,7 @@ struct PhotoMeasure: View {
             Button("Sichern") {
                 name = "Bild "+frame.name+" · Messung "+String((project.measurements ?? []).count+1)
                 edit = true
-            }.buttonStyle(.borderedProminent).disabled(!dirty || storage.working)
+            }.primaryControl().disabled(!dirty || storage.working)
         }.buttonStyle(.bordered).padding(.horizontal).padding(.vertical,8).background(.bar)
     }
 

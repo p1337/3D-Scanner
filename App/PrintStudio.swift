@@ -258,7 +258,7 @@ struct PrintStudio: View {
         Section {
             PrintPreview(object:result,colors:colors).id(result.id).frame(height:264).id("review")
                 .listRowInsets(EdgeInsets())
-            Label("Geschlossen · ein Körper",systemImage:"checkmark.seal.fill").foregroundStyle(.mint)
+            Label("Geschlossen · ein Körper",systemImage:"checkmark.seal.fill").foregroundStyle(Color.accentColor)
             if let map = result.materials { SpoolPicker(map:map,colors:$colors) }
             let data = result.data
             Text(String(format:"%.1f × %.1f × %.1f mm",data.widthMM,data.depthMM,data.heightMM))
@@ -311,14 +311,14 @@ struct PrintStudio: View {
                     } else if let object, object.settings == settings {
                         Button { export(object,threeMF:true) } label: {
                             Label("3MF",systemImage:"square.and.arrow.up").frame(maxWidth:.infinity)
-                        }.buttonStyle(.borderedProminent)
+                        }.primaryControl()
                         Button { export(object,threeMF:false) } label: {
                             Label("STL",systemImage:"square.and.arrow.up").frame(maxWidth:.infinity)
                         }.buttonStyle(.bordered)
                     } else {
                         Button { calculate() } label: {
                             Label("Druckmodell berechnen",systemImage:"cube.fill").frame(maxWidth:.infinity)
-                        }.buttonStyle(.borderedProminent).disabled(!settings.valid)
+                        }.primaryControl().disabled(!settings.valid)
                     }
                 }.controlSize(.large).padding().background(.bar)
             }

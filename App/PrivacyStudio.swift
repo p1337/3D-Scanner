@@ -118,7 +118,7 @@ struct PrivacyStudio: View {
                         if let hand {
                             let path=Path(hand.applying(transform))
                             gc.fill(path,with:.color(.black.opacity(0.7)))
-                            gc.stroke(path,with:.color(.mint),lineWidth:1.5)
+                            gc.stroke(path,with:.color(Color.accentColor),lineWidth:1.5)
                         }
                     }.contentShape(Rectangle())
                         .gesture(DragGesture(minimumDistance:3).onChanged { d in
@@ -183,7 +183,7 @@ struct PrivacyStudio: View {
                     let add = !item.reviewed
                     change {$0.reviewed=add}
                     if add && index+1<files.count {index+=1}
-                }.buttonStyle(.borderedProminent)
+                }.primaryControl()
             }.font(.subheadline).lineLimit(1).minimumScaleFactor(0.78)
             Text("Geteilt werden neu berechnete JPEGs mit bis zu 4096 Pixeln. Originale, Tiefendaten, Kamerapositionen und Standorte bleiben im Projekt.")
                 .font(.caption).foregroundStyle(.secondary)
@@ -211,7 +211,7 @@ struct PrivacyStudio: View {
                 Button {export(single:nil)} label:{
                     Label("Geprüfte Fotos teilen · \(checked.count)",systemImage:"archivebox")
                         .frame(maxWidth:.infinity)
-                }.buttonStyle(.borderedProminent).controlSize(.large).disabled(checked.isEmpty).padding()
+                }.primaryControl().controlSize(.large).disabled(checked.isEmpty).padding()
             }
             .disabled(busy)
             .overlay {

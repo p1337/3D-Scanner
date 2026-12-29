@@ -92,7 +92,7 @@ struct SplatStudio: View {
             }.font(.subheadline)
             Label(result.viewsUsed>0 ? "An \(result.viewsUsed) Farbbilder angepasst" : "Aus der Punktwolke berechnet",
                   systemImage:result.viewsUsed>0 ? "photo.stack" : "cube.transparent")
-                .font(.subheadline).foregroundStyle(.mint)
+                .font(.subheadline).foregroundStyle(Color.accentColor)
         }
     }
 
@@ -132,14 +132,14 @@ struct SplatStudio: View {
                         if let model, !pendingChanges {
                             Button { export(model,ply:false) } label: {
                                 Label("SPLAT",systemImage:"square.and.arrow.up").frame(maxWidth:.infinity)
-                            }.buttonStyle(.borderedProminent)
+                            }.primaryControl()
                             Button { export(model,ply:true) } label: {
                                 Label("PLY",systemImage:"square.and.arrow.up").frame(maxWidth:.infinity)
                             }.buttonStyle(.bordered)
                         } else {
                             Button(action:calculate) {
                                 Label("Splats berechnen",systemImage:"sparkles").frame(maxWidth:.infinity)
-                            }.buttonStyle(.borderedProminent)
+                            }.primaryControl()
                         }
                     }.controlSize(.large).padding().background(.bar)
                 }

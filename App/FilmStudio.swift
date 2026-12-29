@@ -138,7 +138,7 @@ struct FilmStudio:View {
                     playing.toggle()
                 } label: {
                     Image(systemName:playing ? "pause.fill":"play.fill").frame(width:44,height:44)
-                        .background(.mint.opacity(0.18),in:Circle())
+                        .background(Color.accentColor.opacity(0.18),in:Circle())
                 }.accessibilityLabel(playing ? "Pause":"Abspielen")
                 VStack(spacing:0) {
                     Slider(value:$position,in:0...1,onEditingChanged:{_ in playing=false})
@@ -146,7 +146,7 @@ struct FilmStudio:View {
                     GeometryReader { geo in
                         ZStack(alignment:.leading) {
                             Capsule().fill(.white.opacity(0.15))
-                            Capsule().fill(.mint).frame(width:geo.size.width*CGFloat(edit.end-edit.start))
+                            Capsule().fill(Color.accentColor).frame(width:geo.size.width*CGFloat(edit.end-edit.start))
                                 .offset(x:geo.size.width*CGFloat(edit.start))
                         }
                     }.frame(height:4).padding(.horizontal,3)
@@ -236,7 +236,7 @@ struct FilmStudio:View {
                 } else if scene != nil {
                     Button(action:export) {
                         Label("MP4 exportieren",systemImage:"square.and.arrow.up").frame(maxWidth:.infinity)
-                    }.buttonStyle(.borderedProminent).controlSize(.large).padding().background(.bar)
+                    }.primaryControl().controlSize(.large).padding().background(.bar)
                 }
             }
             .task(id:shape){await prepare()}

@@ -69,6 +69,7 @@ struct ScannerHome: View {
 }
 
 struct Capture: View {
+    @Environment(\.scanPalette) private var palette
     let openLibrary: () -> Void
     let reset: () -> Void
     @EnvironmentObject private var documents:Storage
@@ -183,8 +184,8 @@ struct Capture: View {
                         Button { station.toggle() } label: {
                             Label(station ? "Standscan · nur drehen":"Standscan",systemImage:station ? "checkmark.circle.fill":"arrow.triangle.2.circlepath.camera")
                                 .font(.subheadline.bold()).padding(.horizontal,13).frame(minHeight:40)
-                                .foregroundStyle(station ? Color.black:Color.white)
-                                .background(station ? Color.mint:Color.black.opacity(0.72),in:Capsule())
+                                .foregroundStyle(Color.white)
+                                .background(station ? palette.fill:Color.black.opacity(0.72),in:Capsule())
                         }.accessibilityHint("Für ein festes Stativ. Beim Gehen ausschalten.")
                         Spacer()
                     }
@@ -272,6 +273,7 @@ struct Capture: View {
                     }
                 }
                 Section {
+                    PaletteControls()
                     Toggle("Abdeckung farbig anzeigen",isOn:$coverage)
                     if coverage {
                         Picker("Einfärbung",selection:$coverStyle) {
@@ -390,7 +392,7 @@ struct Capture: View {
                     direct = true
                     switchSensor(false)
                 }
-            }.buttonStyle(.borderedProminent)
+            }.primaryControl()
             Button("Sensorcheck und Hilfe") { guidance=true }.font(.subheadline)
         }.padding(17).frame(maxWidth:310).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
     }
@@ -447,6 +449,7 @@ enum ScanExport: String {
 }
 
 struct Editor: View {
+    @Environment(\.scanPalette) private var palette
     @EnvironmentObject var storage: Storage
     @State var project: Project
     @State private var points = [Point]()
@@ -696,12 +699,12 @@ struct Editor: View {
                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             if model.fusedViews>0 {
                 Text("Aus \(model.fusedViews) Tiefenbildern · auch für den Modellexport")
-                    .font(.caption).foregroundStyle(.mint)
+                    .font(.caption).foregroundStyle(Color.accentColor)
                 Button("Zur schnellen Oberfläche") { export(.preview,fusion:false) }.buttonStyle(.bordered)
             } else if project.usedFrameCount>=2 { fusionButton }
             if model.photoCount>0 {
                 Label("\(model.photoCount) Fotos · \(model.photoCoverage) % der Dreiecke",systemImage:"photo.stack.fill")
-                    .font(.caption.monospacedDigit()).foregroundStyle(.mint)
+                    .font(.caption.monospacedDigit()).foregroundStyle(Color.accentColor)
                 Button("Zurück zu Punktfarben") {
                     let fused = model.fusedViews>0
                     surface = nil
@@ -769,7 +772,7 @@ struct Editor: View {
         Button(action:action) {
             VStack(alignment:.leading,spacing:6) {
                 HStack {
-                    Image(systemName:symbol).font(.system(size:18,weight:.medium)).foregroundStyle(.mint)
+                    Image(systemName:symbol).font(.system(size:18,weight:.medium)).foregroundStyle(Color.accentColor)
                     Spacer()
                     Image(systemName:"chevron.right").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
                 }.frame(height:22)
@@ -813,7 +816,7 @@ struct Editor: View {
                     Button {hideBacks.toggle()} label:{
                         Label(hideBacks ? "Durchblick":"Alle Seiten",systemImage:hideBacks ? "cube.transparent":"cube")
                             .font(.caption.bold()).padding(.horizontal,12).frame(height:44)
-                            .foregroundStyle(hideBacks ? Color.mint:Color.white)
+                            .foregroundStyle(hideBacks ? Color.accentColor:Color.white)
                             .background(.black.opacity(0.72),in:Capsule())
                     }.padding(10).accessibilityLabel(hideBacks ? "Beide Wandseiten zeigen":"Rückseiten ausblenden")
                 }
@@ -848,8 +851,8 @@ struct Editor: View {
             Image(systemName:symbol).font(.system(size:20,weight:.medium)).frame(height:24)
             Text(title).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.72)
         }.frame(maxWidth:.infinity,minHeight:65)
-            .foregroundStyle(highlight ? Color.black:Color.white)
-            .background(highlight ? Color.mint:Color.white.opacity(0.085),in:RoundedRectangle(cornerRadius:17))
+            .foregroundStyle(Color.white)
+            .background(highlight ? palette.fill:Color.white.opacity(0.085),in:RoundedRectangle(cornerRadius:17))
             .contentShape(Rectangle())
     }
     private var primaryActions:some View {
@@ -883,7 +886,7 @@ struct Editor: View {
                 }
                 if project.fixedStation == true {
                     Label("Standscan · fester Kameraursprung",systemImage:"arrow.triangle.2.circlepath.camera")
-                        .font(.footnote).foregroundStyle(.mint)
+                        .font(.footnote).foregroundStyle(Color.accentColor)
                 }
                 if let corrected=project.correctedFrames,let retired=project.retiredPoints {
                     DisclosureGroup("Scanqualität") {
@@ -922,7 +925,7 @@ struct Editor: View {
                     }.buttonStyle(.plain)
                 }
                 if let labels = project.labels, !labels.isEmpty {
-                    Label(labels.joined(separator:" · "),systemImage:"tag").font(.footnote).foregroundStyle(.mint)
+                    Label(labels.joined(separator:" · "),systemImage:"tag").font(.footnote).foregroundStyle(Color.accentColor)
                 }
                 if storage.working { ProgressView("Sicherung läuft …").font(.footnote) }
                 else if !storage.status.isEmpty { Text(storage.status).font(.caption).foregroundStyle(.secondary) }
@@ -971,14 +974,14 @@ struct Editor: View {
     }
     private var progressStrip:some View {
         HStack(spacing:12) {
-            if movieProgress==nil {ProgressView().tint(.mint)}
+            if movieProgress==nil {ProgressView().tint(Color.accentColor)}
             VStack(alignment:.leading,spacing:6) {
                 HStack {
                     Text(activity).font(.subheadline.weight(.medium)).lineLimit(2)
                     Spacer(minLength:4)
                     if let movieProgress {Text(movieProgress,format:.percent.precision(.fractionLength(0))).font(.caption.monospacedDigit())}
                 }
-                if let movieProgress {ProgressView(value:movieProgress).tint(.mint)}
+                if let movieProgress {ProgressView(value:movieProgress).tint(Color.accentColor)}
             }
             Button {operation?.cancel()} label:{Image(systemName:"xmark.circle.fill").font(.title2).frame(width:44,height:44)}
                 .accessibilityLabel("Abbrechen")
@@ -1001,7 +1004,7 @@ struct Editor: View {
                     if !note.isEmpty {
                         Text(note).font(.footnote).foregroundStyle(.orange).lineLimit(3).multilineTextAlignment(.center)
                     } else if measurement != "Zwei Punkte für den Abstand antippen" {
-                        Text(measurement).font(.footnote.monospacedDigit()).foregroundStyle(.mint)
+                        Text(measurement).font(.footnote.monospacedDigit()).foregroundStyle(Color.accentColor)
                     }
                     if showTools {details.disabled(busy || storage.working)}
                     if busy {progressStrip}

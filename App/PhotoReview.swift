@@ -133,7 +133,7 @@ struct ImageInspector: View {
                             if header.manual == true { Label("Manuell",systemImage:"camera.fill") }
                             Spacer()
                             if let ratio = header.depthFraction { Text("Gültige Tiefe \(Int((ratio*100).rounded())) %") }
-                        }.font(.caption.monospacedDigit()).foregroundStyle(.mint)
+                        }.font(.caption.monospacedDigit()).foregroundStyle(Color.accentColor)
                     }
                 }
                 NavigationLink {
@@ -149,7 +149,7 @@ struct ImageInspector: View {
                     Button(action:examine) {
                         if working { ProgressView().frame(maxWidth:.infinity) }
                         else { Label("Bild lokal erkennen",systemImage:"viewfinder").frame(maxWidth:.infinity) }
-                    }.buttonStyle(.borderedProminent).controlSize(.large).disabled(working)
+                    }.primaryControl().controlSize(.large).disabled(working)
                     Text("Apple Vision sucht nach Bildinhalten, Beschriftungen und Codes. Die Erkennung erfolgt auf diesem Gerät.")
                         .font(.caption).foregroundStyle(.secondary)
                 }

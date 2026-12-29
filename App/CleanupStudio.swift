@@ -148,7 +148,7 @@ struct CleanupStudio: View {
                 Button { confirmSave = true } label: {
                     Label("Als Kopie sichern",systemImage:"plus.square.on.square")
                         .frame(maxWidth:.infinity)
-                }.buttonStyle(.borderedProminent).controlSize(.large).disabled(selection.removed==0)
+                }.primaryControl().controlSize(.large).disabled(selection.removed==0)
             }.padding(.horizontal).padding(.bottom,8)
             .navigationTitle("Punkte bearbeiten").navigationBarTitleDisplayMode(.inline)
             .toolbar {

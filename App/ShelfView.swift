@@ -34,7 +34,7 @@ struct ShelfView:View {
         } label: {
             HStack(spacing:14) {
                 Image(systemName:state.1).font(.title2).frame(width:34)
-                    .foregroundStyle(value.canRestore ? Color.mint:Color.orange)
+                    .foregroundStyle(value.canRestore ? Color.accentColor:Color.orange)
                 VStack(alignment:.leading,spacing:4) {
                     Text(value.name).font(.headline).lineLimit(2)
                     if let points=value.points,let frames=value.images {
@@ -45,10 +45,10 @@ struct ShelfView:View {
                         if let size=value.size {Text(ByteCountFormatter.string(fromByteCount:Int64(size),countStyle:.file))}
                     }.font(.caption).foregroundStyle(.secondary)
                     Text(state.0).font(.caption.weight(.medium))
-                        .foregroundStyle(value.canRestore ? Color.mint:Color.orange)
+                        .foregroundStyle(value.canRestore ? Color.accentColor:Color.orange)
                 }
                 Spacer()
-                if value.canRestore { Image(systemName:"arrow.down.circle.fill").foregroundStyle(.mint) }
+                if value.canRestore { Image(systemName:"arrow.down.circle.fill").foregroundStyle(Color.accentColor) }
             }.padding(.vertical,4).contentShape(Rectangle())
         }.disabled(!value.canRestore || storage.working).buttonStyle(.plain)
     }
