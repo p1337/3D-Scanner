@@ -362,8 +362,10 @@ struct StandEditor:View {
         let thickness=number(plan.thickness)+" mm"
         return VStack(spacing:9) {
             HStack(spacing:6) {
-                Text("Ø \(diameter) mm").foregroundStyle(palette.ink)
-                Text("· \(number(plan.totalHeight)) mm gesamt").foregroundStyle(.secondary)
+                HStack(spacing:6) {
+                    Text("Ø \(diameter) mm").foregroundStyle(palette.ink)
+                    Text("· \(number(plan.totalHeight)) mm gesamt").foregroundStyle(.secondary)
+                }.accessibilityElement(children:.combine).accessibilityIdentifier("stand.summary")
                 Spacer(minLength:0)
                 Button {
                     plan.factor=max(model.minimumFactor,1.5)
@@ -371,7 +373,6 @@ struct StandEditor:View {
                 } label:{Image(systemName:"arrow.counterclockwise").frame(width:44,height:44)}
                 .accessibilityLabel("Standardwerte").accessibilityIdentifier("stand.reset")
             }.font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75).monospacedDigit()
-                .accessibilityIdentifier("stand.summary")
             track("Konturfaktor",factor,$plan.factor,model.minimumFactor...2.5,step:0.05,id:"factor")
             track("Dicke",thickness,$plan.thickness,1...30,step:0.5,id:"thickness")
             HStack(spacing:10) {

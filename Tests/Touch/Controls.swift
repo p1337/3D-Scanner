@@ -171,10 +171,8 @@ final class CaptureTouchTests:XCTestCase {
         XCTAssertNotEqual(factor.value as? String,initialFactor)
         XCTAssertNotEqual(thickness.value as? String,initialThickness)
         capture("Stand compact")
-        // The surrounding SwiftUI summary propagates its identifier to
-        // the button. Verify that its own accessible label is usable.
-        let reset=app.buttons["Standardwerte"].firstMatch
-        XCTAssertTrue(reset.waitForExistence(timeout:15))
+        let reset=find("stand.reset")
+        XCTAssertEqual(reset.label,"Standardwerte")
         reset.tap()
         XCTAssertEqual(factor.value as? String,initialFactor)
         XCTAssertEqual(thickness.value as? String,initialThickness)

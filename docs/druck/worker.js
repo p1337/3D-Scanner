@@ -1,7 +1,7 @@
 'use strict';
 // A single calculation owns this worker, the Emscripten memory and MEMFS.
 // Closing it on cancel also frees the mesh without waiting for reconstruction.
-importScripts('../ansicht/diagnose.js?v=4','../ansicht/reader.js?v=2','print-engine.js?v=6');
+importScripts('../ansicht/diagnose.js?v=4','../ansicht/reader.js?v=2','print-engine.js?v=7');
 let target=null;
 let prints=null;
 
@@ -120,7 +120,7 @@ self.onmessage=async({data})=>{
         center:cloud.focus},[cloud.points.buffer]);
       return;
     }
-    target=await createPrintEngine({locateFile:name=>new URL(name+'?v=6',self.location.href).href});
+    target=await createPrintEngine({locateFile:name=>new URL(name+'?v=7',self.location.href).href});
     build(target,cloud,data.plan);
     if(data.type==='preview')return;
     write(target,'3mf');

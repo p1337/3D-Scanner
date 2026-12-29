@@ -451,7 +451,11 @@ struct Grid {
 
     // Filter the volume before contouring so the exported STL and 3MF also
     // benefit from reduced stair steps. The half-cell isovalue stays fixed.
-    void smooth(bool round) {
+    void smooth(bool round,const Opening& opening) {
+        // Remember the connected shape *after* removing detached samples,
+        // closing gaps and separating contact patches. One bit per cell.
+        std::vector<bool> support;
+        if(round)support.assign(vox.begin(),vox.end());
         std::vector<uint8_t> tmp(vox.size(),0);
         for(int step:{1,w,plane}) {
             for(int i=step;i<int(vox.size())-step;i++) tmp[i]=vox[i-step]+2*vox[i]+vox[i+step];
@@ -461,6 +465,24 @@ struct Grid {
             for(int i=step;i<int(vox.size())-step;i++)
                 tmp[i]=uint8_t((vox[i-step]+2*int(vox[i])+vox[i+step]+2)/4);
             vox.swap(tmp);
+        }
+        if(!round)return;
+        // Don't let the filter bridge two soles. Check the body before
+        // inserting the disk: its large surface can otherwise win the
+        // later component selection and hide the loss of a thin handle.
+        clearGap(opening);
+        int count=0;
+        for(size_t i=0;i<vox.size();i++) {
+            tmp[i]=uint8_t(vox[i]>=32);
+            count+=tmp[i];
+        }
+        vox.swap(tmp);
+        const bool split=count<48 || keepMain(true)<0;
+        vox.swap(tmp);
+        if(split) {
+            // Recover only occupied cells from the accepted volume. Give
+            // narrow connections a small margin over the 31.5 isosurface.
+            for(size_t i=0;i<vox.size();i++)if(support[i] && vox[i]<40)vox[i]=40;
         }
     }
 
@@ -666,10 +688,7 @@ RSPrint build(const std::vector<Pt>& points,Pt size,float sourcePitch,RSPrintPla
         grid.closeRecesses(plan.bridge);
         grid.clearGap(opening);
     }
-    grid.smooth(automatic || plan.baseShape==0);
-    // Keep the 5 mm top plane visible even between soles separated by
-    // less than the smoothing kernel. An extra film here joins the boots.
-    grid.clearGap(opening);
+    grid.smooth(automatic || plan.baseShape==0,opening);
     if(automatic) {
         for(int z=0;z<d;z++)for(int x=0;x<w;x++)
             grid.vox[grid.index(x,level,z)]=63; // isosurface at exactly half a cell

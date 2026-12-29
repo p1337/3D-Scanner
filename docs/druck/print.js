@@ -91,7 +91,7 @@
   }
   function start(type,file,message) {
     dispose();showError();busy(message);
-    worker=new Worker('worker.js?v=6');
+    worker=new Worker('worker.js?v=7');
     const serial=revision;
     worker.onerror=event=>{
       event.preventDefault();

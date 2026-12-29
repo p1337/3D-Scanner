@@ -32,7 +32,7 @@ class StandEditor {
     $('standLoading').replaceChildren(Object.assign(document.createElement('span'),{className:'spinner'}),'Standfläche berechnen');
     this.dialog.showModal();
     if(ready){this.attach(ready);return;}
-    const task=this.worker=new Worker('worker.js?v=6');
+    const task=this.worker=new Worker('worker.js?v=7');
     const fail=message=>{
       if(this.worker!==task)return;
       task.terminate();this.worker=null;

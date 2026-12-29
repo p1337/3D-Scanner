@@ -31,7 +31,7 @@ def run(pw,origin,folder,webkit,software):
         page.evaluate('() => new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok(1))))')
         page.screenshot(path=str(folder/(name+'-'+tag+'.png')))
     try:
-        page.goto(origin+'?scan=orbit&sockel=1&v=6',wait_until='domcontentloaded')
+        page.goto(origin+'?scan=orbit&sockel=1&v=7',wait_until='domcontentloaded')
         page.wait_for_selector('#standPanel')
         expect(el('standSize')).to_have_text('Ø 101,61 mm · 115 mm gesamt')
         expect(el('factor')).to_have_value('1.5')

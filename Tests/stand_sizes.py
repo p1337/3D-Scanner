@@ -55,7 +55,49 @@ def inspect_body(vertices, faces, diameter, thickness, height, volume):
         assert body.slice(thickness + level).num_contour() == 2, 'joined or missing boots'
 
 
+def thin_connection(lib):
+    # A thin rod links the ends of two different size ellipsoids. Before
+    # checking the smoothing step this silently lost the entire small end
+    # (and shrank the fitted disk), despite 100% input sample retention.
+    body = print_mesh.ellipsoid(.042, .04, .035, (0, .04, 0), 86, 145)
+    tip = print_mesh.ellipsoid(.019, .019, .019, (.16, .04, 0), 49, 77)
+    t = np.linspace(0, .16, 220)
+    rod = np.stack((t, 0*t + .04, 0*t), axis=1)
+    for linked in (True, False):
+        group = [body, tip, rod] if linked else [body, tip]
+        points = np.ascontiguousarray(np.vstack(group), 'f4')
+        for detail in range(3):
+            for stand in (0, 3):
+                plan = print_mesh.Plan(80, 5, 0, stand, detail, 1)
+                args = (len(points), .00065, plan)
+                if stand:
+                    out = lib.rsPrintableFitted(points.ctypes.data, None, *args, 0, .9)
+                else:
+                    out = lib.rsPrintable(points.ctypes.data, *args)
+                try:
+                    assert out.closed and abs(out.height - (85 if stand else 80)) < .001
+                    vs, faces = print_mesh.read(out)
+                    v = np.ascontiguousarray(vs[:, :3] * 1000, dtype='f4')
+                    model = mf.Manifold(mf.Mesh(vert_properties=v, tri_verts=np.ascontiguousarray(faces,'u4')))
+                    assert model.status() == mf.Error.NoError and len(model.decompose()) == 1
+                    motif = v[v[:, 1] > 5.1] if stand else v
+                    extent = np.ptp(motif[:, 0])
+                    if linked:
+                        assert out.retained > .99 and 205 < extent < 225, extent
+                        if stand:
+                            assert 185 < out.baseWidth < 202
+                    else:
+                        # A real separation must never be filled to pass this check.
+                        assert out.retained < .85 and 78 < extent < 95, extent
+                        if stand:
+                            assert out.baseWidth < 90
+                finally:
+                    lib.rsFreePrint(out)
+    print('Thin connection preserved, detached end discarded · all three tiers with and without a base', flush=True)
+
+
 def verify(lib, folder, web=None):
+    thin_connection(lib)
     project, cloud = practice.read()
     points = np.ascontiguousarray(cloud['xyz'], 'f4')
     rgb = np.ascontiguousarray(cloud['rgb'], 'u1')

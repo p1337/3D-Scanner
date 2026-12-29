@@ -1,6 +1,6 @@
 # RaumScan für iPhone mit LiDAR
 
-[**In Safari installieren**](https://p1337.github.io/3D-Scanner/) · [In Xcode öffnen](#direkt-in-xcode) · [Übungsprojekt laden](https://p1337.github.io/3D-Scanner/demo/Orbit.raumscan) · [Orbit in 3D öffnen](https://p1337.github.io/3D-Scanner/demo/Orbit.usdz) · [Sockel live anpassen](https://p1337.github.io/3D-Scanner/druck/?scan=orbit&sockel=1&v=6) · [3MF mit Sockel](https://p1337.github.io/3D-Scanner/demo/Orbit-Rund.3mf)
+[**In Safari installieren**](https://p1337.github.io/3D-Scanner/) · [In Xcode öffnen](#direkt-in-xcode) · [Übungsprojekt laden](https://p1337.github.io/3D-Scanner/demo/Orbit.raumscan) · [Orbit in 3D öffnen](https://p1337.github.io/3D-Scanner/demo/Orbit.usdz) · [Sockel live anpassen](https://p1337.github.io/3D-Scanner/druck/?scan=orbit&sockel=1&v=7) · [3MF mit Sockel](https://p1337.github.io/3D-Scanner/demo/Orbit-Rund.3mf)
 
 Kostenlose native iPhone-App ab iOS 17. Der Scan, die Bilderkennung, die Modellberechnung und der Export laufen auf dem Gerät. Die App hat kein Abo und keinen Scanserver. Für die Verteilung per Ad-hoc-Profil sind ein Apple-Entwicklerkonto und ein im Profil registriertes Gerät erforderlich. Der Store zeigt die derzeit signierte Version. Im Hauptzweig können bereits neuere Funktionen enthalten sein.
 
@@ -184,7 +184,7 @@ Mit **Grundriss und Schnitt** entsteht ein horizontales oder vertikales Schnittb
 
 ### Vom Einzelobjekt zum Druck
 
-[In Safari selbst berechnen](https://p1337.github.io/3D-Scanner/druck/) · [Mit Orbit testen](https://p1337.github.io/3D-Scanner/druck/?scan=orbit&sockel=1&v=6) · [Vier geprüfte Dateien](https://p1337.github.io/3D-Scanner/#druckmodell)
+[In Safari selbst berechnen](https://p1337.github.io/3D-Scanner/druck/) · [Mit Orbit testen](https://p1337.github.io/3D-Scanner/druck/?scan=orbit&sockel=1&v=7) · [Vier geprüfte Dateien](https://p1337.github.io/3D-Scanner/#druckmodell)
 
 1. Das Objekt von allen Seiten erfassen. Boden und Umgebung freistellen und die Standfläche nach unten ausrichten. Beim Drucken bleibt der größte zusammenhängende Körper.
 2. In der App ab 0.28.0 das **Zahnrad rechts neben Berechnen** öffnen. **Löcher schließen** aktiviert das Druckmodell. **Runder Sockel** schließt die Oberfläche automatisch. Beim Abschalten bleibt die Figur geschlossen.
