@@ -49,13 +49,13 @@ details{scroll-margin:14px}
 <section>
 <img src="icon.png" alt="">
 <div><h1>RaumScan</h1><aside>3D-Scanner für Räume &amp; Objekte</aside>
-<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-29.plist">Installieren / Aktualisieren</a>
+<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-38.plist">Installieren / Aktualisieren</a>
 <small>Kostenlos · Freigegebene iPhones</small></div>
 </section>
 <nav aria-label="App-Informationen">
 <div><span>Kategorie</span><b>3D</b>Werkzeuge</div>
 <div><span>Gerät</span><b>iPhone</b>LiDAR</div>
-<div><span>Version</span><b id="version">0.20.0</b>Beta</div>
+<div><span>Version</span><b id="version">0.31.0</b>Beta</div>
 <div><span>Anbieter</span><b>p1337</b>Entwicklung</div>
 </nav>
 <div class="showcase" id="demo">
@@ -64,6 +64,11 @@ details{scroll-margin:14px}
 <p>Wähle unter „Optionen“ die Kamera „LiDAR S/W“ und unter „Maske“ die Option „Raum“. Halte das iPhone ruhig auf eine Zimmerecke in 1 bis 3 m Abstand. Sobald du graue Flächen siehst, tippe auf den roten Aufnahmeknopf.</p>
 <a href="#signal">Bild bleibt schwarz? So findest du den Sensorcheck</a>
 </div>
+<details id="details38"><summary>Neu in Build 38 · Feinere Scans</summary>
+<p>RaumScan startet bei Räumen mit 10 mm Punktabstand. Bei mehreren Messungen pro Bild bevorzugt die App präzise Punkte nahe der Zellmitte.</p>
+<p>Am Zahnrad neben „Berechnen“ die Qualität „Max“ wählen und „Fototextur“ einschalten. RaumScan nutzt bis zu 6.144 × 6.144 Pixel und gleicht Helligkeitsunterschiede an den Übergängen aus.</p>
+<p>Bei älteren Scans unter „Verlauf“ die Punktwolke aus Tiefenbildern als Kopie neu aufbauen. Falls die Kamera auch während der S/W-Vorschau Fotos gespeichert hat, kannst du diese für die Textur aufhellen. Die Originalfotos bleiben unverändert.</p>
+</details>
 <details id="druckmodell"><summary>3D-Druck · Runder Sockel und Löcher schließen</summary>
 <div class="web"><a href="druck/?scan=orbit&amp;sockel=1&amp;v=7">Sockel live anpassen</a><a href="druck/?v=7">Eigenen Scan öffnen</a></div>
 <p>Öffne ein RaumScan-Projekt, eine Diagnose-ZIP oder eine PLY- oder PTS-Punktwolke aus RaumScan. Dein Gerät berechnet das Modell lokal. Am Sockelsymbol neben den Maßen kannst du Durchmesser und Dicke direkt am Modell einstellen oder den Sockel entfernen. Für den Querschnitt tippst du auf die Maße.</p>
@@ -335,7 +340,7 @@ details{scroll-margin:14px}
 </details>
 </div>
 <h2>Neuigkeiten</h2>
-<p class="meta" id="build">Version 0.20.0 · Build 29</p>
+<p class="meta" id="build">Version 0.31.0 · Build 38</p>
 <p><b>Das ganze Kamerabild.</b> Die Weitwinkelansicht zeigt die volle Bildbreite. Unter „Optionen“ wählst du Kamera und Bildausschnitt. Die Bildmitte bleibt frei.</p>
 <p><b>Eine Taste bis zur Textur.</b> „3D-Modell berechnen“ verfeinert die Vorschau direkt im großen Modellfenster.</p>
 <p><b>Filmstudio.</b> Erstelle eine Drehung, einen Bogen, ein Panorama oder eine Kamerafahrt. Unter „Teilen“ findest du die MP4-Vorschau und den Export bis 4K.</p>
