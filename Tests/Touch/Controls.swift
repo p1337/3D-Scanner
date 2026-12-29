@@ -156,17 +156,32 @@ final class CaptureTouchTests:XCTestCase {
         let thickness=find("stand.thickness")
         let initialFactor=factor.value as? String
         let initialThickness=thickness.value as? String
+        // A spoken value such as "1,5 ×" has no percentage. On iOS 26
+        // adjust(toNormalizedSliderPosition:) can move just one tick in
+        // that case. Drag the actual Orbit thumbs as a user would.
+        func drag(_ element:XCUIElement,from start:CGFloat,to end:CGFloat) {
+            let at=element.coordinate(withNormalizedOffset:CGVector(dx:start,dy:0.5))
+            let dest=element.coordinate(withNormalizedOffset:CGVector(dx:end,dy:0.5))
+            at.press(forDuration:0.22,thenDragTo:dest)
+        }
+        let start=CGFloat(0.37) // Orbit HD, 1.5× between its contact limit and 2.5×.
         capture("Stand default")
-        factor.adjust(toNormalizedSliderPosition:0.14)
-        thickness.adjust(toNormalizedSliderPosition:0.39)
+        drag(factor,from:start,to:0.09)
+        drag(thickness,from:0.17,to:0.29)
         XCTAssertNotEqual(factor.value as? String,initialFactor)
         XCTAssertNotEqual(thickness.value as? String,initialThickness)
         capture("Stand compact")
-        find("stand.reset").tap()
+        // The surrounding SwiftUI summary propagates its identifier to
+        // the button. Verify that its own accessible label is usable.
+        let reset=app.buttons["Standardwerte"].firstMatch
+        XCTAssertTrue(reset.waitForExistence(timeout:15))
+        reset.tap()
         XCTAssertEqual(factor.value as? String,initialFactor)
         XCTAssertEqual(thickness.value as? String,initialThickness)
-        factor.adjust(toNormalizedSliderPosition:0.72)
-        thickness.adjust(toNormalizedSliderPosition:0.32)
+        drag(factor,from:start,to:0.75)
+        drag(thickness,from:0.17,to:0.45)
+        XCTAssertNotEqual(factor.value as? String,initialFactor)
+        XCTAssertNotEqual(thickness.value as? String,initialThickness)
         let targetThickness=thickness.value as? String
         capture("Stand large")
         find("stand.apply").tap()
