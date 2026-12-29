@@ -49,7 +49,7 @@ const ScanPacket = (() => {
       report.selected={stage:selected.stage,quality:count(selected.recipe?.quality,2),
         pitchMM:mm(selected.pitch),faces:count(selected.triangles,1000000),
         photos:count(selected.photos,10000),texturePercent:count(selected.coverage,100),
-        usesDepth:selected.recipe?.fusion===true,normalDistance:selected.recipe?.normalDistance===true};
+        usesDepth:selected.recipe?.fusion===true,normalDistance:selected.recipe?.normalDistance===true,liveSupport:selected.recipe?.liveSupport===true};
     }
     return report;
   }
@@ -198,7 +198,7 @@ const ScanPacket = (() => {
       if(t && ['points','preview','depth','geometry','texture','edited','earlier'].includes(t.stage)) {
         report.selected={stage:t.stage,quality:count(t.quality,2),pitchMM:num(t.pitchMM,10000),
           faces:count(t.faces,10000000),photos:count(t.photos,20000),texturePercent:count(t.texturePercent,100),
-          usesDepth:t.usesDepth===true,normalDistance:t.normalDistance===true};
+          usesDepth:t.usesDepth===true,normalDistance:t.normalDistance===true,liveSupport:t.liveSupport===true};
       }
     }
     return {raw:ply.subarray(header.length),n,report};

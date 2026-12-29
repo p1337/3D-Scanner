@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#090a0d">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Druckmodell · RaumScan</title>
+<link rel="icon" href="../icon.png">
+<link rel="apple-touch-icon" href="../icon.png">
+<link rel="stylesheet" href="print.css?v=1">
+<script src="scene.js?v=1" defer></script>
+<script src="print.js?v=1" defer></script>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<symbol id="folder" viewBox="0 0 24 24"><path d="M4 20a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h6l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2zM2 10h20"/></symbol>
+<symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.15"/><path d="m9.3 4 .7-2h4l.7 2 1.8.8 2-.8 2.8 2.8-.9 2 .8 1.8 1.8.4v3l-2 .7-.8 1.8.8 2-2.8 2.6-2-.9-1.6.7-.7 2.1H10l-.7-2.1-1.7-.7-2 .9-2.7-2.7.9-2-.8-1.7-2-.7v-3.6l2-.7.8-1.7-.9-2L5.7 4l1.9.8z" transform="translate(.5 .2) scale(.96)"/></symbol>
+<symbol id="fit" viewBox="0 0 24 24"><path d="M3 9V5a2 2 0 0 1 2-2h4M15 3h4a2 2 0 0 1 2 2v4M21 15v4a2 2 0 0 1-2 2h-4M9 21H5a2 2 0 0 1-2-2v-4"/><circle cx="12" cy="12" r="3.4"/></symbol>
+<symbol id="share" viewBox="0 0 24 24"><path d="M8 9H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-3M12 15V2m-4 4 4-4 4 4"/></symbol>
+<symbol id="save" viewBox="0 0 24 24"><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4M12 3v12m-5-5 5 5 5-5"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="m8 12 2.5 2.5L16 9"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></symbol>
+</svg>
+<header>
+<button id="files" class="round" aria-label="Projekt wählen"><svg><use href="#folder"/></svg></button>
+<h1 id="title">Druckmodell</h1>
+<button id="reset" class="round" aria-label="Ansicht einpassen" hidden><svg><use href="#fit"/></svg></button>
+<a href="../#druckmodell" id="home" class="round" aria-label="Zum RaumScan Store"><svg viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7"/></svg></a>
+</header>
+<main>
+<canvas id="scene" tabindex="0" aria-label="3D-Vorschau. Ziehen zum Drehen, mit zwei Fingern zoomen und verschieben. Doppeltippen zum Einpassen."></canvas>
+<section id="empty">
+<div class="mark">
+<svg viewBox="0 0 200 194" aria-hidden="true">
+<defs>
+<linearGradient id="l" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#86aed9"/><stop offset="1" stop-color="#344960"/></linearGradient>
+<linearGradient id="b"><stop stop-color="#263955"/><stop offset=".55" stop-color="#a1c9f5"/><stop offset="1" stop-color="#3d526e"/></linearGradient>
+</defs>
+<g stroke-width="1">
+<path fill="url(#b)" d="M16 130v12a84 32 0 0 0 168 0v-12z" stroke="#90b5d7"/>
+<ellipse cx="100" cy="130" rx="84" ry="32" fill="#192c40" stroke="#bed7f3"/>
+<path d="m100 28 51 27v63l-51 28-51-28V55z" fill="#132336" stroke="#9fc6ee"/>
+<path d="M49 55l51 28v63l-51-28z" fill="url(#l)"/>
+<path d="m49 55 51 28 51-28-51-27z" fill="#b3d5fa"/>
+<path d="m49 65 51 28 51-28M49 75l51 28 51-28M49 85l51 28 51-28M49 95l51 28 51-28M49 105l51 28 51-28M49 115l51 28 51-28" stroke="#85a6cb"/>
+<path d="M100 83v63" stroke="#e1edff"/>
+</g></svg></div>
+<h2>Vom Scan zum Druck</h2>
+<p>RaumScan-Projekt oder kompakte Diagnose.<br>Die Berechnung läuft auf deinem Gerät.</p>
+<button id="load" class="primary"><svg><use href="#folder"/></svg>Scan öffnen</button>
+<button id="example" class="soft">Orbit ausprobieren</button>
+</section>
+<div id="progress" hidden role="status"><span class="spinner"></span><span id="step"></span><button id="stop" aria-label="Abbrechen"><svg><use href="#close"/></svg></button></div>
+<div id="error" hidden role="alert"><span></span><button aria-label="Schließen"><svg><use href="#close"/></svg></button></div>
+</main>
+<footer hidden>
+<button id="details" aria-label="Druckmaße anzeigen"><svg><use href="#check"/></svg><span></span></button>
+<p id="alert" hidden></p>
+<div id="actions">
+<button id="run" class="primary"><svg><use href="#cube"/></svg>Berechnen</button>
+<a id="mf" class="primary" hidden download><svg><use href="#save"/></svg>3MF</a>
+<a id="stl" class="soft" hidden download><svg><use href="#save"/></svg>STL</a>
+<button id="send" class="soft compact" hidden aria-label="Druckdateien teilen"><svg><use href="#share"/></svg></button>
+<button id="options" class="soft compact" aria-label="Druckoptionen"><svg><use href="#gear"/></svg></button>
+</div>
+</footer>
+<input id="file" type="file" hidden>
+<dialog id="choose" aria-labelledby="chooseTitle">
+<div class="head"><h2 id="chooseTitle">Projekt wählen</h2><button class="dismiss" aria-label="Schließen"><svg><use href="#close"/></svg></button></div>
+<button id="pick" class="primary"><svg><use href="#folder"/></svg>Scan öffnen</button>
+<button id="demo" class="soft">Orbit ausprobieren</button>
+<p>In RaumScan unter „Teilen“ das „RaumScan-Projekt“ auswählen und in „Dateien“ sichern. „Nur sichtbare Punkte und Farben“ reicht aus.</p>
+<a class="line" href="../#druckmodell">RaumScan Store</a>
+</dialog>
+<dialog id="config" aria-labelledby="optionsTitle">
+<div class="head"><h2 id="optionsTitle">Druckoptionen</h2><button class="dismiss" aria-label="Abbrechen"><svg><use href="#close"/></svg></button></div>
+<div class="panel">
+<fieldset id="detail"><legend>Qualität</legend>
+<label><input name="detail" type="radio" value="0">HD</label>
+<label><input name="detail" type="radio" value="1" checked>Fein</label>
+<label><input name="detail" type="radio" value="2">Max</label>
+</fieldset>
+<div class="row"><label for="height">Motivhöhe</label><div><input id="height" type="text" inputmode="decimal" autocomplete="off" maxlength="8" value="110"> mm</div></div>
+<label class="row" for="base"><span>Runder Sockel<small>5 mm hoch · Ø 1,5 × Schatten</small></span><input id="base" type="checkbox" role="switch"></label>
+</div>
+<div class="panel">
+<div class="row"><label for="bridge">Löcher schließen</label><select id="bridge"><option value="0">Klein</option><option value="1" selected>Normal</option><option value="2">Stark</option></select></div>
+<div class="row"><label for="count">3MF-Farben</label><select id="count"><option value="0">Eine</option><option value="2">Bis zu 2</option><option value="3">Bis zu 3</option><option value="4" selected>Bis zu 4</option><option value="5">Bis zu 5</option><option value="6">Bis zu 6</option><option value="8">Bis zu 8</option></select></div>
+</div>
+<button id="actual"></button>
+<p id="invalid" hidden>Motivhöhe zwischen 5 und 5.000 mm wählen.</p>
+<button class="primary" id="confirm">Berechnen</button>
+</dialog>
+<dialog id="metrics" aria-labelledby="metricsTitle">
+<div class="head"><h2 id="metricsTitle">Druckmodell</h2><button class="dismiss" aria-label="Schließen"><svg><use href="#close"/></svg></button></div>
+<dl class="panel" id="values"></dl>
+<section id="material" hidden>
+<div class="row"><strong>3MF-Farben</strong><button id="resets">Originalfarben</button></div>
+<div id="swatches"></div>
+<button class="primary" id="paint" hidden>Farben übernehmen</button>
+</section>
+<p>Nur der größte zusammenhängende Körper bleibt. Ergänzte Flächen, Farbzuordnung und nötige Stützen im Slicer prüfen.</p>
+</dialog>
+<dialog id="shareFiles" aria-labelledby="shareTitle">
+<div class="head"><h2 id="shareTitle">Datei teilen</h2><button class="dismiss" aria-label="Schließen"><svg><use href="#close"/></svg></button></div>
+<button id="shareMF" class="primary">3MF teilen</button>
+<button id="shareSTL" class="soft">STL teilen</button>
+</dialog>
+<noscript>Bitte JavaScript aktivieren oder die <a href="../#druckmodell">geprüften Orbit-Dateien laden</a>.</noscript>
+</body></html>
