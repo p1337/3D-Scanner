@@ -38,7 +38,11 @@ func geometry<C: Collection>(_ points: C) -> SCNGeometry where C.Element == Poin
 }
 
 final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationManagerDelegate {
+    #if targetEnvironment(simulator) && DEBUG
+    let direct = Fixture.mode == "depth" || UserDefaults.standard.bool(forKey:"directLiDAR")
+    #else
     let direct = UserDefaults.standard.bool(forKey:"directLiDAR")
+    #endif
     let lamp = ScanLight()
     private lazy var arView = ARSCNView()
     private lazy var depthView: SCNView = {
@@ -124,6 +128,22 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     func prepare() {
         guard !visible else { return }
         visible = true
+        #if targetEnvironment(simulator) && DEBUG
+        if Fixture.mode == "depth" {
+            do {
+                let image = try Fixture.sensor()
+                show(image,gray:true,dark:true,time:1)
+                process(depth:image,input:nil,ar:nil,reliable:false,time:1,hot:false)
+                let cloud = Cloud()
+                var scratch = [ProjectedPoint]()
+                guard let pose = tracking.next(depth:image,time:1,ar:nil,motion:nil) else { throw ScanError.empty }
+                image.merge(into:cloud,pose:pose.camera,scratch:&scratch)
+                guard cloud.points.count > 5000 else { throw ScanError.empty }
+                Fixture.report("LiDAR S/W · \(image.value.count) depths, \(cloud.points.count) grayscale points")
+            } catch { Fixture.report(String(describing:error),error:true) }
+            return
+        }
+        #endif
         switch AVCaptureDevice.authorizationStatus(for:.video) {
         case .authorized: launch()
         case .notDetermined:

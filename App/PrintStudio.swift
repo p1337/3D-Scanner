@@ -121,7 +121,17 @@ struct PrintStudio: View {
                 object = try await Task.detached(priority:.userInitiated) {
                     try PrintObject(points:input,spacing:spacing,settings:plan)
                 }.value
-            } catch { note = error.localizedDescription }
+                #if targetEnvironment(simulator) && DEBUG
+                if Fixture.mode == "print", let object {
+                    Fixture.report("Closed print body with \(object.data.surface.indexCount/3) triangles")
+                }
+                #endif
+            } catch {
+                note = error.localizedDescription
+                #if targetEnvironment(simulator) && DEBUG
+                if Fixture.mode == "print" { Fixture.report(String(describing:error),error:true) }
+                #endif
+            }
         }
     }
     private func export(_ result: PrintObject, threeMF: Bool) {
@@ -193,7 +203,7 @@ struct PrintStudio: View {
 
     @ViewBuilder private func review(_ result: PrintObject) -> some View {
         Section {
-            PrintPreview(object:result).id(result.id).frame(height:264)
+            PrintPreview(object:result).id(result.id).frame(height:264).id("review")
                 .listRowInsets(EdgeInsets())
             Label("Geschlossen · ein Körper",systemImage:"checkmark.seal.fill").foregroundStyle(.mint)
             let data = result.data
@@ -211,11 +221,24 @@ struct PrintStudio: View {
     }
     var body: some View {
         NavigationStack {
-            Form {
-                if let object, object.settings == settings { review(object) }
-                if let note { Text(note).foregroundStyle(.orange) }
-                controls
+            ScrollViewReader { reader in
+                Form {
+                    if let object, object.settings == settings { review(object) }
+                    if let note { Text(note).foregroundStyle(.orange).id("warning") }
+                    controls
+                }
+                .onChange(of:object?.id) { if object != nil { withAnimation { reader.scrollTo("review",anchor:.top) } } }
+                .onChange(of:note) { if note != nil { withAnimation { reader.scrollTo("warning",anchor:.top) } } }
             }
+            #if targetEnvironment(simulator) && DEBUG
+            .onAppear {
+                if Fixture.mode == "print" {
+                    settings.base = 1
+                    settings.height = 110
+                    calculate()
+                }
+            }
+            #endif
             .disabled(busy)
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("3D-Druck").navigationBarTitleDisplayMode(.inline)

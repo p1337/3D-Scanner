@@ -4,7 +4,11 @@ import SwiftUI
 struct RaumScan: App {
     var body: some Scene {
         WindowGroup {
-            #if os(iOS)
+            #if targetEnvironment(simulator) && DEBUG
+            if Fixture.mode != nil {
+                SimulatorHarness()
+            } else { ScannerHome().preferredColorScheme(.dark).tint(.mint) }
+            #elseif os(iOS)
             ScannerHome().preferredColorScheme(.dark).tint(.mint)
             #else
             SampleHome()
