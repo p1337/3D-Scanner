@@ -47,9 +47,13 @@ details{scroll-margin:14px}
 <div class="showcase" id="demo">
 <div class="first-scan">
 <strong><i aria-hidden="true"></i>Erster Scan im Dunkeln</strong>
-<p>Wähle oben links „LiDAR S/W“ und unter „Maske“ die Option „Raum“. Halte das iPhone ruhig auf eine Zimmerecke in 1 bis 3 m Abstand. Sobald du graue Flächen siehst, tippe auf „Start Scan“.</p>
+<p>Wähle unter „Optionen“ die Kamera „LiDAR S/W“ und unter „Maske“ die Option „Raum“. Halte das iPhone ruhig auf eine Zimmerecke in 1 bis 3 m Abstand. Sobald du graue Flächen siehst, tippe auf den roten Aufnahmeknopf.</p>
 <a href="#signal">Bild bleibt schwarz? So findest du den Sensorcheck</a>
 </div>
+<details id="vollbild"><summary>Vom Scan zum fertigen Modell</summary>
+<p>Tippe zum Sichern auf das rote Quadrat. Mit „3D-Modell berechnen“ verbindet RaumScan die Tiefenbilder, glättet die Oberfläche und legt passende Fotos darüber.</p>
+<p>Unter „Optionen“ kannst du „Nach Stopp vollständig berechnen“ einschalten.</p>
+</details>
 <details id="studio"><summary>Einen Film aus dem Scan erstellen</summary>
 <figure class="screens">
 <div><a href="demo/studio.png"><img src="demo/studio.png" loading="lazy" alt="Filmstudio im Simulator mit Vorschau der Drehung"></a><figcaption>Filmstudio</figcaption></div>
@@ -80,28 +84,26 @@ details{scroll-margin:14px}
 </details>
 <details id="farben"><summary>Tiefblau und vier weitere Akzentfarben</summary>
 <figure class="screens">
-<div><a href="demo/blue.png"><img src="demo/blue.png" loading="lazy" alt="Start mit Reichweite 5 Meter in Tiefblau"></a><figcaption>Sucher</figcaption></div>
+<div><a href="demo/rangePanel.png"><img src="demo/rangePanel.png" loading="lazy" alt="Start mit Reichweite 5 Meter in Tiefblau"></a><figcaption>Sucher</figcaption></div>
 <div><a href="demo/palette.png"><img src="demo/palette.png" loading="lazy" alt="Blau, Kornblume, Salbei, Pflaume und Graphit im Simulator"></a><figcaption>Farbvergleich</figcaption></div>
 </figure>
 <p>Öffne „Optionen“ und tippe unter „Darstellung“ auf eine Farbe. Die Wahl bleibt gespeichert. Die fünf Knöpfe im Vergleichsbild zeigen, wie die Farben auf den Hauptaktionen aussehen.</p>
 </details>
-<details id="achsen"><summary>Raum ausrichten und 3D-Ergebnis ansehen</summary>
+<details id="achsen"><summary>Raum ausrichten</summary>
 <figure class="screens">
 <div><a href="demo/coverMesh.png"><img src="demo/coverMesh.png" loading="lazy" alt="Farbverlauf auf einer gemessenen Oberfläche"></a><figcaption>Tiefe im Sucher</figcaption></div>
 <div><a href="demo/axes.png"><img src="demo/axes.png" loading="lazy" alt="Atelier mit Bodenraster und Achsen"></a><figcaption>Wand und Boden</figcaption></div>
-<div><a href="demo/result14.png"><img src="demo/result14.png" loading="lazy" alt="Großes Modell nach dem Scan"></a><figcaption>Nach Stopp</figcaption></div>
-<div><a href="demo/quickResult.png"><img src="demo/quickResult.png" loading="lazy" alt="Fototextur auf dem Übungsmodell Orbit"></a><figcaption>Mit Fototextur</figcaption></div>
 </figure>
 <p>Öffne das Beispiel und tippe unter „Werkzeuge“ auf „Ausrichten“. Wähle „Wand“ und tippe eine Wand an. Prüfe am Raster, ob sie gerade steht. „Als Kopie sichern“ behält das Original. Die Abbildungen zeigen simulierte Messungen.</p>
 <a href="demo/Atelier-Z0.raumscan">Übungsraum mit Boden auf Z = 0 laden</a>
 </details>
-<details id="scan"><summary>Start, Abdeckung und Ergebnis ansehen</summary>
+<details id="scan"><summary>Start und Abdeckung ansehen</summary>
 <figure class="screens">
-<div><a href="demo/blue.png"><img src="demo/blue.png" loading="lazy" alt="Die vier Einstellungen direkt über dem roten Knopf"></a><figcaption>Vor dem Scan</figcaption></div>
-<div><a href="demo/coverage.png"><img src="demo/coverage.png" loading="lazy" alt="Naher Bereich in Mint, weiter entfernter Bereich in Orange"></a><figcaption>Beim Scannen</figcaption></div>
-<div><a href="demo/result14.png"><img src="demo/result14.png" loading="lazy" alt="Das automatisch gespeicherte 3D-Modell"></a><figcaption>Nach Stopp</figcaption></div>
+<div><a href="demo/sensorOptions.png"><img src="demo/sensorOptions.png" loading="lazy" alt="Optionen für Kamera und Bildausschnitt"></a><figcaption>Kamera</figcaption></div>
+<div><a href="demo/advanced.png"><img src="demo/advanced.png" loading="lazy" alt="Die vier Einstellungen direkt über dem roten Knopf"></a><figcaption>Vor dem Scan</figcaption></div>
+<div><a href="demo/coverage.png"><img src="demo/coverage.png" loading="lazy" alt="Scanabdeckung in abgestuften Lavendeltönen"></a><figcaption>Beim Scannen</figcaption></div>
 </figure>
-<p>Diese Bilder stammen aus einem Test mit simulierten Tiefendaten. Der gewählte Punktabstand bestimmt die Rastergröße. Die tatsächliche Genauigkeit hängt vom Sensor und der Aufnahme ab.</p>
+<p>Tippe auf ein Symbol für Qualität, Reichweite, Maske oder Punktabstand. Ein Tipp daneben schließt den Regler. Die Bilder zeigen simulierte Tiefendaten. Der gewählte Punktabstand bestimmt die Rastergröße. Die tatsächliche Genauigkeit hängt vom Sensor und der Aufnahme ab.</p>
 <a href="demo/faces.png">Wandtest mit und ohne Durchblick</a>
 </details>
 <h2>Ohne Kamera testen</h2>
@@ -153,7 +155,7 @@ details{scroll-margin:14px}
 <div><a href="demo/depth.png"><img src="demo/depth.png" loading="lazy" alt="Schwarz-Weiß-Bild mit LiDAR-Tiefen"></a><figcaption>Gültige Tiefe</figcaption></div>
 <div><a href="demo/help.png"><img src="demo/help.png" loading="lazy" alt="Sensorcheck im Simulator mit einer absichtlich zu weit entfernten Oberfläche"></a><figcaption>Hilfe zum Abstand</figcaption></div>
 </figure>
-<p>Richte die Rückkamera auf eine matte Zimmerecke in 1 bis 3 m Abstand. Wähle oben links „LiDAR S/W“. Die Taschenlampe findest du rechts oben. Tippe auf den abgedunkelten Startknopf, falls noch kein Scan möglich ist.</p>
+<p>Richte die Rückkamera auf eine matte Zimmerecke in 1 bis 3 m Abstand. Wähle unter „Optionen“ die Kamera „LiDAR S/W“. Die Taschenlampe findest du rechts oben. Tippe auf den abgedunkelten Startknopf, falls noch kein Scan möglich ist.</p>
 <p>Das rechte Bild zeigt absichtlich zu große Entfernungen im Simulator. Unter „Optionen“ und „Sensorcheck und Hilfe“ findest du die aktuellen Messwerte deines Geräts. Du kannst einen Text mit dem Sensorstatus teilen. Er enthält weder Fotos noch Standortdaten.</p>
 </details>
 <details id="live"><summary>3D-Vorschau · Farbe und LiDAR S/W</summary>
@@ -185,7 +187,7 @@ details{scroll-margin:14px}
 <div><a href="demo/depth.png"><img src="demo/depth.png" loading="lazy" alt="LiDAR-Tiefenbild im Simulator"></a><figcaption>Ansicht mit Tiefe</figcaption></div>
 <div><a href="demo/pivot.png"><img src="demo/pivot.png" loading="lazy" alt="Ergebnis einer simulierten Drehung mit 3D-Übersicht"></a><figcaption>Standscan mit Punkten</figcaption></div>
 </figure>
-<p>In „LiDAR S/W“ zuerst „Raum“, dann „Standscan“ wählen. Halte die Kamera an derselben Stelle, während du das iPhone langsam drehst. Durch seitliche Bewegung vor glatten Wänden können Fehler entstehen. Zum Gehen den Standscan ausschalten.</p>
+<p>Unter „Optionen“ die Kamera „LiDAR S/W“ wählen. Bei „Maske“ auf „Raum“ tippen und in den Optionen „Standscan“ einschalten. Halte die Kamera an derselben Stelle, während du das iPhone langsam drehst. Durch seitliche Bewegung vor glatten Wänden können Fehler entstehen. Zum Gehen den Standscan ausschalten.</p>
 <p>Die Simulation enthält 172.848 Punkte und 25 Tiefenbilder im Abstand von 15°. Der Raum ist 5,20 × 3,60 m groß. Die Kamera befindet sich in der Raummitte, 1,45 m über dem Boden. Die Bildrate im Beispiel ergibt sich aus den simulierten Zeitstempeln. Boden und Decke sind nur teilweise sichtbar.</p>
 <a href="demo/Standscan.raumscan" download>360°-Projekt laden · 12,7 MB</a>
 </details>
@@ -210,7 +212,7 @@ details{scroll-margin:14px}
 <div><a href="demo/vision.png"><img src="demo/vision.png" loading="lazy" alt="Schriftzug Raum 217 mit ausgewähltem Messpunkt"></a><figcaption>Text und 3D-Punkt</figcaption></div>
 <div><a href="demo/privacy.png"><img src="demo/privacy.png" loading="lazy" alt="Schwarze Abdeckung über der Raumnummer auf der Bildkopie"></a><figcaption>Geschwärzte Kopie</figcaption></div>
 </figure>
-<p>Öffne das Testprojekt über „Projekte“ → „Dateien“ oder „Auto“ → „Projekt aus Datei laden“. Suche unter „Einzelbilder“ nach „Raum 217“. Das simulierte Schild steht 1,65 m vor der Kamera. Unter „Export“ kannst du die Raumnummer schwärzen. Prüfe die Vorschläge vor dem Teilen. Die Originalfotos im Projekt bleiben unverändert.</p>
+<p>Öffne das Testprojekt über „Projekte“ → „Sicherungen“ → „Projekt aus Datei laden“. Suche unter „Einzelbilder“ nach „Raum 217“. Das simulierte Schild steht 1,65 m vor der Kamera. Unter „Export“ kannst du die Raumnummer schwärzen. Prüfe die Vorschläge vor dem Teilen. Die Originalfotos im Projekt bleiben unverändert.</p>
 <a href="demo/Werkstatt.raumscan" download>Testprojekt laden · 1,2 MB</a>
 </details>
 <details id="flug"><summary>Orbit · 8 Sekunden Video aus der App</summary>
@@ -223,7 +225,7 @@ details{scroll-margin:14px}
 <div><a href="demo/depth.png"><img src="demo/depth.png" loading="lazy" alt="Schwarz-Weiß-Tiefenbild vor dem Start"></a><figcaption>Vor dem Scan</figcaption></div>
 <div><a href="demo/cloud.png"><img src="demo/cloud.png" loading="lazy" alt="Laufender Scan mit grauen Punkten und eingeblendeter Überlappung"></a><figcaption>Punkte während des Scans</figcaption></div>
 </figure>
-<p>Diese simulierte Fahrt vor einer Raumecke enthält 156.245 graue Punkte und fünf einzelne Tiefenbilder. Lade das Projekt in der App über „Projekte“ → „Dateien“ (oder „Auto“) → „Projekt aus Datei laden“. Drehe die Punktwolke oder öffne „Einzelbilder“, um die Daten neu zu berechnen.</p>
+<p>Diese simulierte Fahrt vor einer Raumecke enthält 156.245 graue Punkte und fünf einzelne Tiefenbilder. Lade das Projekt in der App über „Projekte“ → „Sicherungen“ → „Projekt aus Datei laden“. Drehe die Punktwolke oder öffne „Einzelbilder“, um die Daten neu zu berechnen.</p>
 <a href="demo/Dunkel.raumscan" download>Übungsecke laden · 4,4 MB</a>
 </details>
 <details id="atelier"><summary>Atelier · Grundriss, E57 und IFC4</summary>
@@ -276,17 +278,19 @@ details{scroll-margin:14px}
 </div>
 <h2>Neuigkeiten</h2>
 <p class="meta" id="build">Version 0.1.0 · In Vorbereitung</p>
+<p><b>Das ganze Kamerabild.</b> Die Weitwinkelansicht zeigt die volle Bildbreite. Unter „Optionen“ wählst du Kamera und Bildausschnitt. Die Bildmitte bleibt frei.</p>
+<p><b>Eine Taste bis zur Textur.</b> „3D-Modell berechnen“ verfeinert die Vorschau direkt im großen Modellfenster.</p>
 <p><b>Filmstudio.</b> Erstelle eine Drehung, einen Bogen, ein Panorama oder eine Kamerafahrt. Unter „Teilen“ findest du die MP4-Vorschau und den Export bis 4K.</p>
 <p><b>Zuschneiden.</b> Grenzen am Modell verschieben, Punkte mit dem Pinsel markieren und als Kopie sichern.</p>
 <p><b>Modell bearbeiten.</b> Glättung, Zahl der Dreiecke und Fototextur mit Vorher-Nachher-Vergleich einstellen.</p>
-<p><b>Tiefblau.</b> Neue Standardfarbe für die Bedienelemente. Unter „Optionen“ kannst du auch Kornblume, Salbei, Pflaume oder Graphit wählen. Der rote Startknopf und die Farben für die Scanqualität bleiben gleich.</p>
+<p><b>Tiefblau.</b> Neue Standardfarbe für die Bedienelemente. Unter „Optionen“ kannst du auch Kornblume, Salbei, Pflaume oder Graphit wählen. Die Wahl ändert nur die Bedienelemente.</p>
 <p><b>Gerade Wände, Boden bei null.</b> Im Raummodus richtet RaumScan die Achsen nach Stopp automatisch aus, wenn genügend Fläche erkannt wurde. Unter „Werkzeuge“ kannst du die Ausrichtung prüfen und eine Wand, den Boden oder die Standfläche eines Objekts antippen.</p>
-<p><b>Farbe im Hauptbild.</b> Über die Palette wählst du Qualität, Tiefe oder Flächen. Nach Stopp füllt das Modell den Editor. Bei geeigneten Farbbildern berechnet die App auch die Fototextur.</p>
+<p><b>Farbe im Hauptbild.</b> Über die drei Punkte wählst du Qualität, Tiefe oder Flächen. Nach Stopp füllt das Modell den Editor. Bei geeigneten Farbbildern berechnet die App auch die Fototextur.</p>
 <p><b>Teilen.</b> Mit „Teilen“ und „USDZ“ öffnest du das iPhone-Teilen-Menü. Über das AR-Symbol kannst du das Modell ansehen.</p>
 <details><summary>Scannen und Punkte verfeinern</summary>
-<p><b>Direkt im Sucher.</b> Qualität, Reichweite, Maske und Punktabstand sind vor dem Start sichtbar. Während der Aufnahme zeigt Orange grobe Messungen, Blau erfasste und Mint bestätigte Bereiche. Das Auge schaltet die Farben um.</p>
+<p><b>Direkt im Sucher.</b> Grobe Messungen erscheinen in hellem Lavendel, bestätigte Bereiche in Violett. Die zeitliche Glättung folgt der gemessenen Oberfläche. Das Auge schaltet die Markierung ein und aus.</p>
 <p><b>Näher herangehen.</b> Beim erneuten Erfassen vergleicht RaumScan die Flächen und korrigiert kleine Versätze. Mehrere bessere Messungen können grobe alte Punkte ersetzen.</p>
-<p><b>Einmal Stopp.</b> Die Punktwolke wird gesichert und das 3D-Modell automatisch berechnet. „Durchblick“ blendet in der Punktvorschau die Rückseiten der Wände aus.</p>
+<p><b>Einmal Stopp.</b> Die Punktwolke wird gesichert. Eine schnelle Vorschau erscheint. „Rückseiten ausblenden“ zeigt die Innenwände der Punktwolke von außen.</p>
 </details>
 <details><summary>Bilder, Kamerafahrt und Sicherungen</summary>
 <p><b>Dunkle Fotos.</b> In „Einzelbilder“ kannst du auf die zugehörige Tiefenkarte wechseln und dort messen. Für Aufnahmen im Dunkelmodus zeigt „Auto“ die Tiefe sofort an. Zum Nachberechnen am Rechner gibt es 16-Bit-PNGs mit Farbe, Kameraposition und Kalibrierung.</p>
@@ -301,7 +305,7 @@ details{scroll-margin:14px}
 <p><b>Gefälle und Wände prüfen.</b> Vergleiche Boden, Decke oder eine durch drei Punkte bestimmte Fläche mit der Waagerechten, dem Lot oder einer angepassten Ebene. Exportiere die Farbkarte als PDF, die Messwerte als CSV oder die farbigen Punkte als E57.</p>
 </details>
 <details><summary>Standscan und Farbdruck</summary>
-<p><b>Standscan im Dunkeln.</b> Oben „LiDAR S/W“ und unter „Maske“ die Option „Raum“ wählen, dann „Standscan“ einschalten. Tippe auf den roten Knopf. Drehe das iPhone langsam um die Kamera, am besten auf einem Stativ. Die Anzeige zählt die erfassten Richtungen. Wenn du gehst, lass den Standscan ausgeschaltet.</p>
+<p><b>Standscan im Dunkeln.</b> Unter „Optionen“ die Kamera „LiDAR S/W“ und unter „Maske“ die Option „Raum“ wählen, dann „Standscan“ einschalten. Tippe auf den roten Knopf. Drehe das iPhone langsam um die Kamera, am besten auf einem Stativ. Die Anzeige zählt die erfassten Richtungen. Wenn du gehst, lass den Standscan ausgeschaltet.</p>
 <p><b>Nach einer Unterbrechung.</b> Bring das iPhone zurück zur letzten Position und richte es auf dieselbe Stelle. Sobald der Tiefenabgleich stabil ist, kannst du mit „Weiter“ fortsetzen. Alternativ den vorhandenen Scan sichern.</p>
 <p><b>Feinere Kanten.</b> Im Modus „LiDAR S/W“ findest du unter „Optionen“ die Glättung. „Ohne“ kann Kanten besser erhalten. Bei zu wenigen gültigen Tiefen versucht „Auto“ vor dem Start, die Glättung auszuschalten.</p>
 <p><b>3MF mit Farben.</b> Wähle im 3D-Druck bis zu acht Materialfarben aus der Punktwolke und passe sie an deine Filamente an. STL enthält nur die Form.</p>
