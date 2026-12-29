@@ -526,7 +526,7 @@ struct Editor: View {
             let measures = project.measurements?.count ?? 0
             let slices = project.sections?.count ?? 0
             tool("3D messen","ruler",measures>0 ? "\(measures) gesichert":"Strecke und Fläche") { surveying = true }
-            tool("Grundriss & Schnitt","square.split.2x2",slices>0 ? "\(slices) gesichert":"A4, PNG, DXF") { plan = true }
+            tool("Grundriss & Schnitt","square.split.2x2",slices>0 ? "\(slices) gesichert":"PDF, DXF, IFC4") { plan = true }
             tool("Punkte bearbeiten","eraser","Freistellen und filtern") { cleanup = true }
             tool("3D-Druck","printer","3MF, STL und Sockel") { printSheet = true }
             tool("Scans verbinden","square.on.square","Gemeinsame Marken") { register = true }

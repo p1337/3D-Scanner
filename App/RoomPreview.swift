@@ -98,7 +98,7 @@ struct RoomPreview: UIViewRepresentable {
         camera.camera?.projectionDirection = .vertical
         camera.camera?.usesOrthographicProjection = true
         let d = max(0.1,simd_length(bounds.high-bounds.low))
-        camera.camera?.orthographicScale = Double(d*1.04)
+        camera.camera?.orthographicScale = Double(d*0.61)
         camera.simdPosition = bounds.center+V(0.7,1.05,1.15)*d
         camera.simdLook(at:bounds.center)
         scene.rootNode.addChildNode(camera)

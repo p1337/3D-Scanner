@@ -73,6 +73,9 @@ jobs:
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'controls') }}
         run: bash Scripts/simulator.sh roomModel
         timeout-minutes: 6
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'controls') }}
+        run: bash Scripts/simulator.sh photoMeasure
+        timeout-minutes: 5
       - if: always()
         id: first_upload
         continue-on-error: true

@@ -43,6 +43,7 @@ enum CloudTint: String,CaseIterable {
 /// complete scan once, then leave the user's zoom alone during measurement.
 private final class FittedView: SCNView {
     var fitting: (Bounds,ViewAngle)?
+    var didFit: ((SCNView) -> Void)?
     override func layoutSubviews() {
         super.layoutSubviews()
         guard let (cloud,mode) = fitting,let node = pointOfView,let camera = node.camera,
@@ -70,7 +71,8 @@ private final class FittedView: SCNView {
             let w = mode == .side ? size.z:size.x
             let h = mode == .top ? size.z:size.y
             camera.usesOrthographicProjection = true
-            camera.orthographicScale = Double(max(0.05,max(h,w/ratio)*1.12+pad*0.15))
+            // SceneKit uses half the displayed height as orthographicScale.
+            camera.orthographicScale = Double(max(0.024,max(h,w/ratio)*0.565+pad*0.15))
             let rotation: simd_quatf
             switch mode {
             case .top: rotation = simd_quatf(angle:-.pi/2,axis:V(1,0,0))
@@ -82,6 +84,8 @@ private final class FittedView: SCNView {
             defaultCameraController.interactionMode = .pan
         }
         defaultCameraController.target = SCNVector3(center.x,center.y,center.z)
+        didFit?(self)
+        didFit = nil
         setNeedsDisplay()
     }
 }
@@ -111,6 +115,33 @@ struct Viewer: UIViewRepresentable {
         var closure: Bool?
         init(_ viewer: Viewer) { owner = viewer }
 
+        private func dimension(_ length: Float,at position: V,radius: Float) -> SCNNode {
+            let text = (Double(length).formatted(.number.locale(Locale(identifier:"de_DE")).precision(.fractionLength(3)))+" m") as NSString
+            let font = UIFont.monospacedDigitSystemFont(ofSize:16,weight:.semibold)
+            let attrs: [NSAttributedString.Key:Any] = [.font:font,.foregroundColor:UIColor.white]
+            let size = text.size(withAttributes:attrs)
+            let frame = CGRect(x:0,y:0,width:ceil(size.width)+24,height:32)
+            let image = UIGraphicsImageRenderer(size:frame.size).image { _ in
+                UIColor(white:0.03,alpha:0.92).setFill()
+                UIBezierPath(roundedRect:frame,cornerRadius:14).fill()
+                text.draw(at:CGPoint(x:12,y:(32-size.height)/2),withAttributes:attrs)
+            }
+            let height = CGFloat(radius)*5.5
+            let shape = SCNPlane(width:height*frame.width/frame.height,height:height)
+            let mat = SCNMaterial()
+            mat.diffuse.contents = image
+            mat.lightingModel = .constant
+            mat.isDoubleSided = true
+            mat.readsFromDepthBuffer = false
+            mat.writesToDepthBuffer = false
+            shape.materials = [mat]
+            let node = SCNNode(geometry:shape)
+            node.simdPosition = position
+            node.renderingOrder = 24
+            node.constraints = [SCNBillboardConstraint()]
+            return node
+        }
+
         func draw(_ marks: [V],in view: SCNView) {
             guard marks != current || closure != owner.closedChain else { return }
             closure = owner.closedChain
@@ -121,7 +152,7 @@ struct Viewer: UIViewRepresentable {
             let eye = camera.presentation.simdWorldPosition
             let colors: [UIColor] = [.systemOrange,.systemMint,.systemPink,.systemCyan,.systemYellow,.systemPurple]
             let reference = camera.camera?.usesOrthographicProjection == true ?
-                Float(camera.camera?.orthographicScale ?? 1) : simd_distance(eye,marks[0])
+                2*Float(camera.camera?.orthographicScale ?? 1) : simd_distance(eye,marks[0])
             let radius = max(0.0006,reference*0.007)
             func mark(_ shape: SCNGeometry,_ p: V,_ color: UIColor) -> SCNNode {
                 let m = SCNMaterial()
@@ -156,6 +187,11 @@ struct Viewer: UIViewRepresentable {
                 let node = mark(line,(a+b)*0.5,.white)
                 node.renderingOrder = 18
                 node.simdOrientation = simd_quatf(from:V(0,1,0),to:(b-a)/length)
+                if (owner.closedChain != nil || owner.onReference == nil),edges.count<=8,length>radius*24 {
+                    let label = dimension(length,at:(a+b)*0.5,radius:radius)
+                    scene.rootNode.addChildNode(label)
+                    dots.append(label)
+                }
             }
         }
 
@@ -170,7 +206,7 @@ struct Viewer: UIViewRepresentable {
             let ray = simd_normalize(delta)
             let ortho = camera.camera?.usesOrthographicProjection == true
             let pixel = 4/Float(max(1,view.bounds.height))
-            let radius = ortho ? Float(camera.camera?.orthographicScale ?? 1)*pixel : 0
+            let radius = ortho ? 2*Float(camera.camera?.orthographicScale ?? 1)*pixel : 0
             let nearRadius = min(0.005,max(0.0005,owner.voxel*0.52))
             guard let p = closestPoint(owner.points,start:start,direction:ray,
                                       tolerance:ortho ? 0:pixel,minimumRadius:max(radius,nearRadius)) else {
@@ -213,7 +249,14 @@ struct Viewer: UIViewRepresentable {
         camera.simdLook(at: bounds.center)
         scene.rootNode.addChildNode(camera)
         v.pointOfView = camera
-        if fitView || angle != .free { v.fitting = (bounds,angle) }
+        if fitView || angle != .free {
+            v.fitting = (bounds,angle)
+            v.didFit = { [weak delegate = context.coordinator] view in
+                guard let delegate,let marks=delegate.owner.references,!marks.isEmpty else {return}
+                delegate.current = []
+                delegate.draw(marks,in:view)
+            }
+        }
         v.allowsCameraControl = true
         v.defaultCameraController.target = SCNVector3(bounds.center.x,bounds.center.y,bounds.center.z)
         v.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(PickerDelegate.tap(_:))))

@@ -91,6 +91,7 @@ struct ImageAnalysis {
 }
 
 struct ImageInspector: View {
+    @Binding var project: Project
     let files: [FrameItem]
     @Binding var settings: RebuildSettings
     let remember: ([String]) -> Void
@@ -148,6 +149,11 @@ struct ImageInspector: View {
                         }.font(.caption.monospacedDigit()).foregroundStyle(.mint)
                     }
                 }
+                NavigationLink {
+                    PhotoMeasure(project:$project,files:files,start:index)
+                } label: {
+                    Label("Im Bild messen",systemImage:"ruler").frame(maxWidth:.infinity)
+                }.buttonStyle(.bordered).controlSize(.large)
                 Toggle("Für Berechnung und ZIP nutzen",isOn:Binding(
                     get:{ !settings.skip.contains(item.id) },
                     set:{ if $0 { settings.skip.remove(item.id) } else { settings.skip.insert(item.id) } }

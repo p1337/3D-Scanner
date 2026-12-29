@@ -141,7 +141,7 @@ struct Gallery: View {
                         let use = !settings.skip.contains(item.id)
                         ZStack(alignment:.topTrailing) {
                             NavigationLink {
-                                ImageInspector(files:files,settings:$settings,remember:remember,index:index)
+                                ImageInspector(project:$project,files:files,settings:$settings,remember:remember,index:index)
                             } label: {
                                 Rectangle().fill(.quaternary).aspectRatio(0.75,contentMode:.fit)
                                     .overlay { PhotoView(url:item.photo).scaledToFill() }
@@ -237,6 +237,7 @@ struct Gallery: View {
             } message: { Text(note ?? "") }
             .sheet(item:$share) { Share(url:$0.url) }
             .task {
+                guard files.isEmpty else { return }
                 let snapshot = project
                 do {
                     let all = try await Task.detached(priority:.userInitiated) { try snapshot.frames() }.value

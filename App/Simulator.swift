@@ -142,6 +142,8 @@ struct SimulatorHarness: View {
     @StateObject private var storage = Storage()
     @State private var test: Project?
     @State private var points = [Point]()
+    @State private var photoSurvey = Survey()
+    @State private var photoItems = [FrameItem]()
     @State private var baked: ScanModel?
     @State private var measurement = ""
     @State private var message = "Testdaten werden angelegt"
@@ -171,6 +173,10 @@ struct SimulatorHarness: View {
                 case "print": PrintStudio(points:points,voxel:0.004)
                 case "projects": Library()
                 case "splats": SplatStudio(points:points,project:test)
+                case "photoMeasure":
+                    if !photoItems.isEmpty {
+                        NavigationStack { PhotoMeasure(project:.constant(test),files:photoItems,start:0,initial:photoSurvey) }
+                    }
                 case "photos": Gallery(project:.constant(test))
                 default: NavigationStack { Editor(project:test) }
                 }
@@ -200,12 +206,28 @@ struct SimulatorHarness: View {
                     try room.save()
                     project = room
                 }
-                else if ["practice","cleanup","movie","photoModel","movieFull"].contains(Fixture.mode ?? "") { project = try await Practice.open(reusing:[]) }
+                else if ["practice","cleanup","movie","photoModel","movieFull","photoMeasure"].contains(Fixture.mode ?? "") { project = try await Practice.open(reusing:[]) }
                 else { project = try Fixture.project() }
                 let p = try project.load()
                 points = p
                 test = project
-                if Fixture.mode == "movie" {
+                if Fixture.mode == "photoMeasure" {
+                    let frames = try project.frames()
+                    let frame = try PhotoDepth(frames[0],projectScale:1)
+                    var survey = Survey()
+                    for y in [Float(0.32),0.68] {
+                        var hit: PhotoDepth.Hit?
+                        for dx in [Float(0),0.04,-0.04,0.08,-0.08] {
+                            hit = frame.hit(SIMD2(0.5+dx,y))
+                            if hit != nil { break }
+                        }
+                        guard let point = hit?.point,frame.projection(point) != nil,survey.add(point) else { throw RecordIssue.corrupt }
+                    }
+                    guard survey.total>0.04, survey.total<0.44 else { throw RecordIssue.corrupt }
+                    photoSurvey = survey
+                    photoItems = frames
+                    Fixture.report("Measured two photo taps from real depth records · \(survey.total) m")
+                } else if Fixture.mode == "movie" {
                     let model = try ScanModel(p,voxel:project.voxelSize ?? 0.01)
                     let movie = try await Turntable.write(model:model) { _ in }
                     let directory = Project.root.appendingPathComponent("export")
