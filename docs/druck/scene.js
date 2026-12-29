@@ -106,7 +106,7 @@ class PrintScene {
     const a=Math.sin(this.angle),b=Math.cos(this.angle),e=Math.sin(this.pitch),d=Math.cos(this.pitch);
     const right=[b,0,-a],up=[-a*e,d,-b*e],eye=[a*d,e,b*d];
     const [sx,sy,sz]=this.span,base=m.meta?.diameter;
-    const wide=base?sx:Math.max(sx,sz)*1.055;
+    const wide=base?Math.max(sx,sz,(m.meta.shadow||0)*.001):Math.max(sx,sz)*1.055;
     const scale=.90*Math.min(w/Math.max(.00001,wide),h/Math.max(.00001,sy+.28*sz))*this.zoom;
     const px=this.x*this.pixel,py=this.y*this.pixel;
     const radius=m.order?0:Math.min(14,Math.max(1.7,this.zoom*2.7))*this.pixel;

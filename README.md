@@ -1,6 +1,6 @@
 # RaumScan für iPhone mit LiDAR
 
-[**In Safari installieren**](https://p1337.github.io/3D-Scanner/) · [In Xcode öffnen](#direkt-in-xcode) · [Übungsprojekt laden](https://p1337.github.io/3D-Scanner/demo/Orbit.raumscan) · [Orbit in 3D öffnen](https://p1337.github.io/3D-Scanner/demo/Orbit.usdz) · [Druckmodell berechnen](https://p1337.github.io/3D-Scanner/druck/?scan=orbit) · [3MF mit Sockel](https://p1337.github.io/3D-Scanner/demo/Orbit-Rund.3mf)
+[**In Safari installieren**](https://p1337.github.io/3D-Scanner/) · [In Xcode öffnen](#direkt-in-xcode) · [Übungsprojekt laden](https://p1337.github.io/3D-Scanner/demo/Orbit.raumscan) · [Orbit in 3D öffnen](https://p1337.github.io/3D-Scanner/demo/Orbit.usdz) · [Sockel live anpassen](https://p1337.github.io/3D-Scanner/druck/?scan=orbit&sockel=1&v=6) · [3MF mit Sockel](https://p1337.github.io/3D-Scanner/demo/Orbit-Rund.3mf)
 
 Kostenlose native iPhone-App ab iOS 17. Der Scan, die Bilderkennung, die Modellberechnung und der Export laufen auf dem Gerät. Die App hat kein Abo und keinen Scanserver. Für die Verteilung per Ad-hoc-Profil sind ein Apple-Entwicklerkonto und ein im Profil registriertes Gerät erforderlich. Der Store zeigt die derzeit signierte Version. Im Hauptzweig können bereits neuere Funktionen enthalten sein.
 
@@ -184,16 +184,17 @@ Mit **Grundriss und Schnitt** entsteht ein horizontales oder vertikales Schnittb
 
 ### Vom Einzelobjekt zum Druck
 
-[In Safari selbst berechnen](https://p1337.github.io/3D-Scanner/druck/) · [Mit Orbit testen](https://p1337.github.io/3D-Scanner/druck/?scan=orbit) · [Vier geprüfte Dateien](https://p1337.github.io/3D-Scanner/#druckmodell)
+[In Safari selbst berechnen](https://p1337.github.io/3D-Scanner/druck/) · [Mit Orbit testen](https://p1337.github.io/3D-Scanner/druck/?scan=orbit&sockel=1&v=6) · [Vier geprüfte Dateien](https://p1337.github.io/3D-Scanner/#druckmodell)
 
 1. Das Objekt von allen Seiten erfassen. Boden und Umgebung freistellen und die Standfläche nach unten ausrichten. Beim Drucken bleibt der größte zusammenhängende Körper.
 2. In der App ab 0.28.0 das **Zahnrad rechts neben Berechnen** öffnen. **Löcher schließen** aktiviert das Druckmodell. **Runder Sockel** schließt die Oberfläche automatisch. Beim Abschalten bleibt die Figur geschlossen.
-3. **Motivhöhe** prüfen und bei Bedarf in Millimetern eingeben. Ab 0.29.3 richtet sich der Vorschlag beim ersten Öffnen nach dem sichtbaren Ausschnitt und ist auf 180 mm begrenzt. Der Sockel erhöht das Gesamtmaß um genau 5 mm. Sein Durchmesser ist das 1,5-Fache des Durchmessers des kleinsten Kreises um den Schatten des fertigen Motivs in Draufsicht. Sockel und Figur teilen sich die Kontaktkontur.
-4. **Berechnen** antippen. Das fertige Modell lässt sich drehen und direkt als **3MF** oder **STL** teilen. Der Verlauf merkt sich Ausschnitt, Druckeinstellungen und Farben. Die Messdaten und das Fotomodell behalten ihren Maßstab.
+3. **Motivhöhe** prüfen und bei Bedarf in Millimetern eingeben. Ab 0.29.3 richtet sich der Vorschlag beim ersten Öffnen nach dem sichtbaren Ausschnitt und ist auf 180 mm begrenzt. Die Motivhöhe bleibt beim Ändern des Sockels gleich.
+4. Unter **Größe & Dicke** ab 0.30.0 oder am Sockelsymbol im Browser den runden Sockel direkt am Modell einstellen. **Konturfaktor** bezieht sich auf den kleinsten Kreis um den Schatten in Draufsicht. Die Untergrenze richtet sich nach der Auflagefläche, die Obergrenze ist 2,5×. **Dicke** erhöht das Gesamtmaß um 1 bis 30 mm. Zurücksetzen stellt 1,5× und 5 mm ein. „Ohne Sockel“ entfernt die Scheibe.
+5. **Berechnen** antippen. Das fertige Modell lässt sich drehen und direkt als **3MF** oder **STL** teilen. Der Verlauf merkt sich Ausschnitt, Druckeinstellungen und Farben. Die Messdaten und das Fotomodell behalten ihren Maßstab.
 
 In Safari genügt **Teilen → RaumScan-Projekt teilen → Nur sichtbare Punkte und Farben → In Dateien sichern**. Alternativ funktionieren **Teilen → PLY · RGB** und **PTS · ReCap / Revit** aus RaumScan. Beide enthalten nur Punkte und Farben. Für den ursprünglichen Punktabstand wähle das Projekt. Das Druckwerkzeug akzeptiert auch vollständige Projekte und die kompakte RaumScan-Diagnose als ZIP oder binäres PLY. Es liest nur die ersten zwei Projektblöcke und lädt keine Scans hoch. Die Website verwendet denselben C++-Code für die geschlossene Oberfläche, die Topologieprüfung und beide Dateiformate. Über die Maßangabe lassen sich die Farben des 3MF ändern.
 
-**Querschnitt** zeigt waagerechte Schnitte direkt aus dem Druckmodell. In der App ab 0.29.0 die Maßzeile antippen. Im Web nach dem Antippen der Maße „Querschnitt“ wählen. „Sockel“ liegt auf 2,5 mm und „Kontakt“ auf 5,1 mm. Die gestrichelte Linie markiert den Rand des Sockels. Innenaussparungen zählen bei der Fläche negativ. Das Bild zeigt die Geometrie vor der Wahl von Wandstärke und Füllung im Slicer.
+**Querschnitt** zeigt waagerechte Schnitte direkt aus dem Druckmodell. In der App ab 0.29.0 die Maßzeile antippen. Im Web nach dem Antippen der Maße „Querschnitt“ wählen. „Sockel“ schneidet auf halber Sockelhöhe, „Kontakt“ 0,1 mm über der Auflagefläche. Die gestrichelte Linie markiert den Rand des Sockels. Innenaussparungen zählen bei der Fläche negativ. Das Bild zeigt die Geometrie vor der Wahl von Wandstärke und Füllung im Slicer.
 
 Bei **Orbit** im Slicer **Stützmaterial** aktivieren. In PrusaSlicer 2.9.2 wurden beide 3MF und beide STL als jeweils ein geschlossener Körper erkannt. Mit 0,2 mm Schichthöhe und 0,4-mm-Düse warnt der Slicer bei deaktivierten Stützen vor langen Brücken und Überhängen. Mit automatischen Stützen ergaben STL und 3MF die gleichen Schichthöhen, jeweils bis 110 mm ohne Sockel und 115 mm mit Sockel. Auch bei sechs weiteren LiDAR-Objekten ließen sich alle 24 Dateien mit automatischen Stützen ohne Warnung in Druckbahnen umwandeln. Für große Objekte wurde eine virtuelle Druckfläche von 640 × 640 mm verwendet. Es wurde kein physischer Testdruck durchgeführt.
 

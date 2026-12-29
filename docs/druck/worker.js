@@ -1,7 +1,7 @@
 'use strict';
 // A single calculation owns this worker, the Emscripten memory and MEMFS.
 // Closing it on cancel also frees the mesh without waiting for reconstruction.
-importScripts('../ansicht/diagnose.js?v=4','../ansicht/reader.js?v=2','print-engine.js?v=4');
+importScripts('../ansicht/diagnose.js?v=4','../ansicht/reader.js?v=2','print-engine.js?v=6');
 let target=null;
 let prints=null;
 
@@ -27,14 +27,18 @@ function build(engine,cloud,plan) {
         if(rgb)bytes[rgb+i*3+j]=Math.round(255*points[i*6+j+3]);
       }
     }
-    ptr=engine._rsWebBuild(xyz,rgb,used,pitch,plan.height,+plan.stand,plan.detail,plan.bridge,plan.colors);
+    ptr=engine._rsWebBuild(xyz,rgb,used,pitch,plan.height,+plan.stand,plan.detail,plan.bridge,plan.colors,plan.factor,plan.thickness);
   } finally {engine._free(xyz); if(rgb)engine._free(rgb);}
   requireValue(ptr,'Kein geschlossener Körper. Motiv enger zuschneiden, weitere Seiten scannen oder den Lückenschluss erhöhen.');
   const p=ptr>>>2,u=engine.HEAPU32,f=engine.HEAPF32,b=engine.HEAPU8;
   const [vertex,indices,n,k,labels,rgbOut,count,base]=u.subarray(p,p+8);
   const [width,depth,height,diameter,volume,retained]=f.subarray(p+8,p+14);
+  const shadow=f[p+14],minimum=f[p+15],rimStart=u[p+16];
+  const thickness=plan.stand?plan.thickness:0;
+  if(plan.stand)requireValue(shadow>0 && minimum>0 && rimStart>0 && rimStart<n-3 &&
+    Math.abs(diameter-Math.max(shadow*plan.factor,minimum))<.025);
   requireValue(n>3 && k>=12 && k%3===0 && k<=3150000 && count<=8 &&
-    Math.abs(height-plan.height-(plan.stand?5:0))<.051 && (diameter>0)===plan.stand && volume>0);
+    Math.abs(height-plan.height-thickness)<.051 && (diameter>0)===plan.stand && volume>0);
   const vertices=new Float32Array(6*n);
   for(let i=0;i<n;i++) {
     const from=(vertex>>>2)+i*10;
@@ -63,7 +67,7 @@ function build(engine,cloud,plan) {
   }
   prints={count,triangles:k/3};
   postMessage({type:'mesh',vertices,order,sizes,colors,meta:{
-    width,depth,height,diameter,volume,retained,triangles:k/3,used,base:base|0,materials:count}},
+    width,depth,height,diameter,volume,retained,shadow,minimum,rimStart,thickness,triangles:k/3,used,base:base|0,materials:count}},
     [vertices.buffer,order.buffer,sizes.buffer,colors.buffer]);
 }
 function write(engine,kind,swatches) {
@@ -116,8 +120,9 @@ self.onmessage=async({data})=>{
         center:cloud.focus},[cloud.points.buffer]);
       return;
     }
-    target=await createPrintEngine({locateFile:name=>new URL(name+'?v=4',self.location.href).href});
+    target=await createPrintEngine({locateFile:name=>new URL(name+'?v=6',self.location.href).href});
     build(target,cloud,data.plan);
+    if(data.type==='preview')return;
     write(target,'3mf');
     write(target,'stl');
   } catch(e) {

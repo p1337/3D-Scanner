@@ -16,9 +16,10 @@ struct Preview {
     const uint8_t* rgb;
     int32_t count, base;
     float width,depth,height,diameter,volume,retained;
+    RSStandInfo stand;
 };
 Preview preview{};
-static_assert(sizeof(Preview)==56 && sizeof(RSVertex)==40 && offsetof(Preview,width)==32);
+static_assert(sizeof(Preview)==72 && offsetof(Preview,stand)==56 && sizeof(RSVertex)==40 && offsetof(Preview,width)==32);
 }
 
 extern "C" {
@@ -36,10 +37,12 @@ void rsWebRelease() {
 }
 
 const Preview* rsWebBuild(const float* xyz,const uint8_t* rgb,int32_t count,float pitch,
-                          float height,int32_t base,int32_t detail,int32_t bridge,int32_t colors) {
+                          float height,int32_t base,int32_t detail,int32_t bridge,int32_t colors,
+                          float factor,float thickness) {
     rsWebRelease();
-    RSPrintPlan plan{height,5,0,base?3:0,detail,bridge};
-    result=colors ? rsPrintableRGB(xyz,rgb,count,pitch,plan,colors):rsPrintable(xyz,count,pitch,plan);
+    RSPrintPlan plan{height,thickness,0,base?3:0,detail,bridge};
+    if(base)result=rsPrintableFitted(xyz,rgb,count,pitch,plan,colors,factor);
+    else result=colors ? rsPrintableRGB(xyz,rgb,count,pitch,plan,colors):rsPrintable(xyz,count,pitch,plan);
     const auto& mesh=result.surface;
     auto palette=rsPrintColors(result);
     if(!result.closed || !mesh.owner || !(result.volumeCM3>0) ||
@@ -50,7 +53,7 @@ const Preview* rsWebBuild(const float* xyz,const uint8_t* rgb,int32_t count,floa
     preview={mesh.vertices,mesh.indices,mesh.vertexCount,mesh.indexCount,
              palette.face,palette.rgb,palette.count,palette.base,
              result.widthMM,result.depthMM,result.heightMM,result.baseWidthMM,
-             result.volumeCM3,result.retainedFraction};
+             result.volumeCM3,result.retainedFraction,rsPrintStandInfo(result)};
     return &preview;
 }
 int32_t rsWebExport(int32_t is3mf,const uint8_t* colors,int32_t n) {
