@@ -76,7 +76,8 @@ extension MeshRecipe {
     /// If geometry is supplied, continue at the last applied step. Never
     /// overwrite its atlas. There is only one camera bake after all edits.
     func calculate(points:[Point], project:Project, startingWith input:ScanModel?=nil,
-                   completed:Int=0, progress:@escaping (String,Double)->Void) throws -> ProcessedMesh {
+                   completed:Int=0, onGeometry:((ScanModel)->Void)?=nil,
+                   progress:@escaping (String,Double)->Void) throws -> ProcessedMesh {
         try Task.checkCancellation()
         guard valid, (0...steps.count).contains(completed),completed==0 || input != nil else {
             throw SurfaceEditIssue.noResult
@@ -108,6 +109,10 @@ extension MeshRecipe {
             model=try ScanModel(editing:model,step:step) {p in progress(label,(start+p)/total)}
             try Task.checkCancellation()
         }
+        // The intermediate mesh stays immutable. It can already be turned
+        // in the viewer while another worker builds a new textured mesh.
+        try Task.checkCancellation()
+        onGeometry?(model)
         var actual=self
         var hint:String?
         if photos>0 {

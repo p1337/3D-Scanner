@@ -55,6 +55,7 @@ enum CloudTint: String,CaseIterable {
 /// complete scan once, then leave the user's zoom alone during measurement.
 private final class FittedView: SCNView {
     var fitting: (Bounds,ViewAngle)?
+    var immersive=false
     var didFit: ((SCNView) -> Void)?
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -62,6 +63,7 @@ private final class FittedView: SCNView {
               bounds.width>1,bounds.height>1 else { return }
         fitting = nil
         let ratio = Float(bounds.width/bounds.height)
+        let verticalFit=immersive ? min(1.70,Float(bounds.height/max(220,bounds.height-330))):1
         let size = cloud.high-cloud.low
         let diagonal = max(0.06,simd_length(size))
         let center = cloud.center
@@ -76,7 +78,7 @@ private final class FittedView: SCNView {
             let sinT = cosT*tilt
             let h = size.y*cosT+size.z*sinT
             let far = (size.z*cosT+size.y*sinT)/2
-            let distance = max(0.05,far+max(h,size.x/ratio)*0.56/tanHalf+diagonal*0.035)
+            let distance = max(0.05,far+max(h*verticalFit,size.x/ratio)*0.56/tanHalf+diagonal*0.035)
             node.simdPosition = center+V(0,distance*sinT,distance*cosT)
             node.simdLook(at:center)
         } else {
@@ -133,6 +135,7 @@ struct Viewer: UIViewRepresentable {
     var clip:ClipInteraction?
     var placement:Placement?
     var frameRequest:Int=0
+    var immersive=false
     private var frameBounds:Bounds {placement?.envelope(bounds) ?? bounds}
     private func cloudGeometry() -> SCNGeometry {
         let value=geometry(style.display(points,bounds:bounds),voxel:voxel*pointScale,
@@ -270,6 +273,7 @@ struct Viewer: UIViewRepresentable {
     }
     func makeUIView(context: Context) -> SCNView {
         let v = FittedView()
+        v.immersive=immersive
         v.backgroundColor = UIColor(white: 0.06, alpha: 1)
         let scene = SCNScene()
         v.scene = scene

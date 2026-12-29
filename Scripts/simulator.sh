@@ -45,14 +45,17 @@ fi
 root="$(cat "$RUNNER_TEMP/documents")"
 bundle=de.p1337.raumscan
 mode="$1"
-rm -f "$root/error.txt" "$root/$mode.ready"
+rm -f "$root/error.txt" "$root/$mode.ready" "$root/fine.rendered"
 xcrun simctl launch --terminate-running-process "$device" "$bundle" "--rs-test-$mode"
     attempts=75
     if [[ "$mode" == placement || "$mode" == advanced || "$mode" == rangePanel || "$mode" == sensorOptions || "$mode" == movie || "$mode" == photoModel ]]; then attempts=180; fi
-    if [[ "$mode" == modelFallback || "$mode" == fullModel || "$mode" == darkScan || "$mode" == vision || "$mode" == privacy || "$mode" == colorPrint || "$mode" == pivot || "$mode" == liveColor || "$mode" == cutout || "$mode" == metric || "$mode" == finish || "$mode" == axes || "$mode" == quickResult || "$mode" == processing ]]; then attempts=305; fi
+    if [[ "$mode" == firstModel || "$mode" == focus || "$mode" == toolDrawer || "$mode" == modelFallback || "$mode" == fullModel || "$mode" == darkScan || "$mode" == vision || "$mode" == privacy || "$mode" == colorPrint || "$mode" == pivot || "$mode" == liveColor || "$mode" == cutout || "$mode" == metric || "$mode" == finish || "$mode" == axes || "$mode" == quickResult || "$mode" == processing ]]; then attempts=305; fi
     if [[ "$mode" == movieFull || "$mode" == flight ]]; then attempts=1140; fi
     if [[ "$mode" == studio ]]; then attempts=1500; fi
     for ((poll=0;poll<attempts;poll++)); do
+        if [[ "$mode" == fullModel ]] && test -f "$root/fine.rendered" && ! test -f "QA/fine.png"; then
+            xcrun simctl io "$device" screenshot "QA/fine.png"
+        fi
         if test -f "$root/$mode.ready" || test -f "$root/error.txt"; then break; fi
         sleep 1
     done

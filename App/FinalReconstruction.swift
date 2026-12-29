@@ -41,7 +41,7 @@ enum FinalReconstruction {
     }
 
     static func build(_ project:Project,points:[Point],paint:Bool,
-                      progress:@escaping (String,Double)->Void) throws -> ProcessedMesh {
+                      onGeometry:((ScanModel)->Void)?=nil,progress:@escaping (String,Double)->Void) throws -> ProcessedMesh {
         guard points.count>=3 else {throw ModelError.noSurface}
         let canFuse=project.cleanedGeometry != true && project.usedFrameCount>=2
         let photoLimit=paint && project.usedFrameCount>0 ? 64:0
@@ -62,7 +62,7 @@ enum FinalReconstruction {
         try Task.checkCancellation()
         let plan=MeshRecipe(fusion:source != nil,steps:edits,photos:photoLimit)
         let offset=canFuse ? 0.46:0.0
-        return try plan.calculate(points:points,project:project,startingWith:source) {name,p in
+        return try plan.calculate(points:points,project:project,startingWith:source,onGeometry:onGeometry) {name,p in
             progress(name,offset+(0.97-offset)*p)
         }
     }

@@ -91,6 +91,7 @@ struct Capture: View {
     }
     @AppStorage("objectRadius") private var radius = 1.0
     @AppStorage("autoPhotoTexture") private var autoPhotoTexture=true
+    @AppStorage("finishAfterStop") private var finishAfterStop=false
     @AppStorage("alignRoomAxes") private var alignRoom=true
     @AppStorage("roomMode") private var room = true
     @AppStorage("personMask") private var person=false
@@ -345,7 +346,8 @@ struct Capture: View {
                     Text("Im Dunkeln zeigt „Automatisch“ die Tiefe in Graustufen. „LiDAR S/W“ nutzt den Tiefensensor direkt. Langsam an Kanten entlang bewegen. Eine einzelne glatte Fläche gibt zu wenig Halt.").font(.footnote)
                 }
                 Section {
-                    Toggle("Fototextur nach Stopp",isOn:$autoPhotoTexture)
+                    Toggle("Nach Stopp vollständig berechnen",isOn:$finishAfterStop)
+                    Toggle("Fototextur beim Berechnen",isOn:$autoPhotoTexture)
                         .disabled(scanner.direct)
                     Picker("Bilder pro Sekunde",selection:$frequency) {
                         Text("Manuell").tag(0)
@@ -481,8 +483,11 @@ struct Editor: View {
     @State private var surface: ScanModel?
     @State private var viewingMesh = false
     @AppStorage("autoPhotoTexture") private var autoPhotoTexture=true
+    @AppStorage("finishAfterStop") private var finishAfterStop=false
     @State private var showTools=false
     @State private var movieProgress: Double?
+    @State private var focus=false
+    @State private var intermediate:ScanModel?
     @State private var makingPreview=false
     @State private var queuedModel=false
     @State private var calculating=false
@@ -521,6 +526,7 @@ struct Editor: View {
     }
     func update() {
         surface = nil
+        intermediate=nil
         retained = false
         viewingMesh = false
         measurement = "Zwei Punkte für den Abstand antippen"
@@ -528,7 +534,7 @@ struct Editor: View {
         revision = UUID()
         note = ""
     }
-    func export(_ format: ScanExport, afterScan:Bool=false) {
+    func export(_ format: ScanExport) {
         guard !busy && !visible.isEmpty else { return }
         busy = true
         note = ""
@@ -593,21 +599,11 @@ struct Editor: View {
                         }
                         #endif
                         viewingMesh = true
-                        if afterScan && !queuedModel && snapshot.meshRecipe==nil && autoPhotoTexture && snapshot.usedFrameCount>0 && model.photoCount==0 {
-                            // Make the fast surface interactive immediately. A
-                            // missing RGB image must never invalidate a scan.
-                            do {try await texture(model,snapshot)}
-                            catch PhotoPaintError.noRGB {}
-                            catch PhotoPaintError.noCoverage {}
-                            catch is CancellationError {note="Modell mit Punktfarben behalten"}
-                            catch {note="Punktfarben behalten · "+error.localizedDescription}
-                        }
                         #if targetEnvironment(simulator) && DEBUG
-                        if Fixture.mode=="quickResult" {
-                            guard let surface,surface.photoCount>0,retained else {
-                                throw RecordIssue.corrupt
-                            }
-                            Fixture.report("One stop · \(snapshot.count) points · \(surface.triangles) faces · \(surface.photoCount) photos baked · \(surface.photoCoverage) % · reloadable")
+                        if Fixture.mode=="firstModel" || Fixture.mode=="toolDrawer" {
+                            guard surface != nil,retained,project.meshRecipe==nil else {throw RecordIssue.corrupt}
+                            if Fixture.mode=="toolDrawer" {showTools=true}
+                            Fixture.report("Fast surface · \(model.triangles) triangles · ready for primary action")
                         }
                         #endif
                         return
@@ -669,7 +665,7 @@ struct Editor: View {
             catch {
                 note = error.localizedDescription
                 #if targetEnvironment(simulator) && DEBUG
-                if ["finish","quickResult"].contains(Fixture.mode ?? "") {Fixture.report(note,error:true)}
+                if ["finish","quickResult","firstModel","toolDrawer","fullModel","focus"].contains(Fixture.mode ?? "") {Fixture.report(note,error:true)}
                 #endif
             }
         }
@@ -682,21 +678,27 @@ struct Editor: View {
         if busy {
             guard makingPreview else {return}
             queuedModel=true
-            if activity=="Fototextur" {operation?.cancel()}
             return
         }
         let doc=project,data=visible,paint=autoPhotoTexture
+        let fast=surface
         let token=UUID()
         calculationID=token
         busy=true
         calculating=true
         showTools=false
+        focus=false
+        intermediate=nil
+        showQuality=false
+        viewingMesh=fast != nil
         note=""
-        activity="Modell vorbereiten"
+        activity="Oberfläche vorbereiten"
         movieProgress=0
         operation=Task { @MainActor in
             defer {
                 committingModel=false
+                intermediate=nil
+                if surface==nil {viewingMesh=false}
                 calculating=false
                 busy=false
                 operation=nil
@@ -704,7 +706,30 @@ struct Editor: View {
             }
             do {
                 let worker=Task.detached(priority:.userInitiated) {
-                    try FinalReconstruction.build(doc,points:data,paint:paint) { label,p in
+                    if fast==nil {
+                        do {
+                            let preview=try ScanModel(data,voxel:doc.voxelSize ?? 0.01)
+                            try Task.checkCancellation()
+                            Task { @MainActor in
+                                guard calculating,calculationID==token,project.id==doc.id,intermediate==nil else {return}
+                                intermediate=preview
+                                viewingMesh=true
+                            }
+                        } catch ModelError.noSurface {}
+                    }
+                    return try FinalReconstruction.build(doc,points:data,paint:paint,onGeometry:{ geometry in
+                        Task { @MainActor in
+                            guard calculating,calculationID==token,project.id==doc.id,!committingModel else {return}
+                            intermediate=geometry
+                            viewingMesh=true
+                            #if targetEnvironment(simulator) && DEBUG
+                            if Fixture.mode=="fullModel" {
+                                let marker=Project.root.appendingPathComponent("fine.rendered")
+                                try? Data("fine geometry".utf8).write(to:marker,options:.atomic)
+                            }
+                            #endif
+                        }
+                    }) { label,p in
                         Task { @MainActor in
                             guard calculating,calculationID==token,project.id==doc.id,p>=(movieProgress ?? 0) else {return}
                             activity=label
@@ -716,6 +741,8 @@ struct Editor: View {
                 try Task.checkCancellation()
                 guard doc.id==project.id else {throw CancellationError()}
                 committingModel=true
+                intermediate=result.model
+                viewingMesh=true
                 activity="Modell sichern"
                 movieProgress=0.98
                 var changed=doc
@@ -734,9 +761,10 @@ struct Editor: View {
                 note=kept ? "":"Die Berechnung ist gespeichert. Bei Bedarf wird das Modell neu aufgebaut."
                 if storage.automatic {storage.backup(saved)}
                 #if targetEnvironment(simulator) && DEBUG
-                if Fixture.mode=="fullModel" {
+                if ["fullModel","quickResult","focus"].contains(Fixture.mode ?? "") {
                     guard kept,let restored=ScanModel.restore(saved,points:data),restored.triangles==result.model.triangles,
                           restored.photoCount>0,restored.fusedViews>1 else {throw RecordIssue.corrupt}
+                    if Fixture.mode=="focus" {focus=true}
                     Fixture.report("One button · \(restored.fusedViews) depth views · \(restored.triangles) faces · \(restored.photoCount) photos · saved")
                 }
                 #endif
@@ -745,7 +773,7 @@ struct Editor: View {
             } catch {
                 note=error.localizedDescription
                 #if targetEnvironment(simulator) && DEBUG
-                if Fixture.mode=="fullModel" {Fixture.report(note,error:true)}
+                if ["fullModel","quickResult","focus"].contains(Fixture.mode ?? "") {Fixture.report(note,error:true)}
                 #endif
             }
         }
@@ -756,7 +784,8 @@ struct Editor: View {
         let title=ready ? "3D-Modell anzeigen":"3D-Modell berechnen"
         return Button {
             if ready {
-                if viewingMesh {export(.ar)} else {viewingMesh=true}
+                viewingMesh=true
+                focus=true
             } else if project.meshRecipe != nil {export(.preview)}
             else {calculateModel()}
         } label:{
@@ -775,35 +804,28 @@ struct Editor: View {
         .accessibilityHint(ready ? "Zeigt das gespeicherte Modell.":"Verbindet zuverlässige Tiefenbilder, glättet und speichert das Ergebnis.")
     }
 
-    @MainActor private func texture(_ model:ScanModel,_ snapshot:Project) async throws {
-        activity="Fototextur"
-        movieProgress=0
-        let work=Task.detached(priority:.userInitiated) {
-            let painted=try ScanModel(painting:model,project:snapshot) { value in
-                Task { @MainActor in
-                    if busy && project.id==snapshot.id {movieProgress=value}
-                }
+    private var displayed:ScanModel? {viewingMesh ? (intermediate ?? surface):nil}
+
+    private var displayMode:some View {
+        Menu {
+            Button {viewingMesh=false;showQuality=false} label:{Label("Punktwolke",systemImage:"circle.grid.3x3")}
+            Button {export(.preview)} label:{Label(project.meshRecipe == nil ? "Schnelle Oberfläche":"3D-Modell",systemImage:"cube")}
+            Button {splats=true} label:{Label("Gaussian Splatting",systemImage:"sparkles")}
+            if !viewingMesh {
+                Divider()
+                Toggle("Rückseiten ausblenden",isOn:$hideBacks)
+                if project.hasViewData==true {Toggle("Messqualität anzeigen",isOn:$showQuality)}
             }
-            try Task.checkCancellation()
-            return (painted,painted.remember(snapshot))
-        }
-        let result=try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
-        try Task.checkCancellation()
-        guard snapshot.id==project.id else {throw CancellationError()}
-        surface=result.0
-        retained=result.1
-        viewingMesh=true
-    }
-    private var displayMode: some View {
-        Picker("Ansicht",selection: Binding(get: { viewingMesh ? 1 : 0 }, set: { mode in
-            if mode==2 { splats = true }
-            else if mode==1 { export(.preview) }
-            else { viewingMesh = false }
-        })) {
-            Text("Punktwolke").tag(0)
-            Text(project.meshRecipe == nil ? "Vorschau":"3D-Modell").tag(1)
-            Text("Splats").tag(2)
-        }.pickerStyle(.segmented)
+        } label:{
+            let title=viewingMesh ? (project.meshRecipe==nil ? "Vorschau":"3D-Modell"):"Punktwolke"
+            HStack(spacing:7) {
+                Image(systemName:viewingMesh ? "cube":"circle.grid.3x3")
+                Text(title)
+                Image(systemName:"chevron.down").font(.caption2.weight(.bold))
+            }.font(.subheadline.weight(.semibold))
+             .foregroundStyle(.white).padding(.horizontal,13).frame(height:44)
+             .background(.black.opacity(0.65),in:Capsule())
+        }.accessibilityLabel("Ansicht wählen")
     }
 
     @ViewBuilder private func meshInfo(_ model: ScanModel) -> some View {
@@ -906,54 +928,59 @@ struct Editor: View {
         }
     }
 
-    private var sceneCard: some View {
-        Viewer(points:visible,bounds:project.crop,model:viewingMesh ? surface:nil,
+    private var sceneCard:some View {
+        // A single, full-size scene. Draw the controls over the geometry so
+        // changes of tools or processing stage never recreate the camera.
+        Viewer(points:visible,bounds:project.crop,model:displayed,
                measurement:$measurement,voxel:project.voxelSize ?? 0.01,
-               style:showQuality ? .coverage:.original,fitView:true,hideBacks:hideBacks)
+               style:showQuality ? .coverage:.original,fitView:true,hideBacks:hideBacks,immersive:true)
             .id(revision)
-            .frame(maxWidth:.infinity,maxHeight:.infinity).clipShape(RoundedRectangle(cornerRadius:20))
-            .overlay(alignment:.topLeading) {
-                if !viewingMesh {
-                    Button {hideBacks.toggle()} label:{
-                        Label(hideBacks ? "Durchblick":"Alle Seiten",systemImage:hideBacks ? "cube.transparent":"cube")
-                            .font(.caption.bold()).padding(.horizontal,12).frame(height:44)
-                            .foregroundStyle(hideBacks ? Color.accentColor:Color.white)
-                            .background(.black.opacity(0.72),in:Capsule())
-                    }.padding(10).accessibilityLabel(hideBacks ? "Beide Wandseiten zeigen":"Rückseiten ausblenden")
-                }
+            .frame(maxWidth:.infinity,maxHeight:.infinity)
+            .ignoresSafeArea()
+            .accessibilityIdentifier("model.canvas")
+    }
+    private func roundButton(_ symbol:String,_ label:String,action:@escaping ()->Void) -> some View {
+        Button(action:action) {
+            Image(systemName:symbol).font(.body.weight(.medium))
+                .frame(width:44,height:44).background(.black.opacity(0.65),in:Circle())
+        }.foregroundStyle(.white).accessibilityLabel(label)
+    }
+    private var topControls:some View {
+        HStack(spacing:8) {
+            if !focus {
+                displayMode
+                Spacer()
+                roundButton("arkit","USDZ in AR ansehen") {export(.ar)}
+            } else {Spacer()}
+            roundButton(focus ? "arrow.down.right.and.arrow.up.left":"arrow.up.left.and.arrow.down.right",
+                        focus ? "Bedienelemente einblenden":"Modell ohne Bedienelemente") {
+                focus.toggle()
             }
-            .overlay(alignment:.bottomTrailing) {
-                if project.hasViewData==true && !viewingMesh {
-                    Button {showQuality.toggle()} label:{
-                        Label(showQuality ? "Original":"Qualität",systemImage:"circle.lefthalf.filled")
-                            .font(.caption.bold()).padding(.horizontal,12).frame(height:40)
-                            .foregroundStyle(.white).background(.black.opacity(0.7),in:Capsule())
-                    }.padding(8)
-                }
+        }
+    }
+    private var statusHint:some View {
+        Group {
+            if !note.isEmpty {
+                Text(note).font(.footnote.weight(.medium)).foregroundStyle(.orange).lineLimit(3)
+            } else if measurement != "Zwei Punkte für den Abstand antippen" {
+                Text(measurement).font(.footnote.monospacedDigit()).foregroundStyle(Color.accentColor)
+            } else if showQuality && !viewingMesh {
+                CoverageKey()
+            } else {
+                Text(displayed.map {"\($0.triangles.formatted()) Dreiecke"} ?? "\(visible.count.formatted()) Punkte")
+                    .font(.caption.monospacedDigit().weight(.medium)).foregroundStyle(.white.opacity(0.87))
             }
-            .overlay(alignment:.topTrailing) {
-                if !busy {
-                    Button { export(.ar) } label: {
-                        Image(systemName:"arkit").font(.title3.bold())
-                            .frame(width:44,height:44).background(.black.opacity(0.58),in:Circle())
-                    }.foregroundStyle(.white).padding(10).accessibilityLabel("USDZ in AR ansehen")
-                }
-            }
-            .overlay(alignment:.bottomLeading) {
-                Text(viewingMesh && surface != nil ? "\(surface?.triangles.formatted() ?? "") Dreiecke":"\(visible.count.formatted()) Punkte")
-                    .font(.caption.monospacedDigit().weight(.medium))
-                    .padding(.horizontal,11).padding(.vertical,7)
-                    .background(.black.opacity(0.62),in:Capsule()).padding(10).allowsHitTesting(false)
-            }
+        }.multilineTextAlignment(.center).padding(.horizontal,12).padding(.vertical,6)
+            .background(.black.opacity(0.64),in:Capsule()).allowsHitTesting(false)
     }
 
     private func actionTile(_ title:String,_ symbol:String,highlight:Bool=false) -> some View {
-        VStack(spacing:6) {
-            Image(systemName:symbol).font(.system(size:20,weight:.medium)).frame(height:24)
-            Text(title).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.72)
-        }.frame(maxWidth:.infinity,minHeight:65)
+        VStack(spacing:4) {
+            Image(systemName:symbol).font(.system(size:18,weight:.medium)).frame(height:21)
+            Text(title).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.72)
+        }.frame(maxWidth:.infinity,minHeight:51)
             .foregroundStyle(Color.white)
-            .background(highlight ? palette.fill:Color.white.opacity(0.085),in:RoundedRectangle(cornerRadius:17))
+            .background(highlight ? palette.fill:Color(white:0.14).opacity(0.93),in:RoundedRectangle(cornerRadius:17))
             .contentShape(Rectangle())
     }
     private var primaryActions:some View {
@@ -1087,38 +1114,63 @@ struct Editor: View {
                 Button {queuedModel=false;operation?.cancel()} label:{Image(systemName:"xmark.circle.fill").font(.title2).frame(width:44,height:44)}
                     .accessibilityLabel("Abbrechen")
             }
-        }.padding(.horizontal,15).frame(minHeight:65)
-            .background(calculating || queuedModel ? palette.fill:Color.white.opacity(0.085),in:RoundedRectangle(cornerRadius:16))
+        }.padding(.horizontal,13).frame(minHeight:54)
+            .background(calculating || queuedModel ? palette.fill.opacity(0.94):Color(white:0.14).opacity(0.96),in:RoundedRectangle(cornerRadius:16))
+    }
+    private func drawer(_ height:CGFloat) -> some View {
+        VStack(spacing:0) {
+            HStack {
+                Text("Werkzeuge").font(.headline)
+                Spacer()
+                Button {showTools=false} label:{
+                    Image(systemName:"xmark.circle.fill").font(.title2).frame(width:44,height:44)
+                }.accessibilityLabel("Werkzeuge schließen")
+            }.padding(.leading,8)
+            details.disabled(busy || storage.working)
+        }.padding(.horizontal,8).frame(height:min(540,height*0.60))
+            .background(.regularMaterial,in:RoundedRectangle(cornerRadius:21))
+    }
+    private func controls(_ height:CGFloat) -> some View {
+        VStack(spacing:8) {
+            if !busy && !showTools {topControls}
+            Spacer(minLength:0)
+            if busy {
+                if makingPreview && !queuedModel {modelButton}
+                progressStrip
+            } else if showTools {
+                drawer(height)
+            } else if !focus {
+                statusHint
+                modelButton
+                primaryActions
+            }
+        }.padding(.horizontal,12).padding(.vertical,7)
     }
     private var canvas:some View {
         GeometryReader { geo in
-            VStack(spacing:10) {
+            ZStack {
                 if loading {
-                    ProgressView("Projekt öffnen …").frame(maxWidth:.infinity,maxHeight:.infinity)
+                    ProgressView("Projekt öffnen …")
                 } else if visible.isEmpty {
                     if points.isEmpty {
                         ContentUnavailableView("Keine Punkte",systemImage:"cube.transparent")
                     } else {details}
                 } else {
-                    displayMode.disabled(busy)
-                    sceneCard.frame(height:showTools ? max(150,geo.size.height*0.34):nil)
-                    if showQuality && !viewingMesh {CoverageKey()}
-                    if !note.isEmpty {
-                        Text(note).font(.footnote).foregroundStyle(.orange).lineLimit(3).multilineTextAlignment(.center)
-                    } else if measurement != "Zwei Punkte für den Abstand antippen" {
-                        Text(measurement).font(.footnote.monospacedDigit()).foregroundStyle(Color.accentColor)
+                    sceneCard
+                    if showTools && !busy {
+                        Color.black.opacity(0.08).ignoresSafeArea().contentShape(Rectangle())
+                            .onTapGesture {showTools=false}
                     }
-                    if !showTools && (!busy || (makingPreview && !queuedModel)) {modelButton}
-                    if showTools {details.disabled(busy || storage.working)}
-                    if busy {progressStrip}
-                    else {primaryActions}
+                    controls(geo.size.height)
                 }
-            }.frame(maxWidth:.infinity,maxHeight:.infinity).padding(.horizontal,12).padding(.bottom,8)
-        }
+            }.frame(maxWidth:.infinity,maxHeight:.infinity)
+        }.background(Color(white:0.06).ignoresSafeArea())
     }
 
     var body: some View {
         canvas.navigationTitle(project.name).navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden,for:.navigationBar)
+        .toolbar(focus || calculating || queuedModel ? .hidden:.visible,for:.navigationBar)
         .toolbar {
             Button("Umbenennen",systemImage:"pencil") {
                 newName = project.name
@@ -1147,6 +1199,9 @@ struct Editor: View {
             guard loadedID != project.id else { return }
             let input = project
             showTools=false
+            focus=false
+            queuedModel=false
+            intermediate=nil
             loading = true
             visible = []
             points = []
@@ -1170,10 +1225,11 @@ struct Editor: View {
                 }
                 if (buildMesh || input.meshRecipe != nil) && !visible.isEmpty && surface==nil {
                     buildMesh=false
-                    export(.preview,afterScan:true)
+                    export(.preview)
                     #if targetEnvironment(simulator) && DEBUG
-                    if Fixture.mode=="fullModel" {calculateModel()}
+                    if ["fullModel","quickResult","focus"].contains(Fixture.mode ?? "") {calculateModel()}
                     #endif
+                    if finishAfterStop && input.meshRecipe==nil {calculateModel()}
                 }
             } catch { note = error.localizedDescription }
             loading = false

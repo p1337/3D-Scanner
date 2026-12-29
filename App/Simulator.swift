@@ -268,7 +268,7 @@ struct SimulatorHarness: View {
                     PlacementStudio(project:.constant(test),points:points,model:baked,didSave:{})
                 case "processing":
                     ModelStudio(project:.constant(test),points:points,source:baked,onApply:{_,_ in},fixture:edited)
-                case "quickResult","fullModel": NavigationStack {Editor(project:test,buildMesh:true)}
+                case "quickResult","fullModel","firstModel","toolDrawer","focus": NavigationStack {Editor(project:test,buildMesh:true)}
                 case "axes": OrientationStudio(project:.constant(test),points:points,didSave:{})
                 case "faces": FaceExample(points:points,bounds:test.extent)
                 case "cutout": CutoutStudio(project:.constant(test),points:points)
@@ -324,7 +324,7 @@ struct SimulatorHarness: View {
             guard Fixture.mode != "palette" && Fixture.mode != "coverMesh" && Fixture.mode != "shelf" && Fixture.mode != "help" && !Fixture.scanner else { return }
             do {
                 let project: Project
-                if Fixture.mode=="quickResult" || Fixture.mode=="fullModel" {
+                if ["quickResult","fullModel","firstModel","toolDrawer","focus"].contains(Fixture.mode ?? "") {
                     test=try await Practice.open(reusing:[])
                     return
                 }

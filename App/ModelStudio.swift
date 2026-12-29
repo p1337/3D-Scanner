@@ -12,6 +12,9 @@ struct ModelStudio: View {
     @State private var preset=Preset.custom
     @State private var settings=MeshSettings()
     @State private var grid=false
+    @State private var expanded=false
+    @State private var refining:ScanModel?
+    @State private var revision=UUID()
     @State private var wire=false
     @State private var before=false
     @State private var result:ProcessedMesh?
@@ -30,7 +33,7 @@ struct ModelStudio: View {
         guard let source else {return nil}
         return project.meshRecipe ?? MeshRecipe(fusion:source.fusedViews>0,photos:source.photoCount>0 ? 64:0)
     }
-    private var shown:ScanModel? {before ? source:(result?.model ?? source)}
+    private var shown:ScanModel? {before ? source:(refining ?? result?.model ?? source)}
     private var available:[SurfaceSource] {
         SurfaceSource.allCases.filter {s in
             (s != .depth || canFuse) && (s != .current || source != nil)
@@ -39,6 +42,7 @@ struct ModelStudio: View {
 
     private func select(_ value:Preset) {
         preset=value
+        expanded=value == .custom
         let color=project.usedFrameCount>0
         switch value {
         case .fast: settings=MeshSettings(source:.fast,paint:color,images:16)
@@ -56,17 +60,24 @@ struct ModelStudio: View {
         let already=input==nil ? 0:(baseline?.steps.count ?? 0)
         note=nil
         before=false
+        expanded=false
+        let token=UUID()
+        revision=token
         stage="Modell vorbereiten"
         fraction=0
         result=nil
         previewSettings=nil
         task=Task { @MainActor in
-            defer {task=nil}
+            defer {task=nil;refining=nil}
             let job=Task.detached(priority:.userInitiated) {
                 let plan=try options.recipe(startingWith:baseline)
-                return try plan.calculate(points:data,project:doc,startingWith:input,completed:already) { name,p in
+                return try plan.calculate(points:data,project:doc,startingWith:input,completed:already,onGeometry:{ geometry in
                     Task { @MainActor in
-                        if running && p>=fraction {stage=name;fraction=p}
+                        if running,revision==token {refining=geometry}
+                    }
+                }) { name,p in
+                    Task { @MainActor in
+                        if running && revision==token && p>=fraction {stage=name;fraction=p}
                     }
                 }
             }
@@ -111,35 +122,41 @@ struct ModelStudio: View {
     }
     private var preview:some View {
         Viewer(points:points,bounds:project.crop,model:shown,measurement:.constant(""),
-               voxel:project.voxelSize ?? 0.01,showWireframe:wire,fitView:true,showGrid:grid)
-            .clipShape(RoundedRectangle(cornerRadius:20))
-            .overlay(alignment:.topTrailing) {
-                HStack(spacing:6) {
-                    displayButton("grid","Bodenraster",active:$grid)
-                    displayButton("cube.transparent","Drahtmodell",active:$wire)
-                }.padding(9)
+               voxel:project.voxelSize ?? 0.01,showWireframe:wire,fitView:true,showGrid:grid,immersive:true)
+            .frame(maxWidth:.infinity,maxHeight:.infinity).ignoresSafeArea()
+    }
+    private var header:some View {
+        HStack(spacing:6) {
+            VStack(alignment:.leading,spacing:4) {
+                if let shown {
+                    Text("\(shown.triangles.formatted()) Dreiecke")
+                        .font(.subheadline.monospacedDigit().weight(.medium))
+                    if shown.photoCount>0 {
+                        Text("\(shown.photoCount) Fotos · \(shown.photoCoverage) % texturiert").font(.caption)
+                    } else {Text("Punktfarben").font(.caption)}
+                } else {Text("\(points.count.formatted()) Punkte").font(.footnote.monospacedDigit())}
+            }.padding(.horizontal,12).padding(.vertical,8).background(.black.opacity(0.75),in:RoundedRectangle(cornerRadius:14))
+            Spacer(minLength:0)
+            displayButton("grid","Bodenraster",active:$grid)
+            displayButton("cube.transparent","Drahtmodell",active:$wire)
+        }
+    }
+
+    private var panel:some View {
+        HStack {
+            Button {expanded.toggle()} label:{
+                Label(expanded ? "Einklappen":"Einstellungen",systemImage:expanded ? "chevron.down":"slider.horizontal.3")
+                    .font(.caption.bold()).frame(minHeight:44)
+            }.disabled(saving)
+            Spacer()
+            if result != nil {
+                Button {before.toggle()} label:{
+                    Label(before ? "Vorher":"Nachher",systemImage:"rectangle.split.2x1")
+                        .font(.caption.weight(.semibold)).padding(.horizontal,12).frame(height:44)
+                        .foregroundStyle(.white).background(before ? Color.gray.opacity(0.7):palette.fill,in:Capsule())
+                }.accessibilityHint("Zwischen Ausgangsmodell und Ergebnis wechseln")
             }
-            .overlay(alignment:.bottomLeading) {
-                HStack(spacing:8) {
-                    VStack(alignment:.leading,spacing:4) {
-                        if let shown {
-                            Text("\(shown.triangles.formatted()) Dreiecke")
-                                .font(.subheadline.monospacedDigit().weight(.medium))
-                            if shown.photoCount>0 {
-                                Text("\(shown.photoCount) Fotos · \(shown.photoCoverage) % texturiert").font(.caption)
-                            } else {Text("Punktfarben").font(.caption)}
-                        } else {Text("\(points.count.formatted()) Punkte").font(.footnote.monospacedDigit())}
-                    }.padding(.horizontal,12).padding(.vertical,8).background(.black.opacity(0.75),in:RoundedRectangle(cornerRadius:14))
-                    Spacer(minLength:0)
-                    if result != nil {
-                        Button {before.toggle()} label:{
-                            Label(before ? "Vorher":"Nachher",systemImage:"rectangle.split.2x1")
-                                .font(.caption.weight(.semibold)).padding(.horizontal,12).frame(height:44)
-                                .foregroundStyle(.white).background(before ? Color.gray.opacity(0.7):palette.fill,in:Capsule())
-                        }.accessibilityHint("Zwischen Ausgangsmodell und Ergebnis wechseln")
-                    }
-                }.padding(10)
-            }
+        }
     }
 
     private func slider(_ label:String,_ number:Binding<Int>,range:ClosedRange<Double>,step:Double,text:String) -> some View {
@@ -215,20 +232,34 @@ struct ModelStudio: View {
     var body: some View {
         NavigationStack {
             GeometryReader { geo in
-                VStack(spacing:11) {
-                    preview.frame(maxWidth:.infinity,maxHeight:.infinity)
-                    if !running {
-                        Picker("Verarbeitung",selection:Binding(get:{preset},set:select)) {
-                            ForEach(Preset.allCases,id:\.self) {Text($0.rawValue).tag($0)}
-                        }.pickerStyle(.segmented).disabled(saving)
-                        ScrollView {
-                            VStack(spacing:10) {inputs}.padding(.horizontal,5)
-                        }.frame(height:min(geo.size.height*0.35,preset == .custom ? (settings.paint ? 292:225):105))
-                            .disabled(saving)
+                ZStack {
+                    preview
+                    if expanded && !running {
+                        Color.black.opacity(0.04).contentShape(Rectangle()).onTapGesture {expanded=false}
                     }
-                    footer
-                }.padding(.horizontal,14).padding(.bottom,10)
+                    VStack(spacing:6) {
+                        if !running {header}
+                        Spacer(minLength:0)
+                        VStack(spacing:7) {
+                            if !running {
+                                panel
+                                Picker("Verarbeitung",selection:Binding(get:{preset},set:select)) {
+                                    ForEach(Preset.allCases,id:\.self) {Text($0.rawValue).tag($0)}
+                                }.pickerStyle(.segmented).disabled(saving)
+                                if expanded {
+                                    ScrollView {
+                                        VStack(spacing:10) {inputs}.padding(.horizontal,5)
+                                    }.frame(height:min(geo.size.height*0.33,preset == .custom ? (settings.paint ? 292:225):105))
+                                        .disabled(saving)
+                                }
+                            }
+                            footer
+                        }.padding(9).background(.regularMaterial,in:RoundedRectangle(cornerRadius:20))
+                    }.padding(.horizontal,12).padding(.vertical,8)
+                }
             }
+            .toolbarBackground(.hidden,for:.navigationBar)
+            .toolbar(running ? .hidden:.visible,for:.navigationBar)
             .navigationTitle("Modell bearbeiten").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement:.cancellationAction) {
@@ -249,6 +280,7 @@ struct ModelStudio: View {
                 settings=MeshSettings(source:.current,step:MeshEdit(smooth:2,keep:45),paint:true,images:24)
                 previewSettings=settings
                 result=fixture
+                expanded=true
             }
             #endif
         }
