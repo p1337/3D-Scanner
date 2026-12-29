@@ -27,13 +27,13 @@
 <section>
 <img src="icon.png" alt="">
 <div><h1>RaumScan</h1><aside>3D-Scanner für Räume &amp; Objekte</aside>
-<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-11.plist">Installieren / Aktualisieren</a>
+<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-12.plist">Installieren / Aktualisieren</a>
 <small>Kostenlos · Freigegebene iPhones</small></div>
 </section>
 <nav aria-label="App-Informationen">
 <div><span>Kategorie</span><b>3D</b>Werkzeuge</div>
 <div><span>Gerät</span><b>iPhone</b>LiDAR</div>
-<div><span>Version</span><b id="version">0.3.0</b>Beta</div>
+<div><span>Version</span><b id="version">0.4.0</b>Beta</div>
 <div><span>Anbieter</span><b>p1337</b>Entwicklung</div>
 </nav>
 <div class="showcase" id="demo">
@@ -45,16 +45,20 @@
 <a href="demo/Orbit.raumscan" download>Projekt laden · 4,9 MB</a>
 <a href="demo/Orbit-115mm.3mf" download>3MF mit Sockel · 9,8 MB</a></div>
 </div>
-<p>Speichere die .raumscan-Datei und öffne in RaumScan „Projekte“ → „Dateien“ → „Projekt aus Datei laden“. Wähle die Datei unter „Downloads“. Die Testfigur ist 364 mm hoch. Das Druckbeispiel misst mit Sockel 115 mm.</p>
+<p>Tippe in „Projekte“ auf das Filtermenü und dann auf „Übungsprojekt öffnen“. Bei leerer Liste genügt „Ohne Kamera ausprobieren“. Die Datei oben lässt sich auch über „Dateien“ → „Projekt aus Datei laden“ importieren. Die Testfigur ist 364 mm hoch. Das Druckbeispiel misst mit Sockel 115 mm.</p>
 <h2 style="margin-top:24px">In 3D ausprobieren</h2>
 <p>Diese Beispielvase entstand aus 16.170 simulierten Messpunkten. In Safari kannst du das Modell auf deinem iPhone drehen oder in den Raum stellen.</p>
 <figure>
 <div><a href="demo/Vase.usdz" rel="ar" aria-label="Vase als USDZ in 3D öffnen"><img src="demo/Vase.jpg" alt="Terrakottavase mit petrolfarbener Glasur"></a><a href="demo/Vase.usdz">3D-Modell · USDZ</a></div>
 <div><a href="demo/Vase.e57" download aria-label="E57-Punktwolke herunterladen"><img src="demo/Punkte.jpg" alt="Vase als farbige Punktwolke"></a><a href="demo/Vase.e57" download>Punktwolke · E57</a></div>
 </figure>
-<details id="app"><summary>So sehen Tiefenbild und Druckvorschau aus</summary>
+<details id="app"><summary>Bilder aus der App</summary>
 <figure class="screens">
 <div><a href="demo/depth.png"><img src="demo/depth.png" loading="lazy" alt="Schwarz-Weiß-Tiefenbild mit hellem Vordergrund und dunklen Wänden"></a><figcaption>LiDAR in S/W</figcaption></div>
+<div><a href="demo/editor.png"><img src="demo/editor.png" loading="lazy" alt="Farbige Punktwolke im Editor mit Messfunktion"></a><figcaption>Punktwolke</figcaption></div>
+<div><a href="demo/splats.png"><img src="demo/splats.png" loading="lazy" alt="Metal-Vorschau einer Vase aus 17.532 Gaußverteilungen"></a><figcaption>Gaussian Splatting</figcaption></div>
+<div><a href="demo/projects.png"><img src="demo/projects.png" loading="lazy" alt="Projektliste mit Suche und Sortierung"></a><figcaption>Projekte</figcaption></div>
+<div><a href="demo/photos.png"><img src="demo/photos.png" loading="lazy" alt="Drei auswählbare Einzelbilder"></a><figcaption>Einzelbilder</figcaption></div>
 <div><a href="demo/print.png"><img src="demo/print.png" loading="lazy" alt="Geschlossene Vase auf rundem Sockel mit 3MF- und STL-Export"></a><figcaption>3D-Druck</figcaption></div>
 </figure>
 <p>Aufnahmen aus der App im iOS-Simulator mit künstlichen Testdaten. Die Helligkeit im Tiefenbild stellt die Entfernung dar.</p>
@@ -71,11 +75,17 @@
 </details>
 </div>
 <h2>Neuigkeiten</h2>
-<p class="meta" id="build">Version 0.3.0 · Build 11</p>
+<p class="meta" id="build">Version 0.4.0 · Build 12</p>
+<p><b>Hilfe im Dunkeln.</b> Bleiben bei einem dunklen Bild die Tiefen aus oder stockt die Kamera vor dem Scan, probiert RaumScan direkten LiDAR-Zugriff. Unter „Optionen“ siehst du die Zahl der gültigen Messungen und kannst den Sensorstatus ohne Bilder oder Standort teilen.</p>
+<p><b>Tiefenfusion.</b> Aus mindestens zwei überlappenden Aufnahmen berechnest du eine gemeinsame Oberfläche. Die App übernimmt den Maßstab, deinen Ausschnitt und die Bildauswahl. Auch USDZ und Video verwenden die zuletzt berechnete Oberfläche.</p>
+<p><b>Gaussian Splatting.</b> Tippe im Projekt auf „Splats“. RaumScan richtet die einzelnen Elemente an der Oberfläche aus und verfeinert Farbe und Deckkraft mit den verfügbaren Farbbildern. Die Vorschau lässt sich drehen und als Gaussian-PLY oder SPLAT exportieren.</p>
+<p><b>Maßstab und Karte.</b> Zwei bis drei Referenzpunkte oder Kugelmitten helfen, den Maßstab in einer Kopie zu korrigieren. Während des Scans zeigt eine Karte deinen Weg und beim Objekt die erfassten Blickrichtungen.</p>
+<details><summary>Bilder, 3D-Druck und Sicherung</summary>
 <p><b>Fotos und Tiefendaten.</b> Neue Scans speichern standardmäßig bis zu zwei Einzelbilder pro Sekunde. Tippe im Projekt auf „Einzelbilder“, um ein Foto zu teilen, Bilder abzuwählen oder den Scan neu zu berechnen. Die neue Punktwolke wird als eigenes Projekt gespeichert.</p>
 <p><b>3D-Druck.</b> Schneide den Boden und die Umgebung ab. Öffne „Exportieren“ → „3D-Druck“. Bestimme die Höhe in Millimetern und wähle auf Wunsch einen runden oder quadratischen Sockel. Drehe die Vorschau und prüfe das Ergebnis in deinem Slicer. Zur Auswahl stehen 3MF und STL.</p>
 <p><b>Lokale Erkennung.</b> Apple Vision erkennt auf Wunsch Motive, Beschriftungen und Barcodes in einem Kamerabild. Du kannst vorgeschlagene Suchbegriffe am Projekt speichern.</p>
 <p><b>Sicherung.</b> Die neuen Projektdateien enthalten auch die Bilder. Wenn du „Nach iCloud-Upload auslagern“ einschaltest, wartet RaumScan beim nächsten Öffnen der Übersicht auf den bestätigten Upload und prüft die Kopie vor dem Entfernen.</p>
+</details>
 <details><summary>Scannen bei Licht und im Dunkeln</summary>
 <p>Auch bei ausgeschaltetem Licht kannst du den Tiefensensor nutzen. Wähle im Sucher oben links „LiDAR S/W“. In der Tiefenansicht sind nahe Flächen hell und entfernte dunkel. Rechts oben findest du die Taschenlampe.</p>
 <p>Richte das iPhone auf eine Ecke, ein Möbelstück oder ein Objekt mit mehreren Seiten. Drücke „Start Scan“ und bewege dich langsam. Fehlt räumliche Struktur, halte an und gehe zum letzten erkannten Bereich zurück.</p>
