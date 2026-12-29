@@ -193,6 +193,7 @@ extension Project {
             result.wallAligned=fit.reset ? nil:(fit.wall || (wallAligned==true && axes.right.x>0.999999 && axes.up.y>0.999999))
             result.target=target.map(axes.move)
             result.measurements=measured
+            result.flights=flights?.map { flight in flight.map { $0.followed(by:axes) } }
             result.sections=sections?.compactMap(axes.transform)
             if points.count != count {result.cleanedGeometry=true}
         }

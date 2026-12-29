@@ -4,7 +4,7 @@ private func pathLength(_ v:V) -> Float {sqrt((v*v).sum())}
 private func pathCross(_ a:V,_ b:V) -> V {V(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x)}
 
 /// Shortest-arc interpolation with a stable branch for half turns.
-private struct FilmRotation {
+struct FilmRotation {
     var q:SIMD4<Float>
 
     init(_ raw:SIMD4<Float>) {q=raw/max(1e-8,sqrt((raw*raw).sum()))}
@@ -75,6 +75,7 @@ struct CameraPath {
     }
 
     private let keys:[Key]
+    private let original:[Key]
     private let progress:[Double]
     let distance:Float
     let cuts:Int
@@ -144,20 +145,22 @@ struct CameraPath {
             weights[i]=weights[i-1]+Double(step)
         }
         let total=weights[weights.count-1]
+        original=raw
         keys=filtered
         progress=weights.map{$0/total}
         distance=traveled
         cuts=boundaries
     }
 
-    func camera(fraction:Double,aspect:Float,zoom:Float=1,textured:Bool=false) -> Orbit.Camera {
+    func camera(fraction:Double,aspect:Float,zoom:Float=1,textured:Bool=false,smooth:Bool=true) -> Orbit.Camera {
         let t=fraction.isFinite ? min(1,max(0,fraction)):0
         var lo=0,hi=keys.count-1
         while hi-lo>1 {
             let mid=(lo+hi)/2
             if progress[mid]<=t {lo=mid} else {hi=mid}
         }
-        let a=keys[lo],b=keys[hi]
+        let frames=smooth ? keys:original
+        let a=frames[lo],b=frames[hi]
         let u=Float((t-progress[lo])/(progress[hi]-progress[lo]))
         let f=b.cut ? (u<0.5 ? Float(0):Float(1)):min(1,max(0,u))
         let rotation=a.rotation.turn(b.rotation,f)
@@ -185,8 +188,8 @@ struct FilmRange {
 }
 
 enum FilmShape:String,CaseIterable {
-    case upright="3∶4",wide="16∶9",square="1∶1"
+    case wide="16∶9",square="1∶1",portrait="9∶16",upright="3∶4"
     var width:Int {self == .wide ? 1920:1080}
-    var height:Int {self == .upright ? 1440:1080}
+    var height:Int {self == .upright ? 1440:self == .portrait ? 1920:1080}
     var aspect:Float {Float(width)/Float(height)}
 }

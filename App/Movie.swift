@@ -10,14 +10,14 @@ final class FilmScene {
     let gpu:MTLDevice
     let renderer:OrbitRenderer
     private let textureCache:CVMetalTextureCache
-    init(model:ScanModel,width:Int,height:Int) throws {
-        guard let device=MTLCreateSystemDefaultDevice(),let commands=device.makeCommandQueue() else {throw ModelError.movie}
+    init(model:ScanModel,width:Int,height:Int,sharing:FilmScene?=nil) throws {
+        guard let device=sharing?.gpu ?? MTLCreateSystemDefaultDevice(),let commands=device.makeCommandQueue() else {throw ModelError.movie}
         var cache:CVMetalTextureCache?
         guard CVMetalTextureCacheCreate(nil,nil,device,nil,&cache)==kCVReturnSuccess,let cache else {throw ModelError.movie}
         textureCache=cache
         gpu=device
         queue=commands
-        renderer=try OrbitRenderer(model:model,gpu:device,width:width,height:height)
+        renderer=try OrbitRenderer(model:model,gpu:device,width:width,height:height,reusing:sharing?.renderer)
     }
 
     var bufferSettings:[String:Any] {
@@ -29,13 +29,13 @@ final class FilmScene {
 
     /// The editor and the writer render to the same Metal-compatible buffer
     /// format. The command queue orders reuse of the depth and MSAA targets.
-    func draw(_ pixel:CVPixelBuffer,fraction:Float,pose:Orbit.Camera?) throws {
+    func draw(_ pixel:CVPixelBuffer,fraction:Float,pose:Orbit.Camera?,look:FilmLook=FilmLook()) throws {
         var surface:CVMetalTexture?
         let rc=CVMetalTextureCacheCreateTextureFromImage(nil,textureCache,pixel,nil,.bgra8Unorm,
                                                          renderer.width,renderer.height,0,&surface)
         guard rc==kCVReturnSuccess,let surface,let target=CVMetalTextureGetTexture(surface),
               let command=queue.makeCommandBuffer() else {throw ModelError.movie}
-        try renderer.render(into:target,command:command,fraction:fraction,view:pose)
+        try renderer.render(into:target,command:command,fraction:fraction,view:pose,look:look)
         command.commit()
         withExtendedLifetime(surface) {command.waitUntilCompleted()}
         guard command.status == .completed else {throw ModelError.interrupted}
@@ -50,7 +50,7 @@ actor FilmFrames {
     private var pool:CVPixelBufferPool?
     init(_ scene:FilmScene) {self.scene=scene}
 
-    func render(_ camera:Orbit.Camera) throws -> CGImage {
+    func render(_ camera:Orbit.Camera,look:FilmLook=FilmLook()) throws -> CGImage {
         try Task.checkCancellation()
         if pool==nil {
             var buffers:CVPixelBufferPool?
@@ -62,7 +62,7 @@ actor FilmFrames {
             var pixel:CVPixelBuffer?
             guard let pool,CVPixelBufferPoolCreatePixelBuffer(nil,pool,&pixel)==kCVReturnSuccess,
                   let pixel else {throw ModelError.movie}
-            try scene.draw(pixel,fraction:0,pose:camera)
+            try scene.draw(pixel,fraction:0,pose:camera,look:look)
             var image:CGImage?
             guard VTCreateCGImageFromCVPixelBuffer(pixel,options:nil,imageOut:&image)==0,
                   let image else {throw ModelError.movie}
@@ -87,17 +87,25 @@ enum Turntable {
         return try await write(scene:scene,frames:frames,view:nil,progress:progress)
     }
 
-    static func write(scene:FilmScene,frames:Int,view:((Double)->Orbit.Camera)?,
+    static func write(scene:FilmScene,frames:Int,view:((Double)->Orbit.Camera)?,film:FilmPlan?=nil,
                       progress:@escaping (Double)->Void) async throws -> URL {
         let renderer=scene.renderer
         let width=renderer.width,height=renderer.height
         guard frames>1 && frames<=1800 else {throw ModelError.movie}
+        let expected=FilmSettings.bitRate(width:width,height:height)/8*frames/30
+        let free=try? FileManager.default.attributesOfFileSystem(forPath:NSTemporaryDirectory())[.systemFreeSize] as? NSNumber
+        if let free,free.int64Value<Int64(expected*2+32_000_000) {throw CocoaError(.fileWriteOutOfSpace)}
         let url = try exportURL("mp4")
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        writer.shouldOptimizeForNetworkUse=true
         let settings: [String:Any] = [
             AVVideoCodecKey:AVVideoCodecType.h264, AVVideoWidthKey:width, AVVideoHeightKey:height,
-            AVVideoCompressionPropertiesKey:[AVVideoAverageBitRateKey:width*height>1350000 ? 12_000_000:8_000_000,AVVideoMaxKeyFrameIntervalKey:60]
+            AVVideoCompressionPropertiesKey:[AVVideoAverageBitRateKey:FilmSettings.bitRate(width:width,height:height),
+                                             AVVideoExpectedSourceFrameRateKey:30,
+                                             AVVideoProfileLevelKey:AVVideoProfileLevelH264HighAutoLevel,
+                                             AVVideoMaxKeyFrameIntervalKey:60]
         ]
+        guard writer.canApply(outputSettings:settings,forMediaType:.video) else {throw ModelError.movie}
         let input = AVAssetWriterInput(mediaType:.video,outputSettings:settings)
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput:input,sourcePixelBufferAttributes:scene.bufferSettings)
         guard writer.canAdd(input) else { throw ModelError.movie }
@@ -125,17 +133,21 @@ enum Turntable {
                 var pixel: CVPixelBuffer?
                 guard CVPixelBufferPoolCreatePixelBuffer(nil,pool,&pixel) == kCVReturnSuccess,
                       let pixel else { throw ModelError.movie }
-                let pose=view?(Double(i)/Double(frames-1))
-                try scene.draw(pixel,fraction:Float(i)/Float(frames),pose:pose)
+                let fraction=Double(i)/Double(film?.edit.isSeamless==true ? frames:frames-1)
+                let sample=film?.sample(fraction)
+                let pose=sample?.camera ?? view?(fraction)
+                try scene.draw(pixel,fraction:Float(i)/Float(frames),pose:pose,look:sample?.look ?? FilmLook())
                 let time = CMTime(value:CMTimeValue(i),timescale:30)
                 guard adaptor.append(pixel,withPresentationTime:time) else { throw writer.error ?? ModelError.movie }
             }
             if i % 6 == 0 { progress(Double(i+1)/Double(frames)) }
         }
+        try Task.checkCancellation()
         input.markAsFinished()
         writer.endSession(atSourceTime:CMTime(value:CMTimeValue(frames),timescale:30))
         await writer.finishWriting()
         guard writer.status == .completed else { throw writer.error ?? ModelError.movie }
+        try Task.checkCancellation()
         finished = true
         progress(1)
         return url

@@ -21,5 +21,57 @@ extension Fixture {
         try await render(640,360,60,FilmRange(start:0.11,end:0.61,reverse:true),"Rueckweg")
         return model
     }
+
+    static func studio(_ project:Project,_ data:[Point]) async throws -> ScanModel {
+        let path=try CameraPath.load(project)
+        let base=try ScanModel(fusing:data,project:project){_ in}
+        let model=try ScanModel(painting:base,project:project){_ in}
+        let dir=Project.root.appendingPathComponent("export")
+        let manager=FileManager.default
+        try manager.createDirectory(at:dir,withIntermediateDirectories:true)
+        let preview=try FilmScene(model:model,width:768,height:432)
+        func render(_ object:ScanModel,_ edit:FilmSettings,_ name:String,_ custom:DirectorPath?=nil) async throws {
+            let recipe=FilmPlan(edit:edit,bounds:object.extent,pitch:object.pitch,origin:.zero,path:path,custom:custom)
+            let size=edit.size
+            let scene=try FilmScene(model:object,width:size.width,height:size.height,sharing:preview)
+            let url=try await Turntable.write(scene:scene,frames:edit.frames,view:nil,film:recipe,progress:{_ in})
+            let target=dir.appendingPathComponent(name+".mp4")
+            if manager.fileExists(atPath:target.path) {try manager.removeItem(at:target)}
+            try manager.moveItem(at:url,to:target)
+        }
+        var settings=FilmSettings()
+        settings.duration=2;settings.quality = .uhd
+        settings.normalFade=true;settings.stamp=true
+        settings.background=V(0.06,0.12,0.21)
+        settings.bounce=true
+        try await render(model,settings,"Drehung-4K")
+        settings.choose(.arc)
+        settings.quality = .hd;settings.shape = .square
+        settings.sweep=86;settings.normalFade=false;settings.stamp=false
+        settings.duration=3
+        try await render(model,settings,"Bogen-HD")
+        let orbit=FilmPlan(edit:settings,bounds:model.extent,pitch:model.pitch,origin:.zero)
+        let positions=(0...60).map{orbit.sample(Double($0)/120).camera.attitude}
+        let flight=SavedFlight(name:"Regie",samples:positions)
+        let saved=try project.storingFlights([flight])
+        let doc=try JSONDecoder().decode(Project.self,from:Data(contentsOf:saved.folder.appendingPathComponent("project.json")))
+        guard let restored=doc.flights?.first,restored==flight else {throw RecordIssue.corrupt}
+        let director=try DirectorPath(restored)
+        settings.choose(.path)
+        settings.field=50
+        settings.quality = .standard;settings.shape = .upright
+        settings.reverse=true;settings.duration=2
+        try await render(model,settings,"Eigene-Fahrt",director)
+        settings.choose(.path)
+        settings.quality = .hd;settings.shape = .portrait
+        settings.field=68
+        settings.trim=FilmRange(start:0.03,end:0.78)
+        try await render(model,settings,"Scanweg-HD")
+        settings.choose(.panorama)
+        settings.quality = .standard;settings.shape = .wide
+        let room=try ScanModel(PracticeRoom.points(),voxel:0.023)
+        try await render(room,settings,"Panorama")
+        return model
+    }
 }
 #endif

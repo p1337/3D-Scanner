@@ -48,6 +48,10 @@ enum ProjectBackup {
               (p.correctedFrames ?? 0)>=0,(p.retiredPoints ?? 0)>=0,
               abs(p.date.timeIntervalSinceReferenceDate)<10_000_000_000,
               (p.labels?.count ?? 0) <= 1000 else { throw RecordIssue.corrupt }
+        if let paths=p.flights {
+            guard paths.count<=8,paths.allSatisfy(\.valid),Set(paths.map(\.id)).count==paths.count,
+                  paths.reduce(0,{$0+$1.samples.count})<=2400 else {throw RecordIssue.corrupt}
+        }
         if let fix = p.location {
             guard (-90...90).contains(fix.latitude), (-180...180).contains(fix.longitude),
                   (0...50_000_000).contains(fix.accuracy),

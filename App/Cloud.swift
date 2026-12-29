@@ -146,6 +146,24 @@ struct ScanAxes: Codable, Equatable {
     }
 }
 
+/// A user-authored camera path is not a depth capture. Keep it separate
+/// from the measured poses and preserve it in complete project backups.
+struct SavedFlight:Identifiable,Codable,Equatable {
+    var id=UUID()
+    var name:String
+    var samples:[ScanAxes]
+    var lens:[Float]?
+    var valid:Bool {
+        if let lens,!(lens.count==samples.count && lens.allSatisfy({(0.35...5).contains($0)})) {return false}
+        return !name.isEmpty && name.utf8.count<=128 && (2...480).contains(samples.count) && samples.allSatisfy(\.valid)
+    }
+    func map(_ transform:(ScanAxes)->ScanAxes) -> Self {
+        var path=self
+        path.samples=samples.map(transform)
+        return path
+    }
+}
+
 struct Project: Identifiable, Codable {
     var id = UUID()
     var name: String
@@ -179,6 +197,7 @@ struct Project: Identifiable, Codable {
     var excludedFrames: [Int]?
     // One-based first frame of a new scan after registration.
     var cameraCuts: [Int]?
+    var flights: [SavedFlight]?
     var useFrameMasks: Bool?
     var highConfidenceOnly: Bool?
     var filterDepthEdges: Bool?

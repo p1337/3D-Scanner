@@ -17,7 +17,7 @@ func testCameraPath() throws {
             precondition(close(v(frame.eye),V(Float(n)/300*2.08,0,0)))
             precondition(close(v(frame.right),V(1,0,0)) && close(v(frame.up),V(0,1,0)))
             precondition(close(v(frame.forward),V(0,0,-1)) && frame.up.w==1)
-            precondition(frame.eye.w==shape.aspect && abs(frame.right.w*frame.eye.w-2)<0.00001)
+            precondition(frame.eye.w==shape.aspect && abs(frame.right.w*frame.eye.w-min(2,shape.aspect*8/3))<0.00001)
         }
     }
     let angles=(0...24).map{frame($0,angle:Float($0)*Float.pi/12)}

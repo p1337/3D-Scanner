@@ -51,6 +51,7 @@ xcrun simctl launch --terminate-running-process "$device" "$bundle" "--rs-test-$
     if [[ "$mode" == movie || "$mode" == photoModel ]]; then attempts=180; fi
     if [[ "$mode" == darkScan || "$mode" == vision || "$mode" == privacy || "$mode" == colorPrint || "$mode" == pivot || "$mode" == liveColor || "$mode" == cutout || "$mode" == metric || "$mode" == finish || "$mode" == axes || "$mode" == quickResult ]]; then attempts=305; fi
     if [[ "$mode" == movieFull || "$mode" == flight ]]; then attempts=1140; fi
+    if [[ "$mode" == studio ]]; then attempts=1500; fi
     for ((poll=0;poll<attempts;poll++)); do
         if test -f "$root/$mode.ready" || test -f "$root/error.txt"; then break; fi
         sleep 1

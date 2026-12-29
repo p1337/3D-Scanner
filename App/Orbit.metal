@@ -28,7 +28,8 @@ vertex OrbitVertex orbitVertex(uint index [[vertex_id]],
     return out;
 }
 
-fragment float4 orbitFragment(OrbitVertex in [[stage_in]],texture2d<float> image [[texture(0)]]) {
+fragment float4 orbitFragment(OrbitVertex in [[stage_in]],texture2d<float> image [[texture(0)]],
+                              constant float& fade [[buffer(0)]]) {
     constexpr sampler pixel(filter::linear, address::clamp_to_edge);
     float3 color=in.photograph>0.5f?image.sample(pixel,in.uv).rgb:in.color;
     float3 n=in.normal*rsqrt(max(dot(in.normal,in.normal),0.000001f));
@@ -39,5 +40,33 @@ fragment float4 orbitFragment(OrbitVertex in [[stage_in]],texture2d<float> image
     // mild radiometric light correction without applying a second gamma curve.
     const float strength=in.photograph>0.5f?.32f:1.f;
     float intensity=mix(1.f,.68f+.46f*key+.1f*rim,strength);
-    return float4(saturate(color*sqrt(intensity)),1.0f);
+    const float3 lit=saturate(color*sqrt(intensity));
+    // Camera-space normals keep their direction through the shot. Use the
+    // same light as the scan view, without touching the actual UV atlas.
+    const float3 slopes=saturate(float3(.48f+.46f*n.x,.47f+.44f*n.y,.53f+.47f*n.z));
+    const float3 shaded=slopes*(.7f+.31f*key);
+    return float4(mix(lit,shaded,saturate(fade)),1.0f);
+}
+
+struct StudioLabel {
+    float4 position [[position]];
+    float2 uv;
+};
+
+vertex StudioLabel studioLabelVertex(uint i [[vertex_id]],constant float2& size [[buffer(0)]]) {
+    const float2 uv=float2(float(i&1u),float(i>>1u));
+    const float side=min(size.x,size.y);
+    const float2 box=float2(.232f,.0435f)*side;
+    const float2 origin=size-box-float2(.038f,.032f)*side;
+    const float2 xy=(origin+box*uv)/size;
+    return {float4(xy.x*2.f-1.f,1.f-xy.y*2.f,0.f,1.f),uv};
+}
+
+fragment float4 studioLabelFragment(StudioLabel in [[stage_in]],texture2d<float> mark [[texture(0)]]) {
+    constexpr sampler pixel(filter::linear, address::clamp_to_edge);
+    float text=mark.sample(pixel,in.uv).r;
+    float2 q=abs(in.uv-.5f)*float2(512.f,96.f)-float2(233.f,25.f);
+    float d=length(max(q,float2(0)))-22.f;
+    float a=1.f-smoothstep(-1.5f,1.5f,d);
+    return float4(mix(float3(.035f),float3(1.f),text),a*mix(.45f,.97f,text));
 }

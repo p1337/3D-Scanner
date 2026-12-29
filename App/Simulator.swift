@@ -276,8 +276,8 @@ struct SimulatorHarness: View {
                 case "survey":
                     SurveyStudio(project:.constant(test),points:points,model:nil,initial:test.measurements?.first,
                                  angle:.top,style:.elevation)
-                case "flight":
-                    if let baked { FilmStudio(project:test,points:points,surface:baked) }
+                case "flight","studio":
+                    if let baked { FilmStudio(project:.constant(test),points:points,surface:baked) }
                     else { ProgressView("Kamerafahrt wird berechnet") }
                 case "photoModel","movieFull":
                     if let baked {
@@ -365,7 +365,7 @@ struct SimulatorHarness: View {
                     try room.save()
                     project = room
                 }
-                else if ["practice","cleanup","movie","photoModel","movieFull","photoMeasure","colorPrint","flight","cutout"].contains(Fixture.mode ?? "") { project = try await Practice.open(reusing:[]) }
+                else if ["practice","cleanup","movie","photoModel","movieFull","photoMeasure","colorPrint","flight","studio","cutout"].contains(Fixture.mode ?? "") { project = try await Practice.open(reusing:[]) }
                 else { project = try Fixture.project() }
                 let p = try project.load()
                 points = p
@@ -454,6 +454,10 @@ struct SimulatorHarness: View {
                     editor.undo()
                     guard editor.removed==0 else { throw RecordIssue.corrupt }
                     Fixture.report("Eraser, undo, derived project with 28 views · \(reloaded.count) points")
+                } else if Fixture.mode=="studio" {
+                    let result=try await Fixture.studio(project,p)
+                    baked=result
+                    Fixture.report("Filmstudio · 4K wide, HD square 86 degrees, custom 3:4, HD scan path 9:16, panorama · \(result.triangles) faces")
                 } else if Fixture.mode == "flight" {
                     let result=try await Fixture.flight(project,p)
                     baked=result

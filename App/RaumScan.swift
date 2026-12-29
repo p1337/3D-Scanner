@@ -736,10 +736,8 @@ struct Editor: View {
         Menu {
             Section {
                 Button("USDZ · direkt teilen",systemImage:"arkit") {export(.usdz)}
-                if project.usedFrameCount>=2 {
-                    Button("MP4 · Kamerafahrt",systemImage:"film") {filmSheet=true}
-                }
-                Button("MP4 · 360°-Video",systemImage:"video") {export(.video)}
+                Button("MP4 · Filmstudio",systemImage:"film") {filmSheet=true}
+                Button("360° · Sofortvideo",systemImage:"video") {export(.video)}
                 Button("3D-Druck · 3MF und STL",systemImage:"printer.fill") {printSheet=true}
                 Button("Grundriss · PDF, DXF und IFC",systemImage:"square.split.2x2") {plan=true}
             }
@@ -795,9 +793,7 @@ struct Editor: View {
             if project.usedFrameCount>0 {
                 tool("Motiv freistellen","person.crop.rectangle","Im Bild antippen") { isolating=true }
             }
-            if project.usedFrameCount>=2 {
-                tool("Kamerafahrt","video","MP4 aus Scanweg") { filmSheet=true }
-            }
+            tool("Filmstudio","film","Drehung, Panorama, Pfad") { filmSheet=true }
             tool("Scans verbinden","square.on.square","Gemeinsame Marken") { register = true }
             tool("Maßstab prüfen","scope",String(format:"Faktor %.4f",project.scaleFromSensor ?? 1)) { reference = true }
             tool("Fläche prüfen","square.grid.3x3","Gefälle und Lot") { checkingSurface = true }
@@ -1105,7 +1101,7 @@ struct Editor: View {
             CutoutStudio(project:$project,points:visible).environmentObject(storage)
         }
         .fullScreenCover(isPresented:$filmSheet) {
-            FilmStudio(project:project,points:visible,surface:surface)
+            FilmStudio(project:$project,points:visible,surface:surface).environmentObject(storage)
         }
         .sheet(isPresented:$printSheet) {
             PrintStudio(points:visible,voxel:project.voxelSize ?? 0.01)

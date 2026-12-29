@@ -129,6 +129,7 @@ extension Project {
         return try derived(points:updated,bounds:bounds,suffix:"Kalibriert") { result in
             result.scaleFromSensor = scale
             result.scanAxes = scanAxes?.rescaled(factor)
+            result.flights = flights?.map { flight in flight.map { $0.rescaled(factor) } }
             result.target = target.map { $0*factor }
             result.radius = radius.map { $0*factor }
             result.voxelSize = (voxelSize ?? 0.01)*factor

@@ -1,8 +1,13 @@
 import Foundation
 import Metal
+import CoreText
+import CoreGraphics
 
 final class OrbitRenderer {
     private let pipeline: MTLRenderPipelineState
+    private let labelPipeline:MTLRenderPipelineState
+    private let label:MTLTexture
+    private let modelID:ObjectIdentifier
     private let depthState: MTLDepthStencilState
     private let depth: MTLTexture
     private let samples: MTLTexture?
@@ -14,7 +19,9 @@ final class OrbitRenderer {
     private let count: Int
     private let orbit: Orbit
 
-    init(model: ScanModel, gpu: MTLDevice, width:Int,height:Int) throws {
+    init(model: ScanModel, gpu: MTLDevice, width:Int,height:Int,reusing:OrbitRenderer?=nil) throws {
+        guard width>0,height>0,width<=4096,height<=4096 else {throw ModelError.movie}
+        modelID=ObjectIdentifier(model)
         self.width=width
         self.height=height
         orbit = Orbit(bounds:model.extent,pitch:model.pitch)
@@ -22,7 +29,8 @@ final class OrbitRenderer {
         count = Int(mesh.indexCount)
         guard let library = gpu.makeDefaultLibrary(),let vertex = library.makeFunction(name:"orbitVertex"),
               let fragment = library.makeFunction(name:"orbitFragment") else { throw ModelError.movie }
-        let sampleCount = gpu.supportsTextureSampleCount(4) ? 4 : 1
+        let maxSamples=width*height>3_000_000 ? 2:4
+        let sampleCount = gpu.supportsTextureSampleCount(maxSamples) ? maxSamples:1
         let spec = MTLRenderPipelineDescriptor()
         spec.vertexFunction = vertex
         spec.fragmentFunction = fragment
@@ -30,11 +38,31 @@ final class OrbitRenderer {
         spec.colorAttachments[0].pixelFormat = .bgra8Unorm
         spec.depthAttachmentPixelFormat = .depth32Float
         pipeline = try gpu.makeRenderPipelineState(descriptor:spec)
+        let overlay=MTLRenderPipelineDescriptor()
+        guard let labelVertex=library.makeFunction(name:"studioLabelVertex"),
+              let labelFragment=library.makeFunction(name:"studioLabelFragment") else {throw ModelError.movie}
+        overlay.vertexFunction=labelVertex
+        overlay.fragmentFunction=labelFragment
+        overlay.rasterSampleCount=sampleCount
+        overlay.depthAttachmentPixelFormat = .depth32Float
+        let layer=overlay.colorAttachments[0]!
+        layer.pixelFormat = .bgra8Unorm
+        layer.isBlendingEnabled=true
+        layer.sourceRGBBlendFactor = .sourceAlpha
+        layer.destinationRGBBlendFactor = .oneMinusSourceAlpha
+        layer.sourceAlphaBlendFactor = .one
+        layer.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+        labelPipeline=try gpu.makeRenderPipelineState(descriptor:overlay)
         func target(_ format: MTLPixelFormat) throws -> MTLTexture {
             let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat:format,width:width,height:height,mipmapped:false)
             if sampleCount>1 { desc.textureType = .type2DMultisample }
             desc.sampleCount = sampleCount
+            // The depth and multisample buffers are transient on tile GPUs.
+            #if targetEnvironment(simulator)
             desc.storageMode = .private
+            #else
+            desc.storageMode = gpu.supportsFamily(.apple4) ? .memoryless:.private
+            #endif
             desc.usage = .renderTarget
             guard let texture = gpu.makeTexture(descriptor:desc) else { throw ModelError.movie }
             return texture
@@ -46,6 +74,14 @@ final class OrbitRenderer {
         state.isDepthWriteEnabled = true
         guard let test = gpu.makeDepthStencilState(descriptor:state) else { throw ModelError.movie }
         depthState = test
+        if let source=reusing,source.modelID==modelID,source.vertices.device === gpu {
+            vertices=source.vertices
+            indices=source.indices
+            atlas=source.atlas
+            label=source.label
+            return
+        }
+        label=try Self.makeLabel(gpu)
         let photo = rsPhotoTexture(mesh)
         let side = max(1,Int(photo.side))
         let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.rgba8Unorm,width:side,height:side,mipmapped:false)
@@ -84,14 +120,38 @@ final class OrbitRenderer {
         atlas = texture
     }
 
-    func render(into texture: MTLTexture, command: MTLCommandBuffer, fraction: Float,view:Orbit.Camera?=nil) throws {
+    private static func makeLabel(_ device:MTLDevice) throws -> MTLTexture {
+        let w=512,h=96
+        guard let ctx=CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:w,
+                                space:CGColorSpaceCreateDeviceGray(),bitmapInfo:CGImageAlphaInfo.none.rawValue),
+              let bytes=ctx.data else {throw ModelError.movie}
+        ctx.setFillColor(gray:0,alpha:1)
+        ctx.fill(CGRect(x:0,y:0,width:w,height:h))
+        let attributes:[NSAttributedString.Key:Any]=[
+            NSAttributedString.Key(kCTFontAttributeName as String):CTFontCreateWithName("HelveticaNeue-Medium" as CFString,66,nil),
+            NSAttributedString.Key(kCTForegroundColorAttributeName as String):CGColor(gray:1,alpha:1)]
+        let line=CTLineCreateWithAttributedString(NSAttributedString(string:"RaumScan",attributes:attributes))
+        let rect=CTLineGetBoundsWithOptions(line,.useGlyphPathBounds)
+        ctx.textPosition=CGPoint(x:CGFloat(w)/2-rect.midX,y:CGFloat(h)/2-rect.midY)
+        CTLineDraw(line,ctx)
+        let format=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.r8Unorm,width:w,height:h,mipmapped:false)
+        format.storageMode = .shared
+        format.usage = .shaderRead
+        guard let texture=device.makeTexture(descriptor:format) else {throw ModelError.movie}
+        texture.replace(region:MTLRegionMake2D(0,0,w,h),mipmapLevel:0,withBytes:bytes,bytesPerRow:w)
+        return texture
+    }
+
+    func render(into texture: MTLTexture, command: MTLCommandBuffer, fraction: Float,
+                view:Orbit.Camera?=nil,look:FilmLook=FilmLook()) throws {
         guard texture.width==width && texture.height==height else {throw ModelError.movie}
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = samples ?? texture
         if samples != nil { pass.colorAttachments[0].resolveTexture = texture }
         pass.colorAttachments[0].loadAction = .clear
         pass.colorAttachments[0].storeAction = samples == nil ? .store : .multisampleResolve
-        pass.colorAttachments[0].clearColor = MTLClearColorMake(0.041,0.06,0.081,1)
+        let bg=look.background
+        pass.colorAttachments[0].clearColor = MTLClearColorMake(Double(bg.x),Double(bg.y),Double(bg.z),1)
         pass.depthAttachment.texture = depth
         pass.depthAttachment.loadAction = .clear
         pass.depthAttachment.storeAction = .dontCare
@@ -108,10 +168,20 @@ final class OrbitRenderer {
         encoder.setVertexBuffer(vertices,offset:0,index:0)
         encoder.setVertexBytes(&camera,length:MemoryLayout<Orbit.Camera>.stride,index:1)
         encoder.setFragmentTexture(atlas,index:0)
+        var fade=look.normalAmount
+        encoder.setFragmentBytes(&fade,length:MemoryLayout<Float>.stride,index:0)
         if let indices {
             encoder.drawIndexedPrimitives(type:.triangle,indexCount:count,indexType:.uint32,indexBuffer:indices,indexBufferOffset:0)
         } else {
             encoder.drawPrimitives(type:.triangle,vertexStart:0,vertexCount:count)
+        }
+        if look.stamp {
+            var size=SIMD2<Float>(Float(width),Float(height))
+            encoder.setRenderPipelineState(labelPipeline)
+            encoder.setDepthStencilState(nil)
+            encoder.setVertexBytes(&size,length:MemoryLayout<SIMD2<Float>>.stride,index:0)
+            encoder.setFragmentTexture(label,index:0)
+            encoder.drawPrimitives(type:.triangleStrip,vertexStart:0,vertexCount:4)
         }
         encoder.endEncoding()
     }
