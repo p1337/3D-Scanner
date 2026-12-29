@@ -47,9 +47,18 @@ details{scroll-margin:14px}
 <div class="showcase" id="demo">
 <div class="first-scan">
 <strong><i aria-hidden="true"></i>Erster Scan im Dunkeln</strong>
-<p>Wähle oben links „LiDAR S/W“ und unten „Raum“. Halte das iPhone ruhig auf eine Zimmerecke in 1 bis 3 m Abstand. Sobald du graue Flächen siehst, tippe auf „Start Scan“.</p>
+<p>Wähle oben links „LiDAR S/W“ und unter „Maske“ die Option „Raum“. Halte das iPhone ruhig auf eine Zimmerecke in 1 bis 3 m Abstand. Sobald du graue Flächen siehst, tippe auf „Start Scan“.</p>
 <a href="#signal">Bild bleibt schwarz? So findest du den Sensorcheck</a>
 </div>
+<details id="scan"><summary>Start, Abdeckung und Ergebnis ansehen</summary>
+<figure class="screens">
+<div><a href="demo/advanced.png"><img src="demo/advanced.png" loading="lazy" alt="Die vier Einstellungen direkt über dem roten Knopf"></a><figcaption>Vor dem Scan</figcaption></div>
+<div><a href="demo/coverage.png"><img src="demo/coverage.png" loading="lazy" alt="Naher Bereich in Mint, weiter entfernter Bereich in Orange"></a><figcaption>Beim Scannen</figcaption></div>
+<div><a href="demo/finish.png"><img src="demo/finish.png" loading="lazy" alt="Das automatisch gespeicherte 3D-Modell"></a><figcaption>Nach Stopp</figcaption></div>
+</figure>
+<p>Diese Bilder stammen aus einem Test mit simulierten Tiefendaten. Der gewählte Punktabstand bestimmt die Rastergröße. Die tatsächliche Genauigkeit hängt vom Sensor und der Aufnahme ab.</p>
+<a href="demo/faces.png">Wandtest mit und ohne Durchblick</a>
+</details>
 <h2>Ohne Kamera testen</h2>
 <div class="web"><a href="ansicht/?scan=dunkel">S/W-Scan drehen</a><a href="ansicht/?scan=figur">Farbscan drehen</a></div>
 <p>Öffne eine simulierte Punktwolke direkt im Browser. Ziehe zum Drehen, zoome mit zwei Fingern und miss mit dem Lineal. Über „Öffnen“ kannst du deine eigene .raumscan-Datei auf dem Gerät ansehen. Die Datei wird nicht hochgeladen.</p>
@@ -222,18 +231,23 @@ details{scroll-margin:14px}
 </div>
 <h2>Neuigkeiten</h2>
 <p class="meta" id="build">Version 0.1.0 · In Vorbereitung</p>
+<p><b>Direkt im Sucher.</b> Qualität, Reichweite, Maske und Punktabstand sind vor dem Start sichtbar. Während der Aufnahme zeigt Orange grobe Messungen, Blau erfasste und Mint bestätigte Bereiche. Das Auge schaltet die Farben um.</p>
+<p><b>Näher herangehen.</b> Beim erneuten Erfassen vergleicht RaumScan die Flächen und korrigiert kleine Versätze. Mehrere bessere Messungen können grobe alte Punkte ersetzen.</p>
+<p><b>Einmal Stopp.</b> Die Punktwolke wird gesichert und das 3D-Modell automatisch berechnet. „Durchblick“ blendet in der Punktvorschau die Rückseiten der Wände aus.</p>
+<details><summary>Bilder, Kamerafahrt und Sicherungen</summary>
 <p><b>Dunkle Fotos.</b> In „Einzelbilder“ kannst du auf die zugehörige Tiefenkarte wechseln und dort messen. Für Aufnahmen im Dunkelmodus zeigt „Auto“ die Tiefe sofort an. Zum Nachberechnen am Rechner gibt es 16-Bit-PNGs mit Farbe, Kameraposition und Kalibrierung.</p>
 <p><b>Motiv freistellen.</b> Tippe ein Objekt im Bild an, prüfe die Auswahl in 3D und sichere sie als neues Projekt. Bei Farbfotos kann die App die Motiverkennung von Apple Vision nutzen. Für S/W arbeitet sie mit Tiefenkanten.</p>
 <p><b>Kamerafahrt.</b> Spiele den Weg durch deinen Scan in 3D nach. Wähle Anfang und Ende, Zoom, Abspielrichtung und Videoformat. RaumScan erzeugt das MP4 auf deinem iPhone.</p>
 <p><b>Projekte aus Dateien öffnen.</b> Tippe eine .raumscan-Datei an, um eine Kopie in RaumScan zu öffnen. Im gewählten Sicherungsordner kannst du jetzt nach Projekten suchen und einzelne Kopien wiederherstellen.</p>
 <p><b>Nur den Ausschnitt teilen.</b> „Exportieren“ → „RaumScan-Projekt teilen“ → „Nur sichtbare Punkte und Farben“ lässt Fotos, Standort und Punkte außerhalb des Zuschnitts weg. „Vollständiges Projekt“ enthält alle gespeicherten Daten.</p>
+</details>
 <details><summary>Sensorcheck und Flächen prüfen</summary>
 <p><b>Schwarzes Bild oder dunkler Startknopf.</b> Tippe auf den abgedunkelten roten Knopf oder öffne „Optionen“ und dann „Sensorcheck und Hilfe“. Du siehst, ob das iPhone Tiefenwerte empfängt und wie viele davon brauchbar sind. Dazu gibt es Tipps zu Abstand, Kalibrierung und Licht.</p>
-<p><b>3D-Vorschau beim Scannen.</b> Wische im kleinen 3D-Fenster, um die Punktwolke von der Seite zu sehen. Ziehe mit zwei Fingern zum Zoomen. Ein Doppeltipp setzt die Ansicht zurück. Über die Uhr kannst du das Fenster ausblenden.</p>
+<p><b>3D-Vorschau beim Scannen.</b> Die Abdeckung erscheint direkt im Sucher. Für eine zusätzliche, drehbare Seitenansicht unter „Optionen“ die Scanübersicht einschalten.</p>
 <p><b>Gefälle und Wände prüfen.</b> Vergleiche Boden, Decke oder eine durch drei Punkte bestimmte Fläche mit der Waagerechten, dem Lot oder einer angepassten Ebene. Exportiere die Farbkarte als PDF, die Messwerte als CSV oder die farbigen Punkte als E57.</p>
 </details>
 <details><summary>Standscan und Farbdruck</summary>
-<p><b>Standscan im Dunkeln.</b> Oben „LiDAR S/W“ und unten „Raum“ wählen, dann „Standscan“ einschalten. Tippe auf den roten Knopf. Drehe das iPhone langsam um die Kamera, am besten auf einem Stativ. Die Anzeige zählt die erfassten Richtungen. Wenn du gehst, lass den Standscan ausgeschaltet.</p>
+<p><b>Standscan im Dunkeln.</b> Oben „LiDAR S/W“ und unter „Maske“ die Option „Raum“ wählen, dann „Standscan“ einschalten. Tippe auf den roten Knopf. Drehe das iPhone langsam um die Kamera, am besten auf einem Stativ. Die Anzeige zählt die erfassten Richtungen. Wenn du gehst, lass den Standscan ausgeschaltet.</p>
 <p><b>Nach einer Unterbrechung.</b> Bring das iPhone zurück zur letzten Position und richte es auf dieselbe Stelle. Sobald der Tiefenabgleich stabil ist, kannst du mit „Weiter“ fortsetzen. Alternativ den vorhandenen Scan sichern.</p>
 <p><b>Feinere Kanten.</b> Im Modus „LiDAR S/W“ findest du unter „Optionen“ die Glättung. „Ohne“ kann Kanten besser erhalten. Bei zu wenigen gültigen Tiefen versucht „Auto“ vor dem Start, die Glättung auszuschalten.</p>
 <p><b>3MF mit Farben.</b> Wähle im 3D-Druck bis zu acht Materialfarben aus der Punktwolke und passe sie an deine Filamente an. STL enthält nur die Form.</p>

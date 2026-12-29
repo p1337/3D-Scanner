@@ -15,12 +15,22 @@ Diese simulierten Projekte kannst du ohne Installation drehen und vermessen. Wä
 1. Den Store in Safari öffnen. **Installieren / Aktualisieren** antippen und die iOS-Abfrage bestätigen. Beim Aktualisieren die vorhandene App auf dem Gerät lassen. Vor dem Löschen der App wichtige Projekte sichern.
 2. Unter **Optionen → Sensorcheck und Hilfe** die installierte Version prüfen. Kamera erlauben. Die Standortfreigabe ist freiwillig.
 3. Ohne Kamera lässt sich das Beispiel über **Projekte → Filtermenü → Übungsprojekt öffnen** ausprobieren. Bei leerer Bibliothek gibt es dafür einen eigenen Knopf. Ab Build 11 kann man das oben verlinkte Projekt auch über **Projekte → Dateien → Projekt aus Datei laden** aus den Downloads importieren.
-4. Zum eigenen Test eine Zimmerecke mit einem Möbelstück anvisieren. **Raum** und dann den roten Knopf **Start Scan** wählen. Das erzeugt ein neues Projekt. Langsam seitwärts bewegen und in der Ansicht **Punkte** den Fortschritt prüfen. Mit **Stopp** speichern.
+4. Zum eigenen Test eine Zimmerecke mit einem Möbelstück anvisieren. Unter **Maske** die Einstellung **Raum** wählen und den roten Knopf **Start Scan** antippen. Das erzeugt ein neues Projekt. Langsam seitwärts bewegen. Mit **Stopp** sichern und das 3D-Modell berechnen lassen.
 5. Im Editor mit einem Finger drehen, mit zwei Fingern zoomen. Für einen Abstand zwei Punkte antippen. Die Messung trifft den vordersten erfassten Punkt in der Nähe des Sichtstrahls. Für eine bessere Auswahl hineinzoomen.
 
 **Orbit** ist ein selbst erzeugter, 364 mm hoher Spielzeugastronaut mit 23.734 Punkten und 28 simulierten RGB-D-Ansichten. An ihm lassen sich Kamerapositionen, Einzelbilder, Tiefenfusion, Splats und Druck unabhängig von Licht und Sensoren prüfen. Das Druckbeispiel hat 110 mm Motivhöhe und einen 5 mm hohen Sockel. Die Testdaten gelangen ausschließlich über das geöffnete Beispiel in die Projektliste.
 
 **Atelier** öffnet über **Projekte → Filtermenü → Übungsraum öffnen** einen weiteren Testscan. Der Raum ist 5,20 m breit, 3,60 m tief und 2,70 m hoch. Er hat eine Tür, ein Fenster und einen Tisch. Die Grundfläche ist 18,72 m². Die Kamera befindet sich am Ursprung auf 1,45 m Höhe. Unter **Grundriss und Schnitt** lässt sich bei Z = −0,30 m durch Tür und Fenster schneiden. Die Messpunkte sind synthetisch und ausschließlich für Funktionsprüfungen geeignet.
+
+## Direkt im Sucher
+
+* **Qualität** lässt alle Messungen, mindestens mittlere oder nur hohe LiDAR-Vertrauenswerte zu. Beim direkten Sensorzugriff ohne Vertrauenskarte steht hier die Glättung.
+* **Reichweite** begrenzt die Entfernung zur Kamera auf 0,3 bis 5 m. Flächen außerhalb werden vor dem Start abgedunkelt. Die Positionsermittlung kann für mehr Halt auch weiter entfernte Konturen nutzen.
+* **Maske** trennt den Raum, ein anvisiertes Objekt oder eine Person. Die Personenerkennung braucht das Kamerabild und ausreichend Licht. Bei fehlender Personenmaske wartet RaumScan.
+* **Punktabstand** reicht von 5 bis 50 mm. 5 mm ist das feinste Speicherraster. Messgenauigkeit und Detail hängen auch vom Abstand und von der Oberfläche ab.
+* **Während der Aufnahme** zeigt Orange grobe Messungen, Blau erfasste und Mint bestätigte Bereiche direkt im Hauptbild. Über das Auge schaltest du die Farben aus und wieder ein. Die Markierung ist ein Hinweis auf die Messungen und keine Genauigkeitsgarantie.
+* **Bei einer zweiten Annäherung** vergleicht RaumScan die Tiefe mit der bisherigen Punktwolke und korrigiert kleine Versätze bei ausreichender Überlappung. Widersprechen mehrere zuverlässigere Nahmessungen einer groben Schicht, kann diese aus dem erneut gesehenen Bereich verschwinden. Verdeckte Bereiche bleiben stehen. Große Trackingfehler sind weiterhin möglich.
+* **Durchblick** blendet in der Punktvorschau Rückseiten aus. So siehst du von außen die gegenüberliegende Innenwand. Mit **Alle Seiten** prüfst du beide Seiten. Gespeicherte Messpunkte bleiben erhalten. Bei älteren Raumscans wird die Blickrichtung geschätzt.
 
 ## Im Dunkeln scannen
 
@@ -34,7 +44,7 @@ Ein [simulierter Tiefenscan](https://p1337.github.io/3D-Scanner/demo/Dunkel.raum
 
 **Sensorcheck** lässt sich auch mit einem Tipp auf den abgedunkelten Startknopf öffnen. Die Zahl der gültigen Punkte stammt aus der gesamten Tiefenkarte. Ein kleineres Raster von Stichproben unterscheidet zu kurze, zu lange, fehlende und von ARKit als unsicher markierte Entfernungen. Der direkte Sensor liefert keine separate ARKit-Vertrauenskarte. Bei fehlender Kalibrierung bleibt die unkalibrierte Vorschau sichtbar, bis ein räumlich auswertbares Bild eintrifft. Die Kurzinfos zu Dunkelheit, Standscan, Druck und Revit sind offline lesbar.
 
-**3D während der Aufnahme** zeigt eine verteilte Stichprobe von bis zu 24.576 bereits erfassten Punkten. Zum Drehen wischen, zum Zoomen zwei Finger verwenden und zum Zurücksetzen doppelt tippen. Mit der Uhr ein- oder ausblenden. Unter **Optionen → Scanübersicht anzeigen** lässt sich stattdessen eine Draufsicht wählen. Die Vorschau verändert weder die erfassten Punkte noch den Ursprung. Bei langen Aufnahmen im Raummodus kann die separat einstellbare Rasteranpassung die gespeicherte Punktwolke vergröbern.
+**Optionale Scanübersicht** zeigt eine verteilte Stichprobe von bis zu 24.576 bereits erfassten Punkten. Zum Drehen wischen, zum Zoomen zwei Finger verwenden und zum Zurücksetzen doppelt tippen. Unter **Optionen → Scanübersicht anzeigen** lässt sie sich einblenden und zwischen 3D und Draufsicht umstellen. Die Vorschau verändert weder die erfassten Punkte noch den Ursprung. Bei langen Aufnahmen im Raummodus kann die separat einstellbare Rasteranpassung die gespeicherte Punktwolke vergröbern.
 
 ### Standscan ab Build 17
 
@@ -47,7 +57,7 @@ Unter **Optionen → LiDAR-Glättung** sind **Auto**, **Glatt** und **Ohne** ver
 
 ## Maßstab, Ausrichtung und Reichweite
 
-Der erste verwertbare Kamerastand nach dem Start ist der Nullpunkt. Die Vertikale folgt der Schwerkraft, wenn eine Lage verfügbar ist. Im Punktwolkenexport zeigt X nach rechts, Y horizontal in Startrichtung und Z nach oben. Der Ursprung liegt in der Kamera, nicht am Boden. Die Ausrichtung ist lokal, ohne geodätischen Höhenbezug. Jede Beobachtung ist auf den radialen Abstand von 5 m zur jeweiligen Kamera begrenzt.
+Der erste verwertbare Kamerastand nach dem Start ist der Nullpunkt. Die Vertikale folgt der Schwerkraft, wenn eine Lage verfügbar ist. Im Punktwolkenexport zeigt X nach rechts, Y horizontal in Startrichtung und Z nach oben. Der Ursprung liegt in der Kamera, nicht am Boden. Die Ausrichtung ist lokal, ohne geodätischen Höhenbezug. Die gewählte radiale Reichweite gilt ab der jeweiligen Kamera, maximal 5 m.
 
 Im **Objekt**-Modus setzt der erste Treffer im Fadenkreuz den Mittelpunkt einer Kugel mit 0,5 m, 1 m oder 2 m Radius. Genug Platz für die Rückseite vorsehen. Bei Licht kann Apple Vision das anvisierte Objekt zusätzlich freistellen. Im Modus **Raum** entfällt diese Kugel. Die optionale Karte zeigt den zurückgelegten Weg, den Ursprung und beim Objekt die besuchten Blickrichtungen. Die Sektoren sagen nichts über verdeckte Flächen aus.
 
