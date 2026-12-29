@@ -5,6 +5,7 @@ struct DataCheck {
     static func main() throws {
         let directory = URL(fileURLWithPath:CommandLine.arguments[1],isDirectory:true)
         try FileManager.default.createDirectory(at:Project.root,withIntermediateDirectories:true)
+        testFeed()
         try testMarkers()
         let bounds = Bounds(low:V(-0.2,-0.2,-2),high:V(0.2,0.2,-1))
         let pts = [Point(p:bounds.low,rgb:SIMD3<UInt8>(20,130,220)),Point(p:bounds.high,rgb:SIMD3<UInt8>(0,0,0))]

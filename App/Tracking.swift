@@ -141,6 +141,16 @@ final class MotionFeed {
     func reading(at timestamp: Double) -> MotionReading? {
         lock.lock()
         defer { lock.unlock() }
+        if let hi = samples.firstIndex(where:{ $0.time >= timestamp }),hi>0 {
+            let a = samples[hi-1], b = samples[hi]
+            let dt = b.time-a.time
+            if dt>0 && dt<=0.04 {
+                let t = Float((timestamp-a.time)/dt)
+                let q = simd_slerp(simd_quatf(a.orientation),simd_quatf(b.orientation),t)
+                let acceleration = a.acceleration*(1-t)+b.acceleration*t
+                return MotionReading(time:timestamp,orientation:simd_float4x4(q),acceleration:acceleration)
+            }
+        }
         guard let closest = samples.min(by:{ abs($0.time-timestamp) < abs($1.time-timestamp) }),
               abs(closest.time-timestamp) < 0.095 else { return nil }
         return closest

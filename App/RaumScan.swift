@@ -144,11 +144,8 @@ struct Capture: View {
             if state == .background { scanner.lamp.stop() }
             if state == .active && scanner.permissionDenied { reset() }
         }
-        .onChange(of:scanner.switchSuggested) { _, value in
-            guard value, fallback, allowFallback, !options, !scanner.active, !scanner.direct, !scanner.lamp.on else { return }
-            scanner.close()
-            switchSensor(true)
-        }
+        .onChange(of:scanner.switchSuggested) { _, _ in attemptFallback() }
+        .onChange(of:options) { _, _ in attemptFallback() }
         .onChange(of:forceGray) { _, value in scanner.setGray(value) }
         .sheet(isPresented: $options) {
             NavigationStack {
@@ -168,7 +165,7 @@ struct Capture: View {
                             Text("50 %").tag(0.5)
                             Text("100 %").tag(1.0)
                         }.pickerStyle(.segmented)
-                        Toggle("Bei Dunkelheit zu LiDAR wechseln",isOn:$fallback)
+                        Toggle("Bei Dunkelheit oder Bildausfall zu LiDAR wechseln",isOn:$fallback)
                         Toggle("Karte beim Scannen",isOn:$map)
                         Toggle("Immer S/W-Tiefenbild",isOn:$forceGray).disabled(scanner.direct)
                         Toggle("Objekt mit Vision freistellen",isOn:$useVision).disabled(room || scanner.direct)
@@ -191,9 +188,21 @@ struct Capture: View {
                     }
                     Section("Sensoren") {
                         LabeledContent("Aufnahme",value:scanner.direct ? "LiDAR direkt" : "ARKit + LiDAR")
+                        LabeledContent("Tiefenbild",value:scanner.health.dimensions)
+                        LabeledContent("Gültige Punkte",value:scanner.health.samples)
+                        LabeledContent("Kalibrierung",value:scanner.health.calibration)
+                        LabeledContent("Tracking",value:scanner.health.tracking)
+                        LabeledContent("Bewegung",value:scanner.health.orientation ? "Verfügbar" : "Wartet")
                         LabeledContent("RaumScan",value:appVersion)
                         LabeledContent("Standort", value: scanner.accuracy.map { "± \(Int($0)) m" } ?? "Nicht verfügbar")
                         LabeledContent("Ursprung", value: "Kamera bei Scanstart")
+                    }
+                    Section {
+                        ShareLink(item:scanner.health.summary(version:appVersion,direct:scanner.direct,status:scanner.status)) {
+                            Label("Sensorstatus teilen",systemImage:"waveform.path.ecg")
+                        }
+                    } footer: {
+                        Text("Enthält Sensorstatus und App-Version. Bilder, Standort und Kennungen bleiben auf deinem iPhone.")
                     }
                 }.navigationTitle("Optionen")
                 .toolbar { Button("Fertig") { options = false } }
@@ -206,6 +215,13 @@ struct Capture: View {
         .alert("RaumScan", isPresented: Binding(get: { scanner.error != nil }, set: { if !$0 { scanner.error = nil } })) {
             Button("OK") { scanner.error = nil }
         } message: { Text(scanner.error ?? "") }
+    }
+
+    private func attemptFallback() {
+        guard scanner.switchSuggested, fallback, allowFallback, !options,
+              !scanner.active, !scanner.direct, !scanner.lamp.on, !scanner.ready else { return }
+        scanner.close()
+        switchSensor(true)
     }
 
     private var appVersion: String {

@@ -5,7 +5,7 @@ trap 'rm -rf -- "$out"' EXIT
 runtime=-lstdc++
 if [ "$(uname -s)" = Darwin ]; then runtime=-lc++; fi
 c++ -std=c++17 -Wall -Wextra -Werror -O2 -c App/Archive.cpp -o "$out/Archive.o"
-swiftc -O -import-objc-header App/Archive.h App/{Cloud,Draft,FrameData,Backup,PhotoZip,Reference}.swift Tests/{NativeData,MarkerCheck}.swift \
+swiftc -O -import-objc-header App/Archive.h App/{Cloud,Draft,FrameData,Backup,PhotoZip,Reference,FeedHealth}.swift Tests/{NativeData,MarkerCheck,FeedCheck}.swift \
     "$out/Archive.o" "$runtime" -lz -o "$out/check"
 "$out/check" "$out"
 python3 - "$out" <<'PY'

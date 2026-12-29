@@ -104,7 +104,9 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     private var wasGray = false
     private var wasDark = false
     private var forceGray = false
-    private var noDepthSince: Double?
+    private var lastHealth = -Double.infinity
+    private var lastValidPreview = -Double.infinity
+    @Published private(set) var health = FeedHealth(started:ProcessInfo.processInfo.systemUptime)
     private var firstScanTime: Double?
     private var guide = ScanMap()
     private var lastMap = -Double.infinity
@@ -130,10 +132,13 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     @Published var depthImage: UIImage?
     @Published var permissionDenied = false
 
-    var ready: Bool { status == "Bereit" }
+    var ready: Bool { status == "Bereit" && !timeout }
     var hint: String {
         if busy { return "Projekt wird gesichert …" }
         if paused { return "Pausiert · Position halten" }
+        if active && timeout && !status.hasPrefix("Unterbrochen") {
+            return "Kein Tiefensignal · anhalten oder sichern"
+        }
         if !active && ready {
             if grayscale { return "LiDAR in S/W · nah hell, fern dunkel" }
             return "Start Scan legt ein neues Projekt an"
@@ -181,13 +186,11 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     private func launch() {
         forceGray = UserDefaults.standard.bool(forKey:"forceGray")
         view.scene?.rootNode.addChildNode(cloudRoot)
-        DispatchQueue.main.asyncAfter(deadline:.now()+4) { [weak self] in
-            guard let self, self.visible, !self.active, !self.ready else { return }
-            self.timeout = true
-        }
+        health = FeedHealth(started:ProcessInfo.processInfo.systemUptime)
+        checkFeed()
         if direct {
             grayscale = true
-            raw.receive = { [weak self] data,time in self?.receiveDirect(data,time:time) }
+            raw.receive = { [weak self] data,time,lens in self?.receiveDirect(data,time:time,lens:lens) }
             raw.failure = { [weak self] message in
                 DispatchQueue.main.async { self?.status = message }
             }
@@ -370,6 +373,8 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     }
 
     private func show(_ image: DepthSnapshot?, gray: Bool, dark: Bool, time: Double) {
+        if gray, let image, image.value.count>=80 { lastValidPreview = time }
+        if gray && wasGray && (image?.value.count ?? 0)<80 && time-lastValidPreview<0.24 { return }
         let changed = wasGray != gray || wasDark != dark
         guard changed || (gray && time-lastPreview >= 0.049) else { return }
         lastPreview = time
@@ -383,20 +388,37 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         }
     }
 
-    private func considerDirect(_ time: Double,_ dim: Bool,_ valid: Bool) {
-        guard draft==nil && dim && !valid else {
-            noDepthSince = nil
-            return
+    /// One low-rate main-thread watchdog can still fire if the camera never
+    /// provides a callback. It is disarmed as soon as the scanner is closed.
+    private func checkFeed() {
+        guard visible else { return }
+        if UIApplication.shared.applicationState == .active {
+            let time = ProcessInfo.processInfo.systemUptime
+            let missing = health.missing(at:time)
+            if timeout != missing { timeout = missing }
+            let suggested = health.tryDirect(at:time,direct:direct,recording:active) && !lamp.on
+            if switchSuggested != suggested { switchSuggested = suggested }
         }
-        if let began = noDepthSince {
-            if time-began>1.3 {
-                noDepthSince = time
-                DispatchQueue.main.async {
-                    guard self.visible, !self.active else { return }
-                    self.switchSuggested = true
-                }
+        DispatchQueue.main.asyncAfter(deadline:.now()+0.38) { [weak self] in self?.checkFeed() }
+    }
+
+    private func report(_ image: DepthSnapshot?,time: Double,dim: Bool,gray: Bool,
+                        tracking: String,calibration: String) {
+        guard time-lastHealth>=0.32 else { return }
+        lastHealth = time
+        let width = image?.width ?? 0, height = image?.height ?? 0
+        let valid = Int(image?.value.count ?? 0)
+        let inertial = motion.reading(at:time) != nil
+        let now = ProcessInfo.processInfo.systemUptime
+        DispatchQueue.main.async {
+            guard self.visible else { return }
+            self.health.receive(at:now,width:width,height:height,valid:valid,dim:dim,
+                                grayscale:gray,tracking:tracking,inertial:inertial,calibration:calibration)
+            if valid>=80 {
+                if self.timeout { self.timeout = false }
+                if self.switchSuggested { self.switchSuggested = false }
             }
-        } else { noDepthSince = time }
+        }
     }
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
@@ -414,36 +436,48 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
             // visual world map must never disable a valid depth-only scan.
             guard let data = frame.sceneDepth ?? frame.smoothedSceneDepth,
                   let depth = DepthSnapshot(depth:data.depthMap,quality:data.confidenceMap,intrinsics:k) else {
-                self.considerDirect(time,dim,false)
+                self.report(nil,time:time,dim:dim,gray:gray,tracking:trackingOK ? "ARKit" : "Sucht",
+                            calibration:"ARKit")
                 self.show(nil,gray:gray,dark:dim,time:time)
                 self.message(dim ? "Keine Tiefe · oben „LiDAR S/W“ wählen" : "Warte auf LiDAR")
                 return
             }
-            self.considerDirect(time,dim,depth.value.count>=80)
             var input: FrameInput?
             if let quality = data.confidenceMap, !gray {
                 input = FrameInput(depth:data.depthMap,confidence:quality,color:image,intrinsics:matrix)
             }
+            self.report(depth,time:time,dim:dim,gray:gray || input == nil,tracking:trackingOK ? "ARKit" : "Tiefenabgleich",
+                        calibration:"ARKit")
             self.show(depth,gray:gray || input == nil,dark:dim,time:time)
             self.process(depth:depth,input:input,ar:frame.camera.transform,reliable:trackingOK,time:time,hot:hot,photo:image)
         }
     }
 
-    private func receiveDirect(_ data: AVDepthData, time: Double) {
+    private func receiveDirect(_ data: AVDepthData, time: Double, lens: SIMD4<Float>?) {
         schedule(time:time) { hot in
             let metric = data.converting(toDepthDataType:kCVPixelFormatType_DepthFloat32)
-            guard let camera = metric.cameraCalibrationData ?? data.cameraCalibrationData else {
+            let k: SIMD4<Float>
+            let source: String
+            if let camera = metric.cameraCalibrationData ?? data.cameraCalibrationData {
+                let m = camera.intrinsicMatrix
+                let w = Float(camera.intrinsicMatrixReferenceDimensions.width)
+                let h = Float(camera.intrinsicMatrixReferenceDimensions.height)
+                k = SIMD4<Float>(m[0].x/w,m[1].y/h,(m[2].x+0.5)/w,(m[2].y+0.5)/h)
+                source = "LiDAR"
+            } else if let lens {
+                k = lens
+                source = "Videokalibrierung"
+            } else {
+                self.report(nil,time:time,dim:false,gray:true,tracking:"Wartet",calibration:"Fehlt")
                 self.message("LiDAR-Kalibrierung fehlt · „Auto“ wählen")
                 return
             }
-            let m = camera.intrinsicMatrix
-            let w = Float(camera.intrinsicMatrixReferenceDimensions.width)
-            let h = Float(camera.intrinsicMatrixReferenceDimensions.height)
-            let k = SIMD4<Float>(m[0].x/w,m[1].y/h,(m[2].x+0.5)/w,(m[2].y+0.5)/h)
             guard let depth = DepthSnapshot(depth:metric.depthDataMap,quality:nil,intrinsics:k) else {
+                self.report(nil,time:time,dim:false,gray:true,tracking:"Wartet",calibration:source)
                 self.message("Warte auf Tiefendaten")
                 return
             }
+            self.report(depth,time:time,dim:false,gray:true,tracking:"Tiefenabgleich",calibration:source)
             self.show(depth,gray:true,dark:false,time:time)
             self.process(depth:depth,input:nil,ar:nil,reliable:false,time:time,hot:hot)
         }

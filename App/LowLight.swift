@@ -112,14 +112,17 @@ enum CameraIssue: LocalizedError {
     }
 }
 
-/// A dedicated depth feed can run without an AR world map. It has no RGB
-/// delegate, so this mode never depends on usable video features or saves RGB.
-final class DirectLiDAR: NSObject, AVCaptureDepthDataOutputDelegate {
+/// Geometry never waits for a feature in the video. A second, optional stream
+/// only supplies measured lens calibration if the depth buffer lacks it.
+/// RGB pixels from this stream are neither read nor retained.
+final class DirectLiDAR: NSObject, AVCaptureDepthDataOutputDelegate, AVCaptureVideoDataOutputSampleBufferDelegate {
     private let session = AVCaptureSession()
     private let output = AVCaptureDepthDataOutput()
+    private let video = AVCaptureVideoDataOutput()
+    private var videoCalibration: (time: Double, aspect: Float, k: SIMD4<Float>)?
     private let control = DispatchQueue(label:"RaumScan.direct.setup",qos:.userInitiated)
     private let frames = DispatchQueue(label:"RaumScan.direct.frame",qos:.userInteractive)
-    var receive: ((AVDepthData,Double) -> Void)?
+    var receive: ((AVDepthData,Double,SIMD4<Float>?) -> Void)?
     var failure: ((String) -> Void)?
 
     func start() {
@@ -135,6 +138,7 @@ final class DirectLiDAR: NSObject, AVCaptureDepthDataOutputDelegate {
     func stop() {
         control.async {
             self.output.setDelegate(nil,callbackQueue:nil)
+            self.video.setSampleBufferDelegate(nil,queue:nil)
             if self.session.isRunning { self.session.stopRunning() }
         }
     }
@@ -153,12 +157,17 @@ final class DirectLiDAR: NSObject, AVCaptureDepthDataOutputDelegate {
         var best: (video:AVCaptureDevice.Format,depth:AVCaptureDevice.Format,rank:Int)?
         for video in camera.formats {
             let width = Int(dimensions(video).width)
-            guard !video.isVideoBinned, width <= 2560 else { continue }
+            guard width > 0 else { continue }
+            let fullRange = CMFormatDescriptionGetMediaSubType(video.formatDescription) == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
             for depth in video.supportedDepthDataFormats {
                 let kind = CMFormatDescriptionGetMediaSubType(depth.formatDescription)
                 guard kind == kCVPixelFormatType_DepthFloat16 || kind == kCVPixelFormatType_DepthFloat32 else { continue }
-                let rank = Int(dimensions(depth).width)*10000 - abs(1920-width)
-                if rank > (best?.rank ?? -1) { best = (video,depth,rank) }
+                let normal = !video.isVideoBinned && width<=2560
+                let pixels = Int(dimensions(depth).width)*Int(dimensions(depth).height)
+                guard pixels>0 && pixels<=1_500_000 else { continue }
+                let rank = (normal ? 50_000_000 : 0) + (fullRange ? 20_000_000 : 0)
+                    + pixels*10 - abs(1920-width) + (kind==kCVPixelFormatType_DepthFloat16 ? 1 : 0)
+                if best == nil || rank > (best?.rank ?? 0) { best = (video,depth,rank) }
             }
         }
         guard let best else { throw CameraIssue.direct }
@@ -174,13 +183,42 @@ final class DirectLiDAR: NSObject, AVCaptureDepthDataOutputDelegate {
         guard let connection = output.connection(with:.depthData) else { throw CameraIssue.direct }
         if connection.isVideoRotationAngleSupported(0) { connection.videoRotationAngle = 0 }
         connection.isEnabled = true
+        // Depth delivery stays independent of this optional calibration path.
+        if session.canAddOutput(video) {
+            session.addOutput(video)
+            video.alwaysDiscardsLateVideoFrames = true
+            if let lens = video.connection(with:.video), lens.isCameraIntrinsicMatrixDeliverySupported {
+                if lens.isVideoRotationAngleSupported(0) { lens.videoRotationAngle = 0 }
+                lens.isCameraIntrinsicMatrixDeliveryEnabled = true
+                video.setSampleBufferDelegate(self,queue:frames)
+            } else { session.removeOutput(video) }
+        }
+    }
+
+    func captureOutput(_ output: AVCaptureOutput,didOutput sample: CMSampleBuffer,from connection: AVCaptureConnection) {
+        guard let data = CMGetAttachment(sample,key:kCMSampleBufferAttachmentKey_CameraIntrinsicMatrix,
+                                         attachmentModeOut:nil) as? Data,
+              data.count >= MemoryLayout<simd_float3x3>.size,
+              let format = CMSampleBufferGetFormatDescription(sample) else { return }
+        let dimensions = CMVideoFormatDescriptionGetDimensions(format)
+        let w = Float(dimensions.width), h = Float(dimensions.height)
+        let m = data.withUnsafeBytes { $0.loadUnaligned(as:simd_float3x3.self) }
+        guard w>0, h>0, m[0].x>0, m[1].y>0 else { return }
+        let k = SIMD4<Float>(m[0].x/w,m[1].y/h,(m[2].x+0.5)/w,(m[2].y+0.5)/h)
+        videoCalibration = (CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sample)),w/h,k)
     }
 
     func depthDataOutput(_ output: AVCaptureDepthDataOutput,didOutput depthData: AVDepthData,
                          timestamp: CMTime,connection: AVCaptureConnection) {
         let now = ProcessInfo.processInfo.systemUptime
         let time = CMTimeGetSeconds(timestamp)
-        receive?(depthData,abs(time-now)<1 ? time : now)
+        var fallback: SIMD4<Float>?
+        if depthData.cameraCalibrationData==nil, let lens = videoCalibration, abs(lens.time-time)<0.12 {
+            let buffer = depthData.depthDataMap
+            let aspect = Float(CVPixelBufferGetWidth(buffer))/Float(CVPixelBufferGetHeight(buffer))
+            if abs(lens.aspect-aspect)<0.003 { fallback = lens.k }
+        }
+        receive?(depthData,abs(time-now)<1 ? time : now,fallback)
     }
 }
 
