@@ -1,53 +1,57 @@
-import MetalKit
 import SwiftUI
 
-private struct FilmPreview:UIViewRepresentable {
+private struct FilmPreview:View {
     let scene:FilmScene
     let camera:Orbit.Camera
     let failed:()->Void
+    @Environment(\.scenePhase) private var phase
+    @State private var displayed:CGImage?
+    @State private var pending:Orbit.Camera?
+    @State private var frames:FilmFrames?
+    @State private var task:Task<Void,Never>?
+    @State private var generation=UUID()
 
-    final class Display:NSObject,MTKViewDelegate {
-        var scene:FilmScene
-        var camera:Orbit.Camera
-        var failed:()->Void
-        var sentError=false
-        init(_ value:FilmPreview) {
-            scene=value.scene
-            camera=value.camera
-            failed=value.failed
-        }
-        func mtkView(_ view:MTKView,drawableSizeWillChange size:CGSize) {view.setNeedsDisplay()}
-        func draw(in view:MTKView) {
-            guard view.bounds.width>0,view.bounds.height>0,let frame=view.currentDrawable,
-                  let command=scene.queue.makeCommandBuffer() else {return}
+    // At most one frame in flight and one requested position. Fast scrubbing
+    // drops intermediate positions, never the final camera or the first frame.
+    private func request() {
+        pending=camera
+        guard task==nil,phase != .background else {return}
+        let renderer=frames ?? FilmFrames(scene)
+        frames=renderer
+        let key=generation
+        task=Task { @MainActor in
+            defer {if generation==key {task=nil}}
             do {
-                try scene.renderer.render(into:frame.texture,command:command,fraction:0,view:camera)
-                command.present(frame)
-                command.commit()
-            } catch {
-                if !sentError {
-                    sentError=true
-                    DispatchQueue.main.async {self.failed()}
+                while let next=pending,!Task.isCancelled {
+                    pending=nil
+                    let image=try await renderer.render(next)
+                    try Task.checkCancellation()
+                    displayed=image
                 }
-            }
+            } catch is CancellationError {}
+            catch {if !Task.isCancelled {failed()}}
         }
     }
 
-    func makeCoordinator() -> Display {Display(self)}
-    func makeUIView(context:Context) -> MTKView {
-        let v=MTKView(frame:.zero,device:scene.gpu)
-        v.isPaused=true
-        v.enableSetNeedsDisplay=true
-        v.autoResizeDrawable=false
-        v.drawableSize=CGSize(width:scene.renderer.width,height:scene.renderer.height)
-        v.colorPixelFormat = .bgra8Unorm
-        v.delegate=context.coordinator
-        return v
+    private func suspend() {
+        generation=UUID()
+        task?.cancel()
+        task=nil
+        pending=nil
     }
 
-    func updateUIView(_ uiView:MTKView,context:Context) {
-        context.coordinator.camera=camera
-        uiView.setNeedsDisplay()
+    var body:some View {
+        Color(red:0.041,green:0.06,blue:0.081)
+            .overlay {
+                if let displayed {Image(decorative:displayed,scale:1).resizable()}
+                else {ProgressView()}
+            }
+            .onAppear {request()}
+            .onChange(of:camera){_,_ in request()}
+            .onChange(of:phase){_,value in
+                if value == .active {request()} else {suspend()}
+            }
+            .onDisappear {suspend()}
     }
 }
 

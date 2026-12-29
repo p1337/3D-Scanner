@@ -3,7 +3,7 @@ import Foundation
 /// One deterministic camera per movie frame. The right axis is level, the
 /// vertical FOV is fixed and one orbit fits the whole swept bounding cylinder.
 struct Orbit {
-    struct Camera {
+    struct Camera: Equatable {
         var right: SIMD4<Float>
         var up: SIMD4<Float>
         var forward: SIMD4<Float>

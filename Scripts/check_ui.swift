@@ -13,7 +13,12 @@ bytes.withUnsafeMutableBytes { raw in
     ctx.draw(image,in:CGRect(x:0,y:0,width:w,height:h))
 }
 // Compare the colored model inside its viewport. Cleanup has the tools beneath it.
-let viewportY = url.lastPathComponent == "cleanup.png" ? 114...230 : 234...390
+let viewportY:ClosedRange<Int>
+switch url.lastPathComponent {
+case "cleanup.png":viewportY=114...230
+case "flight.png","cutout.png":viewportY=78...218
+default:viewportY=234...390
+}
 var dark = 0, captions = 0, strong = 0, terrain = 0
 for y in 0..<h {
     for x in 0..<w {
@@ -28,4 +33,4 @@ for y in 0..<h {
 }
 print(url.lastPathComponent,"dark",dark,"text",captions,"color",strong,"scene",terrain)
 guard dark>5000,captions>95,strong>50 else { exit(3) }
-if ["editor.png","splats.png","practice.png","cleanup.png","photoModel.png","movieFull.png"].contains(url.lastPathComponent), terrain<80 { exit(4) }
+if ["flight.png","cutout.png","editor.png","splats.png","practice.png","cleanup.png","photoModel.png","movieFull.png"].contains(url.lastPathComponent), terrain<80 { exit(4) }
