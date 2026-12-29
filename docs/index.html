@@ -50,11 +50,21 @@ details{scroll-margin:14px}
 <p>Wähle oben links „LiDAR S/W“ und unter „Maske“ die Option „Raum“. Halte das iPhone ruhig auf eine Zimmerecke in 1 bis 3 m Abstand. Sobald du graue Flächen siehst, tippe auf „Start Scan“.</p>
 <a href="#signal">Bild bleibt schwarz? So findest du den Sensorcheck</a>
 </div>
+<details id="achsen"><summary>Raum ausrichten und 3D-Ergebnis ansehen</summary>
+<figure class="screens">
+<div><a href="demo/coverMesh.png"><img src="demo/coverMesh.png" loading="lazy" alt="Farbverlauf auf einer gemessenen Oberfläche"></a><figcaption>Tiefe im Sucher</figcaption></div>
+<div><a href="demo/axes.png"><img src="demo/axes.png" loading="lazy" alt="Atelier mit Bodenraster und Achsen"></a><figcaption>Wand und Boden</figcaption></div>
+<div><a href="demo/result14.png"><img src="demo/result14.png" loading="lazy" alt="Großes Modell nach dem Scan"></a><figcaption>Nach Stopp</figcaption></div>
+<div><a href="demo/quickResult.png"><img src="demo/quickResult.png" loading="lazy" alt="Fototextur auf dem Übungsmodell Orbit"></a><figcaption>Mit Fototextur</figcaption></div>
+</figure>
+<p>Öffne das Beispiel und tippe unter „Werkzeuge“ auf „Ausrichten“. Wähle „Wand“ und tippe eine Wand an. Prüfe am Raster, ob sie gerade steht. „Als Kopie sichern“ behält das Original. Die Abbildungen zeigen simulierte Messungen.</p>
+<a href="demo/Atelier-Z0.raumscan">Übungsraum mit Boden auf Z = 0 laden</a>
+</details>
 <details id="scan"><summary>Start, Abdeckung und Ergebnis ansehen</summary>
 <figure class="screens">
 <div><a href="demo/advanced.png"><img src="demo/advanced.png" loading="lazy" alt="Die vier Einstellungen direkt über dem roten Knopf"></a><figcaption>Vor dem Scan</figcaption></div>
 <div><a href="demo/coverage.png"><img src="demo/coverage.png" loading="lazy" alt="Naher Bereich in Mint, weiter entfernter Bereich in Orange"></a><figcaption>Beim Scannen</figcaption></div>
-<div><a href="demo/finish.png"><img src="demo/finish.png" loading="lazy" alt="Das automatisch gespeicherte 3D-Modell"></a><figcaption>Nach Stopp</figcaption></div>
+<div><a href="demo/result14.png"><img src="demo/result14.png" loading="lazy" alt="Das automatisch gespeicherte 3D-Modell"></a><figcaption>Nach Stopp</figcaption></div>
 </figure>
 <p>Diese Bilder stammen aus einem Test mit simulierten Tiefendaten. Der gewählte Punktabstand bestimmt die Rastergröße. Die tatsächliche Genauigkeit hängt vom Sensor und der Aufnahme ab.</p>
 <a href="demo/faces.png">Wandtest mit und ohne Durchblick</a>
@@ -231,15 +241,20 @@ details{scroll-margin:14px}
 </div>
 <h2>Neuigkeiten</h2>
 <p class="meta" id="build">Version 0.1.0 · In Vorbereitung</p>
+<p><b>Gerade Wände, Boden bei null.</b> Im Raummodus richtet RaumScan die Achsen nach Stopp automatisch aus, wenn genügend Fläche erkannt wurde. Unter „Werkzeuge“ kannst du die Ausrichtung prüfen und eine Wand, den Boden oder die Standfläche eines Objekts antippen.</p>
+<p><b>Farbe im Hauptbild.</b> Über die Palette wählst du Qualität, Tiefe oder Flächen. Nach Stopp füllt das Modell den Editor. Bei geeigneten Farbbildern berechnet die App auch die Fototextur.</p>
+<p><b>Teilen.</b> Mit „Teilen“ und „USDZ“ öffnest du das iPhone-Teilen-Menü. Über das AR-Symbol kannst du das Modell ansehen.</p>
+<details><summary>Scannen und Punkte verfeinern</summary>
 <p><b>Direkt im Sucher.</b> Qualität, Reichweite, Maske und Punktabstand sind vor dem Start sichtbar. Während der Aufnahme zeigt Orange grobe Messungen, Blau erfasste und Mint bestätigte Bereiche. Das Auge schaltet die Farben um.</p>
 <p><b>Näher herangehen.</b> Beim erneuten Erfassen vergleicht RaumScan die Flächen und korrigiert kleine Versätze. Mehrere bessere Messungen können grobe alte Punkte ersetzen.</p>
 <p><b>Einmal Stopp.</b> Die Punktwolke wird gesichert und das 3D-Modell automatisch berechnet. „Durchblick“ blendet in der Punktvorschau die Rückseiten der Wände aus.</p>
+</details>
 <details><summary>Bilder, Kamerafahrt und Sicherungen</summary>
 <p><b>Dunkle Fotos.</b> In „Einzelbilder“ kannst du auf die zugehörige Tiefenkarte wechseln und dort messen. Für Aufnahmen im Dunkelmodus zeigt „Auto“ die Tiefe sofort an. Zum Nachberechnen am Rechner gibt es 16-Bit-PNGs mit Farbe, Kameraposition und Kalibrierung.</p>
 <p><b>Motiv freistellen.</b> Tippe ein Objekt im Bild an, prüfe die Auswahl in 3D und sichere sie als neues Projekt. Bei Farbfotos kann die App die Motiverkennung von Apple Vision nutzen. Für S/W arbeitet sie mit Tiefenkanten.</p>
 <p><b>Kamerafahrt.</b> Spiele den Weg durch deinen Scan in 3D nach. Wähle Anfang und Ende, Zoom, Abspielrichtung und Videoformat. RaumScan erzeugt das MP4 auf deinem iPhone.</p>
 <p><b>Projekte aus Dateien öffnen.</b> Tippe eine .raumscan-Datei an, um eine Kopie in RaumScan zu öffnen. Im gewählten Sicherungsordner kannst du jetzt nach Projekten suchen und einzelne Kopien wiederherstellen.</p>
-<p><b>Nur den Ausschnitt teilen.</b> „Exportieren“ → „RaumScan-Projekt teilen“ → „Nur sichtbare Punkte und Farben“ lässt Fotos, Standort und Punkte außerhalb des Zuschnitts weg. „Vollständiges Projekt“ enthält alle gespeicherten Daten.</p>
+<p><b>Nur den Ausschnitt teilen.</b> „Teilen“ → „RaumScan-Projekt teilen“ → „Nur sichtbare Punkte und Farben“ lässt Fotos, Standort und Punkte außerhalb des Zuschnitts weg. „Vollständiges Projekt“ enthält alle gespeicherten Daten.</p>
 </details>
 <details><summary>Sensorcheck und Flächen prüfen</summary>
 <p><b>Schwarzes Bild oder dunkler Startknopf.</b> Tippe auf den abgedunkelten roten Knopf oder öffne „Optionen“ und dann „Sensorcheck und Hilfe“. Du siehst, ob das iPhone Tiefenwerte empfängt und wie viele davon brauchbar sind. Dazu gibt es Tipps zu Abstand, Kalibrierung und Licht.</p>
@@ -283,7 +298,7 @@ details{scroll-margin:14px}
 </details>
 <details><summary>Bilder, 3D-Druck und Sicherung</summary>
 <p><b>Fotos und Tiefendaten.</b> Neue Scans speichern standardmäßig bis zu zwei Einzelbilder pro Sekunde. Tippe im Projekt auf die Zeile „Einzelbilder“, um ein Foto zu teilen, Bilder abzuwählen oder den Scan neu zu berechnen. Die neue Punktwolke wird als eigenes Projekt gespeichert.</p>
-<p><b>3D-Druck.</b> Schneide den Boden und die Umgebung ab. Öffne „Exportieren“ → „3D-Druck“. Bestimme die Höhe in Millimetern und wähle auf Wunsch einen runden oder quadratischen Sockel. Drehe die Vorschau und prüfe das Ergebnis in deinem Slicer. Zur Auswahl stehen 3MF und STL.</p>
+<p><b>3D-Druck.</b> Schneide den Boden und die Umgebung ab. Öffne „Teilen“ → „3D-Druck“. Bestimme die Höhe in Millimetern und wähle auf Wunsch einen runden oder quadratischen Sockel. Drehe die Vorschau und prüfe das Ergebnis in deinem Slicer. Zur Auswahl stehen 3MF und STL.</p>
 <p><b>Lokale Erkennung.</b> Apple Vision erkennt auf Wunsch Motive, Beschriftungen und Barcodes in einem Kamerabild. Du kannst vorgeschlagene Suchbegriffe am Projekt speichern.</p>
 <p><b>Sicherung.</b> Die neuen Projektdateien enthalten auch die Bilder. Wenn du „Nach iCloud-Upload auslagern“ einschaltest, wartet RaumScan beim nächsten Öffnen der Übersicht auf den bestätigten Upload und prüft die Kopie vor dem Entfernen.</p>
 </details>

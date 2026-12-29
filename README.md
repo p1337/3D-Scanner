@@ -16,11 +16,13 @@ Diese simulierten Projekte kannst du ohne Installation drehen und vermessen. Wä
 2. Unter **Optionen → Sensorcheck und Hilfe** die installierte Version prüfen. Kamera erlauben. Die Standortfreigabe ist freiwillig.
 3. Ohne Kamera lässt sich das Beispiel über **Projekte → Filtermenü → Übungsprojekt öffnen** ausprobieren. Bei leerer Bibliothek gibt es dafür einen eigenen Knopf. Ab Build 11 kann man das oben verlinkte Projekt auch über **Projekte → Dateien → Projekt aus Datei laden** aus den Downloads importieren.
 4. Zum eigenen Test eine Zimmerecke mit einem Möbelstück anvisieren. Unter **Maske** die Einstellung **Raum** wählen und den roten Knopf **Start Scan** antippen. Das erzeugt ein neues Projekt. Langsam seitwärts bewegen. Mit **Stopp** sichern und das 3D-Modell berechnen lassen.
-5. Im Editor mit einem Finger drehen, mit zwei Fingern zoomen. Für einen Abstand zwei Punkte antippen. Die Messung trifft den vordersten erfassten Punkt in der Nähe des Sichtstrahls. Für eine bessere Auswahl hineinzoomen.
+5. Im Editor mit einem Finger drehen, mit zwei Fingern zoomen. Für einen Abstand zwei Punkte antippen. **Werkzeuge** öffnet die weiteren Funktionen. **Teilen → USDZ** erstellt ein Modell für das iOS-Teilen-Menü. Über das AR-Symbol öffnet sich die Vorschau. Die Messung trifft den vordersten erfassten Punkt in der Nähe des Sichtstrahls. Für eine bessere Auswahl hineinzoomen.
 
 **Orbit** ist ein selbst erzeugter, 364 mm hoher Spielzeugastronaut mit 23.734 Punkten und 28 simulierten RGB-D-Ansichten. An ihm lassen sich Kamerapositionen, Einzelbilder, Tiefenfusion, Splats und Druck unabhängig von Licht und Sensoren prüfen. Das Druckbeispiel hat 110 mm Motivhöhe und einen 5 mm hohen Sockel. Die Testdaten gelangen ausschließlich über das geöffnete Beispiel in die Projektliste.
 
 **Atelier** öffnet über **Projekte → Filtermenü → Übungsraum öffnen** einen weiteren Testscan. Der Raum ist 5,20 m breit, 3,60 m tief und 2,70 m hoch. Er hat eine Tür, ein Fenster und einen Tisch. Die Grundfläche ist 18,72 m². Die Kamera befindet sich am Ursprung auf 1,45 m Höhe. Unter **Grundriss und Schnitt** lässt sich bei Z = −0,30 m durch Tür und Fenster schneiden. Die Messpunkte sind synthetisch und ausschließlich für Funktionsprüfungen geeignet.
+
+Nach **Stopp** ist die gesicherte Punktwolke bereits im großen Editor verfügbar. Die Oberfläche wird im Hintergrund berechnet. Wenn geeignete Farbfotos vorliegen, folgt die Fototextur. Unter **Optionen → Fototextur nach Stopp** lässt sich dieser letzte Schritt abschalten. Die automatische Berechnung kann bei zu wenigen Messungen ausfallen. Unter **Werkzeuge** lässt sich die Oberfläche erneut berechnen.
 
 ## Direkt im Sucher
 
@@ -28,7 +30,7 @@ Diese simulierten Projekte kannst du ohne Installation drehen und vermessen. Wä
 * **Reichweite** begrenzt die Entfernung zur Kamera auf 0,3 bis 5 m. Flächen außerhalb werden vor dem Start abgedunkelt. Die Positionsermittlung kann für mehr Halt auch weiter entfernte Konturen nutzen.
 * **Maske** trennt den Raum, ein anvisiertes Objekt oder eine Person. Die Personenerkennung braucht das Kamerabild und ausreichend Licht. Bei fehlender Personenmaske wartet RaumScan.
 * **Punktabstand** reicht von 5 bis 50 mm. 5 mm ist das feinste Speicherraster. Messgenauigkeit und Detail hängen auch vom Abstand und von der Oberfläche ab.
-* **Während der Aufnahme** zeigt Orange grobe Messungen, Blau erfasste und Mint bestätigte Bereiche direkt im Hauptbild. Über das Auge schaltest du die Farben aus und wieder ein. Die Markierung ist ein Hinweis auf die Messungen und keine Genauigkeitsgarantie.
+* **Während der Aufnahme** zeigt Orange grobe Messungen, Blau erfasste und Mint bestätigte Bereiche direkt im Hauptbild. Über das Auge schaltest du die Farben aus und wieder ein. Die Palette wechselt zwischen **Qualität**, **Tiefe** und **Flächen**. Die Ansicht zeigt die erfassten Oberflächen im Sucher. Unbeobachtete Lücken bleiben frei. Die Markierung ist ein Hinweis auf die Messungen und keine Genauigkeitsgarantie.
 * **Bei einer zweiten Annäherung** vergleicht RaumScan die Tiefe mit der bisherigen Punktwolke und korrigiert kleine Versätze bei ausreichender Überlappung. Widersprechen mehrere zuverlässigere Nahmessungen einer groben Schicht, kann diese aus dem erneut gesehenen Bereich verschwinden. Verdeckte Bereiche bleiben stehen. Große Trackingfehler sind weiterhin möglich.
 * **Durchblick** blendet in der Punktvorschau Rückseiten aus. So siehst du von außen die gegenüberliegende Innenwand. Mit **Alle Seiten** prüfst du beide Seiten. Gespeicherte Messpunkte bleiben erhalten. Bei älteren Raumscans wird die Blickrichtung geschätzt.
 
@@ -57,7 +59,9 @@ Unter **Optionen → LiDAR-Glättung** sind **Auto**, **Glatt** und **Ohne** ver
 
 ## Maßstab, Ausrichtung und Reichweite
 
-Der erste verwertbare Kamerastand nach dem Start ist der Nullpunkt. Die Vertikale folgt der Schwerkraft, wenn eine Lage verfügbar ist. Im Punktwolkenexport zeigt X nach rechts, Y horizontal in Startrichtung und Z nach oben. Der Ursprung liegt in der Kamera, nicht am Boden. Die Ausrichtung ist lokal, ohne geodätischen Höhenbezug. Die gewählte radiale Reichweite gilt ab der jeweiligen Kamera, maximal 5 m.
+Bei **Raum** sucht die App nach Stopp einen ausreichend großen Boden und geradlinige Wände. Wenn die Messungen eindeutig sind, setzt sie den Boden im Punktwolkenexport auf **Z = 0** und dreht die horizontalen Achsen parallel zu den stärksten Wandrichtungen. Die Startkamera bleibt als Referenz erhalten. **Werkzeuge → Scanqualität** zeigt die Höhe über dem erkannten Boden an. Für einen festen Ursprung an der Startkamera unter **Optionen → Projektdaten** die automatische Ausrichtung ausschalten. Beim Standscan und bei Objekten bleibt der Startbezug erhalten.
+
+**Werkzeuge → Ausrichten** erlaubt die Korrektur von Hand. Wähle **Wand**, **Boden** oder **Standfläche** und tippe mitten auf die gewünschte Fläche. RaumScan passt eine Ebene an benachbarte Messpunkte an. Mit **Drehen** kannst du den Winkel fein einstellen. Über das Menü kannst du das Modell horizontal zentrieren oder zu den Achsen bei Scanstart zurückkehren. **Als Kopie sichern** übernimmt die neue Ausrichtung und die zugehörigen Bildpositionen in ein eigenes Projekt. Das [ausgerichtete Atelier](https://p1337.github.io/3D-Scanner/demo/Atelier-Z0.raumscan) hat Z = 0 am Boden und die Kamera 1,45 m darüber. Die Ausrichtung ist lokal, ohne geodätischen Höhenbezug. Die Reichweite gilt ab der jeweiligen Kamera, maximal 5 m.
 
 Im **Objekt**-Modus setzt der erste Treffer im Fadenkreuz den Mittelpunkt einer Kugel mit 0,5 m, 1 m oder 2 m Radius. Genug Platz für die Rückseite vorsehen. Bei Licht kann Apple Vision das anvisierte Objekt zusätzlich freistellen. Im Modus **Raum** entfällt diese Kugel. Die optionale Karte zeigt den zurückgelegten Weg, den Ursprung und beim Objekt die besuchten Blickrichtungen. Die Sektoren sagen nichts über verdeckte Flächen aus.
 
@@ -138,7 +142,7 @@ Mit **Grundriss und Schnitt** entsteht ein horizontales oder vertikales Schnittb
 
 ## Zwei IFC4-Exporte
 
-* **Exportieren → IFC4 · 3D-Referenz für BIM** erzeugt ein trianguliertes Referenzobjekt aus der aktuellen Oberfläche. Die Farbe jeder Fläche stammt aus den Punktfarben. IFC-Programme können die Farbtabelle ignorieren. Eine Fototextur ist in USDZ, GLB und OBJ verfügbar.
+* **Teilen → Weitere 3D-Formate → IFC4 · 3D-Referenz für BIM** erzeugt ein trianguliertes Referenzobjekt aus der aktuellen Oberfläche. Die Farbe jeder Fläche stammt aus den Punktfarben. IFC-Programme können die Farbtabelle ignorieren. Eine Fototextur ist in USDZ, GLB und OBJ verfügbar.
 * **Grundriss und Schnitt → Grundriss → Umriss schließen → Wände und Öffnungen** erzeugt einen Innenraum mit ebenem Boden, konstanter Höhe und optionalen Wänden. Bodenhöhe relativ zum Ursprung und lichte Höhe prüfen. Wandstärke in Metern nach außen eingeben. 15 cm sind ein Startwert. Ein Innenscan allein kann die Wandstärke nicht messen.
 * Unter **Öffnungen** eine Wand wählen oder **Öffnungen suchen** antippen. Vorschläge einzeln bestätigen und Breite, Höhe, Brüstung und Abstand zum Wandanfang prüfen. Fehlende Messungen an Glas oder hinter Möbeln können wie Öffnungen aussehen. Öffnungen werden als Aussparungen erzeugt. Türblätter und Rahmen sind keine Messdaten.
 * Als IFC4 exportieren oder **Übernehmen** wählen und den Grundriss sichern. Die Parameter werden mit der Ansicht gespeichert. [Atelier mit Öffnungen](https://p1337.github.io/3D-Scanner/demo/Atelier.raumscan) und [IFC-Beispiel](https://p1337.github.io/3D-Scanner/demo/Atelier-BIM.ifc) verwenden denselben Ursprung. Die zwei Öffnungen im Beispiel messen 0,90 × 2,12 m und 1,82 × 1,34 m. Der Innenraum umfasst 50,544 m³. Den Export als IFC verknüpfen und die Lage kontrollieren.
@@ -162,13 +166,13 @@ Mit **Grundriss und Schnitt** entsteht ein horizontales oder vertikales Schnittb
 
 **Revit** verknüpft indexierte Punktwolken. Zuerst E57 in Autodesk ReCap mit der Einheit Meter importieren und indexieren. Das RCP-Projekt und den Ordner mit den RCS-Dateien zusammen aufbewahren. Anschließend in Revit **Einfügen → Punktwolke → Ursprung zu Ursprung** verwenden. Bei mehreren Aufnahmen müssen die Koordinatensysteme vorher zueinander ausgerichtet werden. Die Autodesk-Produkte können eigene Lizenzen erfordern.
 
-**3D-Druck** unter Exportieren öffnen. Vorher Unterlage und Umgebung wegschneiden. Die gewünschte Höhe in Millimetern eintragen und bei Bedarf einen runden oder quadratischen Sockel ergänzen. Die App rekonstruiert einen geschlossenen Körper, entfernt kleinere getrennte Teile und verbindet den Sockel mit dem Hauptkörper. Fehlende Messungen werden angenähert. Feine Strukturen und Öffnungen können sich dabei ändern. Vor dem Druck Maße, Standfestigkeit, Stützen und Überhänge im Slicer prüfen.
+**3D-Druck** unter Teilen öffnen. Vorher Unterlage und Umgebung wegschneiden. Die gewünschte Höhe in Millimetern eintragen und bei Bedarf einen runden oder quadratischen Sockel ergänzen. Die App rekonstruiert einen geschlossenen Körper, entfernt kleinere getrennte Teile und verbindet den Sockel mit dem Hauptkörper. Fehlende Messungen werden angenähert. Feine Strukturen und Öffnungen können sich dabei ändern. Vor dem Druck Maße, Standfestigkeit, Stützen und Überhänge im Slicer prüfen.
 
 **Mehrfarbiges 3MF** kann die gemessenen Punktfarben auf bis zu acht Materialien reduzieren. Unter **Farben für 3MF** eine Obergrenze wählen. Die Vorschau zeigt dieselbe Zuordnung von Dreiecken zu Materialien wie der Export. Jeder Farbkreis ist editierbar, der Sockel übernimmt die dunkelste Ausgangsfarbe. Die Materialgruppen folgen der 3MF-Kernspezifikation. Manche Slicer importieren nur die Geometrie. Vor dem Druck die Filamente zuordnen und die Vorschau des Slicers prüfen. [115-mm-Beispiel mit vier Farben](https://p1337.github.io/3D-Scanner/demo/Orbit-Farbe.3mf)
 
 ## Kamerafahrt
 
-Im Editor **Exportieren → MP4 · Kamerafahrt** auswählen. Mindestens zwei aktive Aufnahmen mit unterschiedlichen Positionen oder Blickrichtungen sind erforderlich. Die App rendert das 3D-Modell entlang des Aufnahmewegs. Die [Testfahrt um Orbit](https://p1337.github.io/3D-Scanner/demo/Fahrt.mp4) nutzt 28 simulierte Kamerapositionen.
+Im Editor **Teilen → MP4 · Kamerafahrt** auswählen. Mindestens zwei aktive Aufnahmen mit unterschiedlichen Positionen oder Blickrichtungen sind erforderlich. Die App rendert das 3D-Modell entlang des Aufnahmewegs. Die [Testfahrt um Orbit](https://p1337.github.io/3D-Scanner/demo/Fahrt.mp4) nutzt 28 simulierte Kamerapositionen.
 
 * Die Vorschau an die gewünschte Stelle schieben, **Ab hier** und **Bis hier** setzen. Die grüne Linie zeigt den gewählten Abschnitt. Die Auswahl ändert keine Bilder im Projekt.
 * Im Hochformat (1080 × 1440), Quadrat (1080 × 1080) oder Querformat (1920 × 1080) ausgeben. Die Wiedergabe dauert 8, 15 oder 30 Sekunden, auf Wunsch in Gegenrichtung. Das MP4 enthält H.264 mit 30 Bildern pro Sekunde und keinen Ton.
@@ -178,7 +182,7 @@ Im Editor **Exportieren → MP4 · Kamerafahrt** auswählen. Mindestens zwei akt
 
 Ab Version 0.12.0 kannst du eine **.raumscan**-Datei in „Dateien“ direkt antippen. RaumScan legt nach der Prüfung eine neue Kopie an. In **Projekte → Dateien** (bei Automatik **Auto**) führt **Gesicherte Projekte** zur Suche im gewählten Ordner. Entfernte iCloud-Dateien müssen vor der Wiederherstellung geladen werden. Die App prüft jedes Datenpaket vor dem Übernehmen.
 
-Unter **Exportieren → RaumScan-Projekt teilen** hast du zwei Möglichkeiten.
+Unter **Teilen → RaumScan-Projekt teilen** hast du zwei Möglichkeiten.
 
 * **Nur sichtbare Punkte und Farben** speichert einen neuen Projektnamen, eine neue ID, Erstellzeit, Punktabstand, Umfang und die ausgewählten Punkte im bisherigen Koordinatensystem. Die Datei enthält keine Fotos, Kamerapositionen, Ortsangaben, Notizen oder Messungen. Sichtbare Geometrie kann trotzdem Rückschlüsse auf einen Ort zulassen. [Beispiel mit 11.676 Punkten](https://p1337.github.io/3D-Scanner/demo/Orbit-Ausschnitt.raumscan)
 * **Vollständiges Projekt** überträgt alle Quelldaten, auch ausgeblendete Bilder, Punkte außerhalb des Zuschnitts und gespeicherte Standortdaten. Vor dem Teilen den Empfänger und die Auswahl prüfen.
