@@ -126,7 +126,7 @@ final class CaptureTouchTests:XCTestCase {
         XCTAssertTrue(find("print.options").isHittable)
         find("print.done").tap()
         XCTAssertTrue(find("model.quality").isHittable)
-        app.buttons["Verlauf"].firstMatch.tap()
+        find("model.history").tap()
         find("history.print").tap()
         XCTAssertTrue(find("print.3mf",150).isHittable)
         XCTAssertTrue(find("print.stl").isHittable)

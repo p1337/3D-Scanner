@@ -99,7 +99,7 @@ struct PrintMesh {
         for(size_t i=0;i<pairs.size();i+=2)
             if((pairs[i]&1u) || pairs[i+1]!=pairs[i]+1) throw NoSolid{};
     }
-// The top plane shares the contact contour with the object. Keep its
+    // The top plane shares the contact contour with the object. Keep its
     // triangulation under the feet, trim the empty corners and continue the
     // one open perimeter to a circular rim. There is no interior cap, second
     // object or merely touching pair of shells for the slicer to interpret.
@@ -314,11 +314,107 @@ struct Grid {
         filter(d,plane,false);filter(h,w,false);filter(w,1,false);
     }
 
-    // Separable 1-2-1 kernel. The scalar field stays in 0...64.
-    void smooth() {
+    // A missing patch can leave the entire inside connected to outside.
+    // Flood filling alone then produces a wall enclosing a deep recess.
+    // Sweep each unoriented lattice direction once. Credit a voxel only
+    // when the line hits the current surface on BOTH sides. Compute all
+    // votes before committing any fill, so a guess cannot support itself.
+    void closeRecesses(int bridge) {
+        if(bridge==0)return;
+        std::vector<uint8_t> support(vox.size(),0);
+        auto sweep=[&](int a,int b,int c) {
+            const int stride=a+b*w+c*plane;
+            auto length=[](int start,int size,int direction) {
+                return direction==0?1000000:direction>0?size-start:start+1;
+            };
+            auto line=[&](int x,int y,int z) {
+                const int start=index(x,y,z);
+                int n=std::min({length(x,w,a),length(y,h,b),length(z,d,c)});
+                int left=0,right=n-1;
+                while(left<right && !vox[start+left*stride])left++;
+                while(right>left && !vox[start+right*stride])right--;
+                for(int t=left+1;t<right;t++)++support[start+t*stride];
+            };
+            const int x0=a>0?0:w-1,y0=b>0?0:h-1,z0=c>0?0:d-1;
+            if(a)for(int z=0;z<d;z++)for(int y=0;y<h;y++)line(x0,y,z);
+            if(b)for(int z=0;z<d;z++)for(int x=0;x<w;x++)if(!a || x!=x0)line(x,y0,z);
+            if(c)for(int y=0;y<h;y++)for(int x=0;x<w;x++)if((!a || x!=x0) && (!b || y!=y0))line(x,y,z0);
+        };
+        sweep(1,0,0);
+        for(int x=-1;x<=1;x++)sweep(x,1,0);
+        for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)sweep(x,y,1);
+        const uint8_t required=bridge==1?12:10;
+        bool changed=false;
+        for(size_t i=0;i<vox.size();i++)if(!vox[i] && support[i]>=required) {
+            vox[i]=1;
+            changed=true;
+        }
+        if(changed)fillInterior();
+    }
+
+    // Two close feet can be joined accidentally when sealing holes. Search
+    // the measured bottom band for a sustained, through-going gap, allowing
+    // arbitrary yaw. Both sides must carry a substantial number of returns.
+    // End the cut below the first observed bridge, never at the torso.
+    struct Opening {
+        std::vector<int> columns;
+        int first=0,last=0;
+    };
+    Opening contactGap(const std::vector<Pt>& points,Bounds kept,
+                            int cx,int cy,int cz,float spacing,int seal) const {
+        const float span=kept.size().y;
+        if(span<pitch*30)return {};
+        const float band=kept.lo.y+span*.12f;
+        std::vector<Pt> feet;
+        for(auto p:points)if(kept.lo.y<=p.y && p.y<=band)feet.push_back(p);
+        if(feet.size()<50)return {};
+        const size_t flank=std::max<size_t>(15,feet.size()/9);
+        float best=std::max({pitch*1.46f,spacing*1.2f,span*.009f});
+        float middle=0;
+        Pt axis{};
+        std::vector<float> depths(feet.size());
+        for(int i=0;i<36;i++) {
+            const double yaw=i*3.141592653589793/36;
+            Pt u{float(std::cos(yaw)),0,float(std::sin(yaw))};
+            for(size_t j=0;j<feet.size();j++)depths[j]=feet[j].dot(u);
+            std::sort(depths.begin(),depths.end());
+            for(size_t j=flank;j<=feet.size()-flank;j++) {
+                const float a=depths[j-1],b=depths[j];
+                if(b-a<=best || a-depths.front()<pitch*3 || depths.back()-b<pitch*3)continue;
+                best=b-a;middle=(a+b)*.5f;axis=u;
+            }
+        }
+        if(axis.sq()<.5f || best>2*(seal+7)*pitch)return {};
+        float top=kept.lo.y+span*.43f;
+        const float clearance=best*.49f;
+        for(auto p:points)if(p.y>=band && p.y<top && std::abs(axis.dot(p)-middle)<clearance)
+            top=p.y;
+        const int stop=std::min(h,cy+int(std::floor(top/pitch)))-1;
+        const int start=std::max(0,cy+int(std::floor(kept.lo.y/pitch))-8);
+        Opening result{{},start,stop};
+        for(int z=2;z<d-2;z++)for(int x=2;x<w-2;x++) {
+            const float across=((x-cx)*axis.x+(z-cz)*axis.z)*pitch;
+            if(std::abs(across-middle)>=clearance)continue;
+            result.columns.push_back(index(x,0,z));
+        }
+        return result;
+    }
+    void clearGap(const Opening& opening) {
+        for(int column:opening.columns)for(int y=opening.first;y<opening.last;y++)
+            vox[column+y*w]=0;
+    }
+
+    // Filter the volume before contouring so the exported STL and 3MF also
+    // benefit from reduced stair steps. The half-cell isovalue stays fixed.
+    void smooth(bool round) {
         std::vector<uint8_t> tmp(vox.size(),0);
         for(int step:{1,w,plane}) {
             for(int i=step;i<int(vox.size())-step;i++) tmp[i]=vox[i-step]+2*vox[i]+vox[i+step];
+            vox.swap(tmp);
+        }
+        if(round)for(int pass=0;pass<2;pass++)for(int step:{1,w,plane}) {
+            for(int i=step;i<int(vox.size())-step;i++)
+                tmp[i]=uint8_t((vox[i-step]+2*int(vox[i])+vox[i+step]+2)/4);
             vox.swap(tmp);
         }
     }
@@ -360,9 +456,14 @@ struct Grid {
                     if(n==0||m==0) continue;
                     Pt direction=corners[out[0]]-corners[in[0]];
                     auto edge=[&](int a,int b){return intersection(in[a],out[b]);};
-                    if(n==1) mesh.tri(edge(0,0),edge(0,1),edge(0,2),direction);
-                    else if(m==1) mesh.tri(edge(0,0),edge(1,0),edge(2,0),direction);
-                    else {
+                    if(n==1 || m==1) {
+                        // Explicit order makes the vertex table deterministic
+                        // on both Clang and GCC as well as WebAssembly.
+                        const uint32_t a=edge(0,0);
+                        const uint32_t b=n==1?edge(0,1):edge(1,0);
+                        const uint32_t c=n==1?edge(0,2):edge(2,0);
+                        mesh.tri(a,b,c,direction);
+                    } else {
                         uint32_t a=edge(0,0),b=edge(0,1),c=edge(1,1),d=edge(1,0);
                         mesh.tri(a,b,c,direction);
                         mesh.tri(a,c,d,direction);
@@ -407,6 +508,7 @@ RSPrint build(const std::vector<Pt>& points,Pt size,float sourcePitch,RSPrintPla
     std::vector<uint8_t>().swap(occupied);
     int islands=grid.keepMain();
     int retained=0;
+    Bounds kept;
     std::unique_ptr<printcolor::Samples> colors;
     if(rgb) {
         colors=std::make_unique<printcolor::Samples>();
@@ -416,7 +518,7 @@ RSPrint build(const std::vector<Pt>& points,Pt size,float sourcePitch,RSPrintPla
         const auto p=points[i];
         const int x=cx+int(std::lround(p.x/step)),y=floor+int(std::lround(p.y/step)),z=cz+int(std::lround(p.z/step));
         if(grid.vox[grid.index(x,y,z)]!=0) {
-            retained++;
+            retained++;kept.add(p);
             if(colors) colors->add({p.x,p.y,p.z},rgb+3*i);
         }
     }
@@ -454,7 +556,10 @@ RSPrint build(const std::vector<Pt>& points,Pt size,float sourcePitch,RSPrintPla
     }
     grid.closeOpenings(seal);
     int level=0;
+    Grid::Opening opening;
     if(automatic || plan.baseShape==0) {
+        opening=grid.contactGap(points,kept,cx,floor,cz,sourcePitch,seal);
+        grid.clearGap(opening);
         // The underside resting on the table is frequently invisible to
         // LiDAR. Seal each foot independently, even without a pedestal.
         // A 2D flood preserves empty space between separate contact patches.
@@ -487,8 +592,13 @@ RSPrint build(const std::vector<Pt>& points,Pt size,float sourcePitch,RSPrintPla
             }
         }
         grid.fillInterior();
+        grid.closeRecesses(plan.bridge);
+        grid.clearGap(opening);
     }
-    grid.smooth();
+    grid.smooth(automatic || plan.baseShape==0);
+    // Keep the 5 mm top plane visible even between soles separated by
+    // less than the smoothing kernel. An extra film here joins the boots.
+    grid.clearGap(opening);
     if(automatic) {
         for(int z=0;z<d;z++)for(int x=0;x<w;x++)
             grid.vox[grid.index(x,level,z)]=63; // isosurface at exactly half a cell

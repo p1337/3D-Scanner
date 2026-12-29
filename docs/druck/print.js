@@ -80,7 +80,7 @@
   }
   function start(type,file,message) {
     dispose();showError();busy(message);
-    worker=new Worker('worker.js?v=1');
+    worker=new Worker('worker.js?v=2');
     const serial=revision;
     worker.onerror=event=>{
       event.preventDefault();

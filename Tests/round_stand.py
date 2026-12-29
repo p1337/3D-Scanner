@@ -28,7 +28,7 @@ def circle(points):
     assert np.max(sq(result.x[:2])) <= result.x[2]+.002
     return result.x[:2],math.sqrt(result.x[2])
 
-def shape(v,f,stand,total,strict=False):
+def shape(v,f,stand,total,strict=False,feet=False,bore=False):
     height=v[:,2]
     assert np.isfinite(v).all() and np.min(f)>=0 and np.max(f)<len(v)
     assert abs(height.min())<.0002 and abs(height.max()-total)<.001
@@ -58,6 +58,12 @@ def shape(v,f,stand,total,strict=False):
                 layer=body.slice(z)
                 assert layer.num_contour()==1 and abs(layer.area()/(math.pi*radius**2)-1)<.0001
             assert 0<body.slice(5.01).area()<math.pi*radius**2*.70
+        if feet:
+            # One printable part with distinct boot soles just above the disk.
+            for height in ([5.01,6.6,15,24] if stand else [1.6,10,19]):
+                assert body.slice(height).num_contour()==2,('merged boot soles',height)
+        if bore:
+            assert body.slice(total*.5).num_contour()==2,'real opening filled'
         return float(body.volume())
 
 def read_3mf(path,n):
@@ -74,7 +80,7 @@ def read_3mf(path,n):
     assert obj.IsValid() and obj.IsManifoldAndOriented() and obj.GetTriangleCount()==n
     assert model.GetBaseMaterialGroups().Count()==1
 
-def check(lib,points,pitch,height,base,tier,rgb=None,out=None,strict=False):
+def check(lib,points,pitch,height,base,tier,rgb=None,out=None,strict=False,feet=False,bore=False):
     points=np.ascontiguousarray(points,'f4')
     prefs=print_mesh.Plan(height,5,0,3 if base else 0,tier,1)
     args=(points.ctypes.data,len(points),pitch,prefs)
@@ -92,7 +98,7 @@ def check(lib,points,pitch,height,base,tier,rgb=None,out=None,strict=False):
         vs,f=print_mesh.read(p)
         assert np.allclose(np.linalg.norm(vs[:,3:6],axis=1),1,atol=.001)
         v=np.ascontiguousarray(vs[:,[0,2,1]]*[1000,-1000,1000],dtype='f4')
-        vol=shape(v,f,base,p.height,strict and not out)
+        vol=shape(v,f,base,p.height,strict and not out,feet,bore)
         print(f'{len(points)} pts · quality {tier} · {len(f)} faces · {p.volume:.2f} cm³ · '
               f'Ø {p.baseWidth:.3f} × {5 if base else 0} mm · total {p.height:.2f} mm',flush=True)
         if out:
@@ -106,7 +112,7 @@ def check(lib,points,pitch,height,base,tier,rgb=None,out=None,strict=False):
             assert stl.stat().st_size==84+50*len(f)
             model=trimesh.load_mesh(stl)
             assert len(model.faces)==len(f)
-            vol=shape(np.asarray(model.vertices),np.asarray(model.faces),base,p.height,True)
+            vol=shape(np.asarray(model.vertices),np.asarray(model.faces),base,p.height,True,feet,bore)
             assert np.allclose(model.bounds,[v.min(axis=0),v.max(axis=0)],atol=.001)
             print(stem.name,'3MF strict lib3mf and STL slices, one volume, millimetres and Z up OK',flush=True)
         if vol is not None:assert np.isclose(vol/1000,p.volume,rtol=.0001)
@@ -122,11 +128,16 @@ if __name__=='__main__':
         volumes=[]
         for q in (0,1,2):
             volumes.append(check(app,orbit['xyz'],project['voxelSize'],110,True,q,orbit['rgb'],
-                                 dest if q==2 else None))
+                                 dest if q==2 else None,strict=True,feet=True))
         # A hole in the helmet must not turn its interior into a second wall.
         assert min(volumes)>170 and max(volumes)<1.17*min(volumes)
-        bare=check(app,orbit['xyz'],project['voxelSize'],110,False,2,orbit['rgb'],dest)
+        bare=check(app,orbit['xyz'],project['voxelSize'],110,False,2,orbit['rgb'],dest,feet=True)
         assert 135<bare<165 and 32<volumes[-1]-bare<50
+        angle=math.radians(37)
+        c,s=math.cos(angle),math.sin(angle)
+        tilted=orbit['xyz']@np.array([[c,0,s],[0,1,0],[-s,0,c]])
+        rotated=check(app,tilted,project['voxelSize'],110,True,2,strict=True,feet=True)
+        assert abs(rotated-volumes[-1])<2
         for h in (35,180,360):
             check(app,print_mesh.mannequin(),.012,h,True,1,strict=h==180)
         ball=print_mesh.ellipsoid(.08,.14,.12,(.3,-1.7,-.85))
@@ -134,6 +145,17 @@ if __name__=='__main__':
         filled=check(app,cap,.004,110,True,1,strict=True)
         full=check(app,ball,.004,110,True,1)
         assert .95<filled/full<1.05
+        # The missing cap is wide enough to let a plain flood reach the
+        # centre. Its repaired volume must stay close to the intact body.
+        open_ball=ball[ball[:,1]<-1.566]
+        repaired=check(app,open_ball,.004,110,True,1,strict=True)
+        assert .92<repaired/full<1.12,(repaired,full)
+        # A through-hole with support on the inner wall is a real feature.
+        u,v=np.meshgrid(np.linspace(0,2*np.pi,196,endpoint=False),
+                        np.linspace(0,2*np.pi,80,endpoint=False))
+        ring=.11+.033*np.cos(v)
+        torus=np.stack((ring*np.cos(u),.033*np.sin(v),ring*np.sin(u)),axis=-1).reshape(-1,3)
+        check(app,torus,.004,45,False,1,strict=True,bore=True)
         # Completely flat, invalid and insufficient inputs are not solids.
         for points in (ball[:20],np.zeros((128,3),'f4'),ball*np.float32('nan')):
             q=np.ascontiguousarray(points,'f4')

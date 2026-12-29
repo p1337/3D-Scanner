@@ -74,7 +74,11 @@ final class PrintObject: Identifiable {
     deinit { rsFreePrint(data) }
 
     func write(threeMF: Bool,colors:[UInt8] = []) throws -> URL {
-        let url = try exportURL(threeMF ? "3mf" : "stl")
+        let type=threeMF ? "3mf":"stl"
+        let millimetres=settings.totalHeight.formatted(.number.locale(Locale(identifier:"en_US_POSIX")).grouping(.never).precision(.fractionLength(0...2)))
+        let suffix=settings.stand ? "-Sockel":""
+        let url=try exportURL(type).deletingLastPathComponent()
+            .appendingPathComponent("RaumScan\(suffix)-\(millimetres)mm.\(type)")
         let written: Int32
         if threeMF,let materials {
             let n = materials.original.count

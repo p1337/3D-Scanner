@@ -1,6 +1,6 @@
 # RaumScan für iPhone mit LiDAR
 
-[**In Safari installieren**](https://p1337.github.io/3D-Scanner/) · [Übungsprojekt laden](https://p1337.github.io/3D-Scanner/demo/Orbit.raumscan) · [Orbit in 3D öffnen](https://p1337.github.io/3D-Scanner/demo/Orbit.usdz) · [3MF mit Sockel](https://p1337.github.io/3D-Scanner/demo/Orbit-115mm.3mf)
+[**In Safari installieren**](https://p1337.github.io/3D-Scanner/) · [Übungsprojekt laden](https://p1337.github.io/3D-Scanner/demo/Orbit.raumscan) · [Orbit in 3D öffnen](https://p1337.github.io/3D-Scanner/demo/Orbit.usdz) · [Druckmodell berechnen](https://p1337.github.io/3D-Scanner/druck/?scan=orbit) · [3MF mit Sockel](https://p1337.github.io/3D-Scanner/demo/Orbit-Rund.3mf)
 
 Kostenlose native iPhone-App ab iOS 17. Der Scan, die Bilderkennung, die Modellberechnung und der Export laufen auf dem Gerät. Die App hat kein Abo und keinen Scanserver. Für die Verteilung per Ad-hoc-Profil sind ein Apple-Entwicklerkonto und ein im Profil registriertes Gerät erforderlich. Der Store zeigt die derzeit signierte Version. Im Hauptzweig können bereits neuere Funktionen enthalten sein.
 
@@ -182,9 +182,20 @@ Mit **Grundriss und Schnitt** entsteht ein horizontales oder vertikales Schnittb
 
 **Revit** verknüpft indexierte Punktwolken. Zuerst E57 in Autodesk ReCap mit der Einheit Meter importieren und indexieren. Das RCP-Projekt und den Ordner mit den RCS-Dateien zusammen aufbewahren. Anschließend in Revit **Einfügen → Punktwolke → Ursprung zu Ursprung** verwenden. Bei mehreren Aufnahmen müssen die Koordinatensysteme vorher zueinander ausgerichtet werden. Die Autodesk-Produkte können eigene Lizenzen erfordern.
 
-**3D-Druck** unter Teilen öffnen. Vorher Unterlage und Umgebung wegschneiden. Die gewünschte Höhe in Millimetern eintragen und bei Bedarf einen runden oder quadratischen Sockel ergänzen. Die App rekonstruiert einen geschlossenen Körper, entfernt kleinere getrennte Teile und verbindet den Sockel mit dem Hauptkörper. Fehlende Messungen werden angenähert. Feine Strukturen und Öffnungen können sich dabei ändern. Vor dem Druck Maße, Standfestigkeit, Stützen und Überhänge im Slicer prüfen.
+### Vom Einzelobjekt zum Druck
 
-**Mehrfarbiges 3MF** kann die gemessenen Punktfarben auf bis zu acht Materialien reduzieren. Unter **Farben für 3MF** eine Obergrenze wählen. Die Vorschau zeigt dieselbe Zuordnung von Dreiecken zu Materialien wie der Export. Jeder Farbkreis ist editierbar, der Sockel übernimmt die dunkelste Ausgangsfarbe. Die Materialgruppen folgen der 3MF-Kernspezifikation. Manche Slicer importieren nur die Geometrie. Vor dem Druck die Filamente zuordnen und die Vorschau des Slicers prüfen. [115-mm-Beispiel mit vier Farben](https://p1337.github.io/3D-Scanner/demo/Orbit-Farbe.3mf)
+[In Safari selbst berechnen](https://p1337.github.io/3D-Scanner/druck/) · [Mit Orbit testen](https://p1337.github.io/3D-Scanner/druck/?scan=orbit) · [Vier geprüfte Dateien](https://p1337.github.io/3D-Scanner/#druckmodell)
+
+1. Das Objekt von allen Seiten erfassen. Boden und Umgebung freistellen und die Standfläche nach unten ausrichten. Beim Drucken bleibt der größte zusammenhängende Körper.
+2. In der App ab 0.28.0 das **Zahnrad rechts neben Berechnen** öffnen. **Löcher schließen** aktiviert das Druckmodell. **Runder Sockel** schließt die Oberfläche automatisch. Beim Abschalten bleibt die Figur geschlossen.
+3. **Motivhöhe** in Millimetern angeben. Der Sockel erhöht das Gesamtmaß um genau 5 mm. Sein Durchmesser ist das 1,5-Fache des Durchmessers des kleinsten Kreises um den Schatten des fertigen Motivs in Draufsicht. Sockel und Figur teilen sich die Kontaktkontur.
+4. **Berechnen** antippen. Das fertige Modell lässt sich drehen und direkt als **3MF** oder **STL** teilen. Der Verlauf merkt sich Ausschnitt, Druckeinstellungen und Farben. Die Messdaten und das Fotomodell behalten ihren Maßstab.
+
+In Safari genügt **Teilen → RaumScan-Projekt teilen → Nur sichtbare Punkte und Farben → In Dateien sichern**. Das Druckwerkzeug akzeptiert auch vollständige Projekte und die kompakte RaumScan-Diagnose als ZIP oder binäres PLY. Es liest nur die ersten zwei Projektblöcke und lädt keine Scans hoch. Die Website verwendet denselben C++-Code für die geschlossene Oberfläche, die Topologieprüfung und beide Dateiformate. Über die Maßangabe lassen sich die Farben des 3MF ändern.
+
+**Lückenschluss** ergänzt fehlende Flächen. „Klein“ schont kleine Öffnungen. „Normal“ und „Stark“ prüfen zusätzlich, ob eine Vertiefung in mehreren Richtungen von Material umgeben ist. Fehlende Geometrie wird angenähert. Maße, Zwischenräume, Standfestigkeit und Stützbedarf im Slicer kontrollieren.
+
+**Mehrfarbiges 3MF** fasst die gemessenen Punktfarben zu maximal acht Materialien zusammen. Du kannst jeden Farbkreis ändern. Der Sockel übernimmt die dunkelste Ausgangsfarbe. Manche Slicer importieren nur die Geometrie. Filamente vor dem Druck zuordnen. Das binäre STL enthält nur die Form, in Millimetern mit Z nach oben.
 
 ## Oberfläche bearbeiten
 
@@ -294,7 +305,7 @@ python3 Tests/web_view.py
 python3 Tests/web_view.py --webkit
 ```
 
-Der Videotest braucht FFmpeg, FFprobe und NumPy. Für den RGB-D-Test sind OpenCV und Open3D nötig. Zum Prüfen der Druckdateien werden trimesh und lib3mf verwendet. Der Browser-Test braucht Playwright, Pillow und Chromium, dessen Pfad sich über `CHROMIUM` setzen lässt. Mit `--webkit` prüft er zusätzlich den WebKit-Browser von Playwright. Beide Varianten kontrollieren die sichtbaren Punkte nach dem Projektwechsel. Der Test öffnet außerdem eine lokale Datei und prüft, dass dabei keine weiteren Netzwerkanfragen entstehen.
+Der Videotest braucht FFmpeg, FFprobe und NumPy. Für den RGB-D-Test sind OpenCV und Open3D nötig. Zum Prüfen der Druckdateien werden trimesh, lib3mf, SciPy und manifold3d verwendet. Zum Neubauen des WebAssembly-Moduls mit Emscripten 4.0.20 dient <code>bash Scripts/build-print-web.sh</code>. Der Browser-Test braucht Playwright, Pillow und Chromium, dessen Pfad sich über `CHROMIUM` setzen lässt. Mit `--webkit` prüft er zusätzlich den WebKit-Browser von Playwright. Beide Varianten kontrollieren die sichtbaren Punkte nach dem Projektwechsel. Der Test öffnet außerdem eine lokale Datei und prüft, dass dabei keine weiteren Netzwerkanfragen entstehen.
 
 ### Lokale Regressionsprüfungen
 
@@ -320,6 +331,10 @@ python3 Tests/e57.py
 python3 Tests/surface.py
 python3 Tests/splats.py
 python3 Tests/print_mesh.py
+python3 Tests/print_colors.py
+python3 Tests/round_stand.py
+python3 Tests/web_print.py --solid
+python3 Tests/web_print.py --webkit --solid
 python3 Tests/practice.py
 python3 Tests/cleanup.py
 python3 Tests/plan.py

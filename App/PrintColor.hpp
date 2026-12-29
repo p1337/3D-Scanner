@@ -125,25 +125,28 @@ struct Samples {
             if(a.p.component(k)!=b.p.component(k)) return a.p.component(k)<b.p.component(k);
             return a.p.component(l)<b.p.component(l);
         });
+        // Keep the pivot in place. Recursing into a range that includes
+        // it moves the split plane and can incorrectly prune a closer point.
         split(begin,mid,(dim+1)%3);
-        split(mid,end,(dim+1)%3);
+        split(mid+1,end,(dim+1)%3);
     }
     void nearest(V p,int begin,int end,int dim,float& best,int& label) const {
-        if(end-begin<=12) {
-            for(int i=begin;i<end;i++) {
-                const Sample& sample=samples[i];
-                const float d=(p-sample.p).sq();
-                if(d<best || (d==best && int(bins[sample.bin].label)<label)) {
-                    best=d;label=bins[sample.bin].label;
-                }
+        auto visit=[&](const Sample& sample) {
+            const float d=(p-sample.p).sq();
+            if(d<best || (d==best && int(bins[sample.bin].label)<label)) {
+                best=d;label=bins[sample.bin].label;
             }
+        };
+        if(end-begin<=12) {
+            for(int i=begin;i<end;i++)visit(samples[i]);
             return;
         }
         const int mid=(begin+end)/2,next=(dim+1)%3;
-        float delta=p.component(dim)-samples[mid].p.component(dim);
-        nearest(p,delta<0?begin:mid,delta<0?mid:end,next,best,label);
+        const float delta=p.component(dim)-samples[mid].p.component(dim);
+        visit(samples[mid]);
+        nearest(p,delta<0?begin:mid+1,delta<0?mid:end,next,best,label);
         if(delta*delta<=best && best>0)
-            nearest(p,delta<0?mid:begin,delta<0?end:mid,next,best,label);
+            nearest(p,delta<0?mid+1:begin,delta<0?end:mid,next,best,label);
     }
 
     Palette paint(const std::vector<RSVertex>& verts,const std::vector<uint32_t>& indices,
@@ -182,14 +185,14 @@ struct Samples {
         out.face.resize(indices.size()/3);
         // Two passes over shared vertices remove isolated flakes. All triangles
         // on the base use a single existing material, requiring no extra spool.
-        std::vector<std::array<uint8_t,8>> votes(verts.size());
+        std::vector<std::array<uint16_t,8>> votes(verts.size());
         for(size_t f=0;f<out.face.size();f++) {
             const uint8_t a=labels[indices[3*f]],b=labels[indices[3*f+1]],c=labels[indices[3*f+2]];
             out.face[f]=(b==c)?b:a;
         }
         const int count=int(out.rgb.size()/3);
         for(int pass=0;pass<2;pass++) {
-            std::fill(votes.begin(),votes.end(),std::array<uint8_t,8>{});
+            std::fill(votes.begin(),votes.end(),std::array<uint16_t,8>{});
             for(size_t i=0;i<indices.size();i++) votes[indices[i]][out.face[i/3]]++;
             for(size_t f=0;f<out.face.size();f++) {
                 uint32_t a=indices[3*f],b=indices[3*f+1],c=indices[3*f+2];
