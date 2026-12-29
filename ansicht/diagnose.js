@@ -111,10 +111,13 @@ const ScanPacket = (() => {
   }
 
   const bytes=text=>new TextEncoder().encode(text);
-  function ply(cloud) {
-    const header=bytes(['ply','format binary_little_endian 1.0','comment metres Z up',
-      'element vertex '+cloud.used,'property float x','property float y','property float z',
+  function plyHeader(n) {
+    return bytes(['ply','format binary_little_endian 1.0','comment metres Z up',
+      'element vertex '+n,'property float x','property float y','property float z',
       'property uchar red','property uchar green','property uchar blue','end_header',''].join('\n'));
+  }
+  function ply(cloud) {
+    const header=plyHeader(cloud.used);
     const output=new Uint8Array(header.length+15*cloud.used);
     output.set(header);
     const raw=new DataView(output.buffer),p=cloud.points;
@@ -125,6 +128,80 @@ const ScanPacket = (() => {
       for(let j=0;j<3;j++)output[k+12+j]=Math.round(255*p[i+3+j]);
     }
     return output;
+  }
+
+  // Read only the fixed, stored three-file format produced here and on iOS.
+  // Never extract paths or decode an embedded JPEG. Regenerate the preview
+  // from validated coordinates and only forward explicitly permitted fields.
+  function portable(data,packed,crc) {
+    const ok=value=>{if(!value)throw Error('Das Diagnosepaket ist beschädigt oder hat ein anderes Format.');};
+    const decoder=new TextDecoder('utf-8',{fatal:true});
+    ok(data.length>32 && data.length<=16*1024*1024);
+    let ply=data,log;
+    if(packed) {
+      const view=new DataView(data.buffer,data.byteOffset,data.byteLength);
+      const short=i=>view.getUint16(i,true),long=i=>view.getUint32(i,true);
+      let at=0;
+      const rows=[];
+      for(const [name,max] of [['Protokoll.json',1048576],['Ansichten.jpg',4194304],['Punktwolke.ply',11251024]]) {
+        ok(at+30+name.length<=data.length && long(at)===0x04034b50);
+        const flags=short(at+6),sum=long(at+14),size=long(at+18);
+        ok((flags===0 || flags===2048) && short(at+8)===0 && size===long(at+22) &&
+          size>0 && size<=max && short(at+26)===name.length && short(at+28)===0);
+        const start=at+30+name.length;
+        ok(start+size<=data.length && decoder.decode(data.subarray(at+30,start))===name);
+        const body=data.subarray(start,start+size);
+        ok(crc(body)===sum);
+        if(name==='Protokoll.json')log=JSON.parse(decoder.decode(body));
+        if(name==='Punktwolke.ply')ply=body;
+        rows.push({name,offset:at,flags,sum,size});
+        at=start+size;
+      }
+      const directory=at;
+      for(const {name,offset,flags,sum,size} of rows) {
+        const end=at+46+name.length;
+        ok(end<=data.length && long(at)===0x02014b50 && short(at+8)===flags && short(at+10)===0 &&
+          long(at+16)===sum && long(at+20)===size && long(at+24)===size && short(at+28)===name.length &&
+          short(at+30)===0 && short(at+32)===0 && short(at+34)===0 && long(at+42)===offset &&
+          decoder.decode(data.subarray(at+46,end))===name);
+        at=end;
+      }
+      ok(at+22===data.length && long(at)===0x06054b50 && long(at+4)===0 &&
+         short(at+8)===3 && short(at+10)===3 && long(at+12)===at-directory &&
+         long(at+16)===directory && short(at+20)===0 && [1,2].includes(log?.schema));
+    }
+    const match=/\nelement vertex ([1-9]\d{0,5})\n/.exec(new TextDecoder().decode(ply.subarray(0,128)));
+    const n=Number(match?.[1]),header=plyHeader(n);
+    ok(n>0 && n<=750000 && ply.length===header.length+n*15 && header.every((c,i)=>c===ply[i]));
+    const report={schema:2,source:'compact',visiblePoints:n,pointCount:n,frameCount:0};
+    if(packed) {
+      ok(count(log.pointCount,750000)>=n && (log.visiblePoints==null || log.visiblePoints===n));
+      report.pointCount=log.pointCount;
+      report.frameCount=count(log.frameCount,20000)??0;
+      for(const key of ['pointSpacingMM','requestedSpacingMM'])report[key]=num(log[key],10000,.001);
+      report.rangeMeters=num(log.rangeMeters,5,.3);
+      report.minimumConfidence=count(log.minimumConfidence,2);
+      report.wallAligned=log.wallAligned===true;
+      report.groundAligned=log.groundAligned===true;
+      report.retiredPoints=count(log.retiredPoints);
+      report.correctedFrames=count(log.correctedFrames);
+      report.capture=capture(log.capture);
+      const f=log.frameSummary;
+      if(f) {
+        const stats=counters(f,'sampled photos grayscale manual masked unreadable');
+        ok(Object.values(stats).every(x=>x!=null) && f.sampled+f.unreadable<=Math.min(report.frameCount,512) &&
+          [f.photos,f.grayscale,f.manual,f.masked].every(x=>x<=f.sampled));
+        for(const key of ['depthFraction','detail','overlap'])stats[key]=num(f[key],1);
+        report.frameSummary=stats;
+      }
+      const t=log.selected;
+      if(t && ['points','preview','depth','geometry','texture','edited','earlier'].includes(t.stage)) {
+        report.selected={stage:t.stage,quality:count(t.quality,2),pitchMM:num(t.pitchMM,10000),
+          faces:count(t.faces,10000000),photos:count(t.photos,20000),texturePercent:count(t.texturePercent,100),
+          usesDepth:t.usesDepth===true,normalDistance:t.normalDistance===true};
+      }
+    }
+    return {raw:ply.subarray(header.length),n,report};
   }
 
   // A separate z-buffer avoids exporting the viewer UI or other photos.
@@ -211,5 +288,5 @@ const ScanPacket = (() => {
     const archive=pack([['Protokoll.json',report],['Ansichten.jpg',preview],['Punktwolke.ply',ply(cloud)]],crc);
     return new File(archive,stem+'.zip',{type:'application/zip'});
   }
-  return Object.freeze({summary,file,inspect});
+  return Object.freeze({summary,file,inspect,portable});
 })();
