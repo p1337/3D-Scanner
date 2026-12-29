@@ -165,7 +165,11 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     @Published var previewOnly = false
     @Published var permissionDenied = false
 
-    var ready: Bool { status == "Bereit" && !timeout }
+    var ready: Bool { status == "Bereit" && !timeout && !previewOnly }
+    var advice:SensorAdvice {
+        health.advice(now:ProcessInfo.processInfo.systemUptime,permissionDenied:permissionDenied,
+                      previewOnly:previewOnly,weak:weakStructure)
+    }
     var hint: String {
         if busy { return "Projekt wird gesichert …" }
         if paused && recovering {
@@ -587,13 +591,14 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
         let inertial = motion.reading(at:time) != nil
         let weak = draft == nil && valid>=80 && tracking != "ARKit" && image?.supportsTracking == false
         let recovered = self.tracking.recoveries
+        let probe = image?.range
         let now = ProcessInfo.processInfo.systemUptime
         DispatchQueue.main.async {
             guard self.visible else { return }
             if self.weakStructure != weak { self.weakStructure = weak }
             if self.recoveryCount != recovered { self.recoveryCount = recovered }
             self.health.receive(at:now,width:width,height:height,valid:valid,dim:dim,
-                                grayscale:gray,tracking:tracking,inertial:inertial,calibration:calibration)
+                                grayscale:gray,tracking:tracking,inertial:inertial,calibration:calibration,probe:probe)
             if valid>=80 {
                 if self.timeout { self.timeout = false }
                 if self.switchSuggested { self.switchSuggested = false }
@@ -676,7 +681,8 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate, CLLocationMa
     private func process(depth: DepthSnapshot, input: FrameInput?, ar: simd_float4x4?,
                          reliable: Bool, time: Double, hot: Bool, photo: CVPixelBuffer? = nil,orientation: MotionReading? = nil) {
         guard depth.value.count >= 80 else {
-            message("Zu wenig Tiefe · 20 cm bis 5 m Abstand")
+            let issue=depth.range?.problem ?? .noReturn
+            message(issue.title+" · 20 cm bis 5 m Abstand")
             return
         }
         if draft == nil {

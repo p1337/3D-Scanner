@@ -77,6 +77,8 @@ struct Capture: View {
     @AppStorage("objectRadius") private var radius = 1.0
     @AppStorage("roomMode") private var room = false
     @State private var options = false
+    @State private var guidance = false
+    @State private var detent = PresentationDetent.medium
     @State private var station = false
     @State private var discard = false
     @AppStorage("directLiDAR") private var direct = false
@@ -121,8 +123,8 @@ struct Capture: View {
                          primary: shutter, left: {
                 if scanner.active { scanner.togglePause() } else { openLibrary() }
             }, right: {
-                if scanner.active { scanner.togglePoints() } else { options = true }
-            }, select: { room = $0 })
+                if scanner.active { scanner.togglePoints() } else { detent = .medium; options = true }
+            }, select: { room = $0 }, unavailable: { guidance = true })
             VStack {
                 LightBar(scanner:scanner,lamp:scanner.lamp,level:level) {
                     scanner.close()
@@ -145,21 +147,19 @@ struct Capture: View {
                 }
                 Spacer()
             }.padding(.top,49).padding(.horizontal,18)
-            if scanner.timeout && !scanner.active && !scanner.ready && !scanner.permissionDenied && !scanner.previewOnly {
-                VStack(spacing:12) {
-                    Image(systemName:"sensor.fill").font(.title2).foregroundStyle(.mint)
-                    Text("Noch kein Tiefenbild").font(.headline)
-                    Text(scanner.direct ? "Halte 20 cm bis 5 m Abstand und richte das iPhone auf eine feste Oberfläche." : "Schalte Licht ein oder starte LiDAR ohne Kameratracking.")
-                        .font(.footnote).multilineTextAlignment(.center)
-                    Button(scanner.direct ? "LiDAR neu starten" : "LiDAR S/W starten") {
-                        scanner.close()
-                        if scanner.direct { reset() }
-                        else {
-                            direct = true
-                            switchSensor(false)
-                        }
-                    }.buttonStyle(.borderedProminent)
-                }.padding(20).frame(maxWidth:290).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
+            if scanner.timeout && !scanner.active && !scanner.ready && !scanner.permissionDenied {
+                if scanner.previewOnly {
+                    VStack {
+                        Spacer()
+                        Button { guidance = true } label: {
+                            Label("Vorschau · Kalibrierung prüfen",systemImage:"questionmark.circle")
+                            .font(.footnote.bold()).padding(12)
+                            .background(.black.opacity(0.76),in:Capsule())
+                        }.padding(.bottom,300)
+                    }
+                } else {
+                    stalled
+                }
             }
             if scanner.busy { ProgressView().padding(20).background(.regularMaterial, in: Circle()) }
         }
@@ -182,11 +182,26 @@ struct Capture: View {
         }
         .onChange(of:scanner.switchSuggested) { _, _ in attemptFallback() }
         .onChange(of:options) { _, _ in attemptFallback() }
+        .onChange(of:guidance) { _, _ in attemptFallback() }
         .onChange(of:depthFilter) { _, value in scanner.setFilter(value) }
         .onChange(of:forceGray) { _, value in scanner.setGray(value) }
+        .sheet(isPresented:$guidance) {
+            NavigationStack {
+                SensorPanel(scanner:scanner,version:appVersion,fixed:fixed)
+                    .toolbar { Button("Fertig") { guidance = false } }
+            }
+        }
         .sheet(isPresented: $options) {
             NavigationStack {
                 Form {
+                    Section {
+                        NavigationLink {
+                            SensorPanel(scanner:scanner,version:appVersion,fixed:fixed)
+                                .onAppear { detent = .large }
+                        } label: {
+                            Label("Sensorcheck und Hilfe",systemImage:"waveform.path.ecg")
+                        }
+                    }
                     Section {
                         Picker("Objektradius", selection: $radius) {
                             Text("0,5 m").tag(0.5)
@@ -255,28 +270,14 @@ struct Capture: View {
                     } header: { Text("Einzelbilder und Tiefendaten") } footer: {
                         Text("Bei „Manuell“ wird nur mit der Kamerataste oben links ein Bild gesichert. Sie funktioniert auch zusätzlich zu den automatischen Aufnahmen. Auto sichert unbeschnittene Kamerabilder als JPEG, der direkte LiDAR-Modus speichert S/W-Tiefenbilder als PNG. Bilder können auch Personen und Hintergründe außerhalb des Zuschnitts zeigen.")
                     }
-                    Section("Sensoren") {
-                        LabeledContent("Aufnahme",value:scanner.direct ? "LiDAR direkt" : "ARKit + LiDAR")
-                        LabeledContent("Tiefenbild",value:scanner.health.dimensions)
-                        LabeledContent("Gültige Punkte",value:scanner.health.samples)
-                        LabeledContent("Kalibrierung",value:scanner.health.calibration)
-                        LabeledContent("Tracking",value:scanner.health.tracking)
-                        LabeledContent("Bewegung",value:scanner.health.orientation ? "Verfügbar" : "Wartet")
-                        LabeledContent("RaumScan",value:appVersion)
+                    Section("Projektdaten") {
                         LabeledContent("Standort", value: scanner.accuracy.map { "± \(Int($0)) m" } ?? "Nicht verfügbar")
                         LabeledContent("Ursprung", value: "Kamera bei Scanstart")
-                    }
-                    Section {
-                        ShareLink(item:scanner.health.summary(version:appVersion,direct:scanner.direct,status:scanner.status)) {
-                            Label("Sensorstatus teilen",systemImage:"waveform.path.ecg")
-                        }
-                    } footer: {
-                        Text("Enthält Sensorstatus und App-Version. Bilder, Standort und Kennungen bleiben auf deinem iPhone.")
+                        LabeledContent("RaumScan",value:appVersion)
                     }
                 }.navigationTitle("Optionen")
                 .toolbar { Button("Fertig") { options = false } }
-                .presentationDetents([.medium, .large])
-            }
+            }.presentationDetents([.medium, .large],selection:$detent)
         }
         .confirmationDialog("Aufnahme ohne Punkte verwerfen?", isPresented: $discard) {
             Button("Verwerfen", role: .destructive) { scanner.discard(done: reset) }
@@ -286,8 +287,25 @@ struct Capture: View {
         } message: { Text(scanner.error ?? "") }
     }
 
+    private var stalled:some View {
+        VStack(spacing:10) {
+            Text(scanner.advice.title).font(.headline)
+            Text(scanner.advice.suggestion(direct:scanner.direct))
+                .font(.footnote).multilineTextAlignment(.center)
+            Button(scanner.direct ? "LiDAR neu starten" : "LiDAR S/W starten") {
+                scanner.close()
+                if scanner.direct { reset() }
+                else {
+                    direct = true
+                    switchSensor(false)
+                }
+            }.buttonStyle(.borderedProminent)
+            Button("Sensorcheck und Hilfe") { guidance=true }.font(.subheadline)
+        }.padding(17).frame(maxWidth:310).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
+    }
+
     private func attemptFallback() {
-        guard scanner.switchSuggested, fallback, allowFallback, !options,
+        guard scanner.switchSuggested, fallback, allowFallback, !options, !guidance, !scanner.permissionDenied,
               !scanner.active, !scanner.direct, !scanner.lamp.on, !scanner.ready else { return }
         scanner.close()
         switchSensor(true)

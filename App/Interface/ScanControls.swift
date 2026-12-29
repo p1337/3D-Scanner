@@ -32,6 +32,7 @@ struct ScanControls: View {
     var left: () -> Void
     var right: () -> Void
     var select: (Bool) -> Void
+    var unavailable: (() -> Void)? = nil
 
     var accent: Color { Color(red: 0.41, green: 0.98, blue: 0.83) }
     var red: Color { Color(red: 1, green: 0.18, blue: 0.22) }
@@ -66,7 +67,7 @@ struct ScanControls: View {
                     HStack(spacing: 0) {
                         side(active ? (paused ? "Weiter" : "Pause") : "Projekte",
                              active ? (paused ? "play.fill" : "pause.fill") : "folder", left)
-                        Button(action: primary) {
+                        Button(action: { if ready { primary() } else { unavailable?() } }) {
                             VStack(spacing: 8) {
                                 ZStack {
                                     Circle().stroke(Color.white, lineWidth: 3)
@@ -78,7 +79,8 @@ struct ScanControls: View {
                                 }.frame(width: compact ? 62 : 80, height: compact ? 62 : 80)
                                 Text(active ? "Stopp" : "Start Scan").font(.subheadline).bold()
                             }.frame(width: 116).contentShape(Rectangle())
-                        }.buttonStyle(.plain).disabled(!ready).opacity(ready ? 1 : 0.55)
+                        }.buttonStyle(.plain).disabled(!ready && unavailable == nil).opacity(ready ? 1 : 0.62)
+                        .accessibilityLabel(active ? "Stopp" : ready ? "Start Scan":"Sensorcheck öffnen")
                         side(active ? (pointsOnly ? (depthOnly ? "Tiefe":"Kamera") : "Punkte") : "Optionen",
                              active ? (pointsOnly ? (depthOnly ? "circle.lefthalf.filled":"camera") : "cube") : "slider.horizontal.3", right)
                     }.padding(.top, compact ? 9 : 22).padding(.bottom, compact ? 6 : 20)

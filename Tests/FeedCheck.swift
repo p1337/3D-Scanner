@@ -1,6 +1,50 @@
 import Foundation
 
 func testFeed() {
+    var testFeed = FeedHealth(started:0)
+    func advice(_ now:Double) -> SensorAdvice {
+        testFeed.advice(now:now,permissionDenied:false,previewOnly:false,weak:false)
+    }
+    precondition(advice(1)==SensorAdvice.waiting && advice(5)==SensorAdvice.stopped)
+    precondition(testFeed.advice(now:1,permissionDenied:true,previewOnly:false,weak:false)==SensorAdvice.permission)
+    func classify(_ z:Float,confidence:UInt8=2) -> RangeProbe {
+        let pixels=[Float](repeating:z,count:40*37)
+        let q=[UInt8](repeating:confidence,count:48*37)
+        return pixels.withUnsafeBytes { raw in
+            q.withUnsafeBytes { quality in
+                RangeProbe.sample(raw.baseAddress!,width:33,height:37,pitch:40*4,
+                                  confidence:quality.baseAddress,qualityPitch:48,intrinsics:SIMD4<Float>(1,1,0.5,0.5))!
+            }
+        }
+    }
+    let near=classify(0.1),far=classify(6),bad=classify(1.3,confidence:0)
+    precondition(near.near==near.count && near.problem==SensorAdvice.near)
+    precondition(far.far==far.count && far.problem==SensorAdvice.far)
+    precondition(bad.rejected==bad.count && bad.problem==SensorAdvice.lowConfidence)
+    precondition(classify(4.85).far>0 && classify(4.85).accepted>0)
+    precondition(classify(1.8).ratio==100)
+    for value in [Float.nan,.infinity,-.infinity,-0.5,0] {
+        let empty=classify(value)
+        precondition(empty.problem==SensorAdvice.noReturn && empty.empty==empty.count)
+    }
+    func send(_ time:Double,_ probe:RangeProbe) {
+        testFeed.receive(at:time,width:33,height:37,valid:probe.accepted,dim:false,grayscale:false,
+                         tracking:"Test",inertial:true,calibration:"ARKit",probe:probe)
+    }
+    send(6,near)
+    send(11,near)
+    precondition(advice(11)==SensorAdvice.near && !testFeed.tryDirect(at:11,direct:false,recording:false))
+    send(12,far)
+    precondition(advice(12)==SensorAdvice.far && !testFeed.tryDirect(at:12,direct:false,recording:false))
+    send(13,bad)
+    precondition(advice(13)==SensorAdvice.lowConfidence && testFeed.tryDirect(at:13,direct:false,recording:false))
+    precondition(!testFeed.tryDirect(at:13,direct:false,recording:true))
+    send(15,classify(1.6))
+    precondition(advice(15)==SensorAdvice.ready && !testFeed.tryDirect(at:15,direct:false,recording:false))
+    precondition(testFeed.advice(now:15,permissionDenied:false,previewOnly:false,weak:true)==SensorAdvice.flat)
+    precondition(testFeed.advice(now:15,permissionDenied:false,previewOnly:true,weak:false)==SensorAdvice.calibration)
+    precondition(advice(18)==SensorAdvice.stopped)
+    print("Depth help: rejected confidence, 5 m radius, near and far, dark and permission recovery OK")
     var testPixels = [Float](repeating:1.4,count:10*12)
     for (i,p) in [Float.nan,-Float.infinity,Float.infinity,-2.0,0.19,0.20,1.8,5,5.01,12].enumerated() { testPixels[i] = p }
     testPixels.withUnsafeBytes { raw in

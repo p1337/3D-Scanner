@@ -10,7 +10,7 @@ name: iOS Simulator
       suite:
         type: choice
         description: Test all views or focus on exports and editing
-        options: [all, editing, controls, fullVideo, live, vision, printing, inspection, overview]
+        options: [all, editing, controls, fullVideo, live, vision, printing, inspection, overview, diagnostics]
         default: all
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
       - id: boot
         run: bash Scripts/simulator.sh boot
         timeout-minutes: 20
-      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'controls' || inputs.suite == 'live') }}
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'controls' || inputs.suite == 'live' || inputs.suite == 'diagnostics') }}
         run: bash Scripts/simulator.sh depth
         timeout-minutes: 7
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'controls') }}
@@ -67,7 +67,7 @@ jobs:
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && inputs.suite == 'fullVideo' }}
         run: bash Scripts/simulator.sh movieFull
         timeout-minutes: 24
-      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'live') }}
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'live' || inputs.suite == 'diagnostics') }}
         run: bash Scripts/simulator.sh darkScan
         timeout-minutes: 10
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'controls') }}
@@ -91,9 +91,12 @@ jobs:
       - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'inspection') }}
         run: bash Scripts/simulator.sh inspection
         timeout-minutes: 5
-      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'overview') }}
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'overview' || inputs.suite == 'diagnostics') }}
         run: bash Scripts/simulator.sh liveColor
         timeout-minutes: 10
+      - if: ${{ !cancelled() && steps.boot.outcome == 'success' && (inputs.suite == 'all' || inputs.suite == 'diagnostics') }}
+        run: bash Scripts/simulator.sh help
+        timeout-minutes: 5
       - if: always()
         id: first_upload
         continue-on-error: true

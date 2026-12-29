@@ -9,6 +9,7 @@ final class DepthSnapshot {
     let value: RSDepth
     let k: SIMD4<Float>
     let center: V?
+    let range: RangeProbe?
     var width: Int { Int(value.width) }
     var height: Int { Int(value.height) }
 
@@ -29,6 +30,7 @@ final class DepthSnapshot {
         }
         defer { if let quality { CVPixelBufferUnlockBaseAddress(quality,.readOnly) } }
         let k = intrinsics
+        range = RangeProbe.sample(data,width:w,height:h,pitch:row,confidence:q.map {UnsafeRawPointer($0)},qualityPitch:qRow,intrinsics:k)
         let image = rsDepth(data.assumingMemoryBound(to:Float.self),Int32(row),
                             q?.assumingMemoryBound(to:UInt8.self),Int32(qRow),
                             Int32(w),Int32(h),k.x,k.y,k.z,k.w)

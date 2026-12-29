@@ -7,6 +7,8 @@ struct FeedHealth {
     private(set) var lastGood: Double?
     private(set) var darkSince: Double?
     private(set) var missingDepthSince: Double?
+    private(set) var insufficientSince: Double?
+    private(set) var range: RangeProbe?
     private(set) var width = 0, height = 0, valid = 0
     private(set) var tracking = "Startet"
     private(set) var orientation = false
@@ -15,7 +17,11 @@ struct FeedHealth {
     private(set) var grayscale = false
 
     mutating func receive(at now: Double, width: Int, height: Int, valid: Int,
-                          dim: Bool, grayscale: Bool, tracking: String, inertial: Bool, calibration: String) {
+                          dim: Bool, grayscale: Bool, tracking: String, inertial: Bool, calibration: String,
+                          probe: RangeProbe? = nil) {
+        self.range = probe
+        if valid>=80 {insufficientSince=nil}
+        else if insufficientSince==nil {insufficientSince=now}
         self.lastFrame = now
         self.width = width
         self.height = height
@@ -54,15 +60,108 @@ struct FeedHealth {
         // deliver a first frame at all while visual tracking initializes.
         if let darkSince, now-darkSince >= 1.3 { return true }
         if let missingDepthSince,now-missingDepthSince>=3.2 { return true }
+        // An apparently bright AR frame can still be all low-confidence.
+        // Never switch sources while recording or on a transient dropout.
+        if let since=insufficientSince,now-since>=4.5,
+           range?.problem != .near,range?.problem != .far {return true}
         return now-(lastFrame ?? started) >= 4
     }
 
+    func advice(now:Double,permissionDenied:Bool,previewOnly:Bool,weak:Bool) -> SensorAdvice {
+        if permissionDenied {return .permission}
+        if let lastFrame,now-lastFrame>=1.8 {return .stopped}
+        if lastFrame == nil {return now-started>=4 ? .stopped:.waiting}
+        if previewOnly || calibration=="Fehlt" {return .calibration}
+        if width==0 || height==0 {return .noMap}
+        if valid<80 {return range?.problem ?? .noReturn}
+        return weak ? .flat:.ready
+    }
+
     func summary(version: String, direct: Bool, status: String) -> String {
-        ["RaumScan "+version, direct ? "LiDAR direkt" : "Auto", status,
+        var rows=["RaumScan "+version, direct ? "LiDAR direkt" : "Auto", status,
          "Quelle · "+source, "Tiefe · "+dimensions, "Gültige Punkte · "+samples,
          "Kalibrierung · "+calibration, "Tracking · "+tracking,
          "Bewegungsdaten · "+(orientation ? "ja" : "nein"),
-         "Dunkel · "+(dim ? "ja" : "nein")].joined(separator:"\n")
+         "Dunkel · "+(direct ? "ohne RGB" : (dim ? "ja" : "nein"))]
+        if let range {
+            rows.append("Stichprobe · \(range.count) Werte, \(range.accepted) gültig, \(range.near) zu nah, \(range.far) zu weit, \(range.rejected) unsicher, \(range.empty) leer")
+        }
+        return rows.joined(separator:"\n")
+    }
+}
+
+/// Sparse classification of rejected samples for live help only. The
+/// calibrated, full-resolution depth pipeline retains its own acceptance test.
+struct RangeProbe {
+    var count=0, near=0, far=0, rejected=0, accepted=0
+    var empty:Int {max(0,count-near-far-rejected-accepted)}
+    var ratio:Int {accepted*100/max(1,count)}
+
+    static func sample(_ data:UnsafeRawPointer,width:Int,height:Int,pitch:Int,
+                       confidence:UnsafeRawPointer?,qualityPitch:Int,intrinsics k:SIMD4<Float>) -> Self? {
+        guard width>=8,height>=8,width<=2048,height<=2048,width*height<=1500000,
+              pitch>=width*4,pitch<=262144,confidence==nil || (qualityPitch>=width && qualityPitch<=262144),
+              (0.01...12).contains(k.x),(0.01...12).contains(k.y),
+              (0...1).contains(k.z),(0...1).contains(k.w) else {return nil}
+        var result=Self()
+        let dx=max(1,width/24),dy=max(1,height/18)
+        for y in stride(from:dy/2,to:height,by:dy) {
+            let py=((Float(y)+0.5)/Float(height)-k.w)/k.y
+            for x in stride(from:dx/2,to:width,by:dx) {
+                result.count+=1
+                let z=data.loadUnaligned(fromByteOffset:pitch*y+4*x,as:Float.self)
+                guard z.isFinite,z>0 else {continue}
+                if z<0.2 {result.near+=1;continue}
+                let px=((Float(x)+0.5)/Float(width)-k.z)/k.x
+                if z>5 || z*z*(1+px*px+py*py)>25 {result.far+=1;continue}
+                if let confidence,confidence.load(fromByteOffset:y*qualityPitch+x,as:UInt8.self)<1 {
+                    result.rejected+=1
+                } else {result.accepted+=1}
+            }
+        }
+        return result
+    }
+    var problem:SensorAdvice {
+        guard count>0 else {return .noReturn}
+        let minimum=max(1,count/5)
+        if near>=minimum && near>=far && near>=rejected {return .near}
+        if far>=minimum && far>=rejected {return .far}
+        if rejected>=minimum {return .lowConfidence}
+        return .noReturn
+    }
+}
+
+enum SensorAdvice:Equatable {
+    case waiting, permission, stopped, calibration, noMap, near, far, lowConfidence, noReturn, flat, ready
+    var title:String {
+        switch self {
+        case .waiting:return "Sensor startet"
+        case .permission:return "Kamerazugriff fehlt"
+        case .stopped:return "Kein aktuelles Kamerasignal"
+        case .calibration:return "Nur Vorschau"
+        case .noMap:return "Keine Tiefenkarte"
+        case .near:return "Zu nah am Motiv"
+        case .far:return "Außerhalb von 5 m"
+        case .lowConfidence:return "Tiefe unsicher"
+        case .noReturn:return "Zu wenige Tiefenwerte"
+        case .flat:return "Wenig Struktur"
+        case .ready:return "Tiefe verfügbar"
+        }
+    }
+    func suggestion(direct:Bool) -> String {
+        switch self {
+        case .waiting:return "Die Rückkamera auf eine Zimmerecke richten und kurz ruhig halten."
+        case .permission:return "In den iPhone-Einstellungen den Kamerazugriff für RaumScan erlauben."
+        case .stopped:return "Andere Kamera-Apps schließen. Prüfe, ob das iPhone sehr warm ist. Kamera erneut starten."
+        case .calibration:return "Die Tiefe ist sichtbar, aber die Kameradaten für die räumliche Position fehlen. Kurz warten oder den Modus wechseln."
+        case .noMap:return direct ? "Rückkamera und LiDAR freihalten. Bei Bedarf LiDAR neu starten." : "Eine Ecke anvisieren. Bei Dunkelheit „LiDAR S/W“ wählen oder das Licht einschalten."
+        case .near:return "Mit der Kamera etwas zurückgehen. Halte mindestens 20 cm Abstand, bei kleinen Motiven zunächst etwa 50 cm."
+        case .far:return "Näher an eine feste Oberfläche gehen. Für den ersten Versuch eine Ecke in 1 bis 3 m Abstand wählen."
+        case .lowConfidence:return "Das iPhone ruhig halten. Eine matte Oberfläche anvisieren und bei Bedarf Licht einschalten."
+        case .noReturn:return "Rückkamera und LiDAR freihalten. Eine matte Wand in 1 bis 3 m Abstand wählen. Glas und Spiegel meiden."
+        case .flat:return "Eine Ecke oder einen Vorsprung mit ins Bild nehmen. Für reine Drehungen am festen Standort eignet sich der Standscan."
+        case .ready:return "Mit dem roten Knopf starten. Die erste erfasste Kameraposition ist der Ursprung."
+        }
     }
 }
 
