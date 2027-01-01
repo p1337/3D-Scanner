@@ -49,13 +49,13 @@ details{scroll-margin:14px}
 <section>
 <img src="icon.png" alt="">
 <div><h1>RaumScan</h1><aside>3D-Scanner für Räume &amp; Objekte</aside>
-<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-39.plist">Installieren / Aktualisieren</a>
+<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-41.plist">Installieren / Aktualisieren</a>
 <small>Kostenlos · Freigegebene iPhones</small></div>
 </section>
 <nav aria-label="App-Informationen">
 <div><span>Kategorie</span><b>3D</b>Werkzeuge</div>
 <div><span>Gerät</span><b>iPhone</b>LiDAR</div>
-<div><span>Version</span><b id="version">0.32.0</b>Beta</div>
+<div><span>Version</span><b id="version">0.34.0</b>Beta</div>
 <div><span>Anbieter</span><b>p1337</b>Entwicklung</div>
 </nav>
 <div class="showcase" id="demo">
@@ -64,6 +64,11 @@ details{scroll-margin:14px}
 <p>Wähle unter „Optionen“ die Kamera „LiDAR S/W“ und unter „Maske“ die Option „Raum“. Halte das iPhone ruhig auf eine Zimmerecke in 1 bis 3 m Abstand. Sobald du graue Flächen siehst, tippe auf den roten Aufnahmeknopf.</p>
 <a href="#signal">Bild bleibt schwarz? So findest du den Sensorcheck</a>
 </div>
+<details id="details41"><summary>Neu in Build 41 · Beim Drehen in Räume schauen</summary>
+<p>Öffne einen Scan. Tippe oben links auf „Vorschau“, „3D-Modell“ oder „Punktwolke“ und aktiviere „Rückseiten ausblenden“. Drehe den Raum. Die nahe Wand gibt den Blick ins Innere frei. Die gegenüberliegende Wand bleibt sichtbar.</p>
+<p>RaumScan berechnet die sichtbare Seite auch für ältere Scans aus benachbarten Punkten und verfügbaren Tiefenbildern. Wo die Richtung unklar ist, bleiben Punkte von beiden Seiten sichtbar. Die Messdaten bleiben erhalten.</p>
+<p>Für Sicherungen stehen iCloud und die bisherige Ordnerfreigabe über „Dateien“ zur Verfügung. Die direkte Google-Anmeldung ist in dieser Version noch nicht enthalten.</p>
+</details>
 <details id="details39"><summary>Neu in Build 39 · Automatische Sicherungen</summary>
 <p>In „Projekte“ → „Sicherungen“ iCloud Drive, Google Drive oder beide aktivieren. Jeder Nutzer wählt seine eigenen privaten Ziele. Google Drive in der App „Dateien“ aktivieren. Wenn Google Drive die Ordnerwahl sperrt, kann diese Version über Google Drive nur einzelne Projekte teilen.</p>
 <p>Neue Scans und Änderungen werden nach der Freigabe gesichert. Für ältere Scans „Bestehende Projekte sichern“ wählen. Sicherungen enthalten auch Originalbilder, Tiefen und gegebenenfalls Standortdaten.</p>
@@ -86,10 +91,11 @@ details{scroll-margin:14px}
 <p><strong>Für Orbit Stützmaterial aktivieren.</strong> PrusaSlicer 2.9.2 erkennt in allen vier Dateien je einen geschlossenen Körper. Ohne Stützen warnt der Slicer vor Überhängen und langen Brücken. Die 3MF-Probeläufe mit automatischen Stützen und 0,2 mm Schichthöhe liefen ohne diese Warnung. Ein physischer Testdruck steht aus.</p>
 <p>Öffne das 3MF im Slicer und prüfe die Filamentzuordnung. Für STL die ZIP-Datei entpacken und Millimeter wählen.</p>
 </details>
-<details id="drive"><summary>In Google Drive sichern</summary>
-<p>Im Projekt „Teilen“ → „RaumScan-Projekt teilen“ wählen und über die Google Drive-App in einem privaten Ordner speichern. Vollständige Sicherungen enthalten Originalbilder und gegebenenfalls Standortdaten. Alternativ kannst du nur die sichtbaren Punkte und Farben teilen.</p>
-<div class="web"><a href="ansicht/?drive=1">Diagnose für Drive</a><a href="ansicht/">3D-Ansicht öffnen</a></div>
-<p>Öffne die .raumscan-Datei in der Diagnose. Tippe unten links auf das Diagramm, um gespeicherte Bildwerte auszuwerten und ins Protokoll aufzunehmen. „Kompakt“ erstellt eine ZIP-Datei mit den sichtbaren Punkten, zwei Ansichten und Messwerten. „Nur Protokoll“ enthält Messwerte ohne Bilder oder Punktkoordinaten. Deine Datei wird lokal verarbeitet. Über „Teilen“ oder „Datei laden“ kannst du das Ergebnis in Drive ablegen.</p>
+<details id="drive"><summary>In iCloud oder Google Drive sichern</summary>
+<p>Öffne „Projekte“ → „Sicherungen“. Wähle iCloud oder Google Drive. Beide Ziele lassen sich getrennt einschalten.</p>
+<p>Bei iCloud „Mit iCloud verbinden“ wählen und den privaten Sicherungsordner in iCloud Drive freigeben. Für Google Drive zuerst in der Google Drive-App anmelden und in „Dateien“ den Speicherort aktivieren. Wenn der Anbieter die Ordnerwahl sperrt, einzelne Projekte über „Über andere Apps teilen“ übergeben.</p>
+<p>Vollständige Sicherungen enthalten Fotos, Tiefen und gegebenenfalls Standortdaten. Prüfe den Upload beim Anbieter. „Projekt aus Datei laden“ stellt eine separate lokale Kopie her.</p>
+<div class="web"><a href="ansicht/?drive=1">Diagnose für Google Drive</a><a href="ansicht/">3D-Ansicht öffnen</a></div>
 </details>
 <details id="mac"><summary>Xcode · 0.30.2 · Build 37</summary>
 <div class="mac-actions">
@@ -345,7 +351,7 @@ details{scroll-margin:14px}
 </details>
 </div>
 <h2>Neuigkeiten</h2>
-<p class="meta" id="build">Version 0.32.0 · Build 39</p>
+<p class="meta" id="build">Version 0.34.0 · Build 41</p>
 <p><b>Das ganze Kamerabild.</b> Die Weitwinkelansicht zeigt die volle Bildbreite. Unter „Optionen“ wählst du Kamera und Bildausschnitt. Die Bildmitte bleibt frei.</p>
 <p><b>Eine Taste bis zur Textur.</b> „3D-Modell berechnen“ verfeinert die Vorschau direkt im großen Modellfenster.</p>
 <p><b>Filmstudio.</b> Erstelle eine Drehung, einen Bogen, ein Panorama oder eine Kamerafahrt. Unter „Teilen“ findest du die MP4-Vorschau und den Export bis 4K.</p>
@@ -358,7 +364,7 @@ details{scroll-margin:14px}
 <details><summary>Scannen und Punkte verfeinern</summary>
 <p><b>Direkt im Sucher.</b> Grobe Messungen erscheinen in hellem Lavendel, bestätigte Bereiche in Violett. Die zeitliche Glättung folgt der gemessenen Oberfläche. Das Auge schaltet die Markierung ein und aus.</p>
 <p><b>Näher herangehen.</b> Beim erneuten Erfassen vergleicht RaumScan die Flächen und korrigiert kleine Versätze. Mehrere bessere Messungen können grobe alte Punkte ersetzen.</p>
-<p><b>Einmal Stopp.</b> Die Punktwolke wird gesichert. Eine schnelle Vorschau erscheint. „Rückseiten ausblenden“ zeigt die Innenwände der Punktwolke von außen.</p>
+<p><b>Einmal Stopp.</b> Die Punktwolke wird gesichert. Eine schnelle Vorschau erscheint. „Rückseiten ausblenden“ zeigt die Innenwände in der Punktwolke, der Vorschau und dem 3D-Modell.</p>
 </details>
 <details><summary>Bilder, Kamerafahrt und Sicherungen</summary>
 <p><b>Dunkle Fotos.</b> In „Einzelbilder“ kannst du auf die zugehörige Tiefenkarte wechseln und dort messen. Für Aufnahmen im Dunkelmodus zeigt „Auto“ die Tiefe sofort an. Zum Nachberechnen am Rechner gibt es 16-Bit-PNGs mit Farbe, Kameraposition und Kalibrierung.</p>
