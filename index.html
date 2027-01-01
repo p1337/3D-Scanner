@@ -49,34 +49,40 @@ details{scroll-margin:14px}
 <section>
 <img src="icon.png" alt="">
 <div><h1>RaumScan</h1><aside>3D-Scanner für Räume &amp; Objekte</aside>
-<small style="font-size:13px;color:#d4d9e3" id="releaseStamp">0.41.0 · 01.01.2027, 19:34 Uhr</small>
-<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-48.plist">Installieren / Aktualisieren</a>
+<small style="font-size:13px;color:#d4d9e3" id="releaseStamp">0.42.0 · 01.01.2027, 20:04 Uhr</small>
+<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-49.plist">Installieren / Aktualisieren</a>
 <small>Kostenlos · Freigegebene iPhones</small></div>
 </section>
 <nav aria-label="App-Informationen">
 <div><span>Kategorie</span><b>3D</b>Werkzeuge</div>
 <div><span>Gerät</span><b>iPhone</b>LiDAR</div>
-<div><span>Version</span><b id="version">0.41.0</b>Beta</div>
+<div><span>Version</span><b id="version">0.42.0</b>Beta</div>
 <div><span>Anbieter</span><b>p1337</b>Entwicklung</div>
 </nav>
 <div class="showcase" id="demo">
 <div class="first-scan">
 <strong><i aria-hidden="true"></i>Objekt in Farbe scannen</strong>
 <p>Wähle „Objekt“, richte die Kamera auf das Motiv und gehe langsam darum herum. Nimm die Oberseite aus mehreren Winkeln auf. Tippe auf „Stopp“, prüfe die Vorschau und tippe auf „Start“.</p>
-<a href="#details48">Was ist neu in dieser Version?</a>
+<a href="#details49">Was ist neu in dieser Version?</a>
 </div>
 <div class="first-scan">
 <strong><i aria-hidden="true"></i>Erster Scan im Dunkeln</strong>
 <p>Wähle unter „Optionen“ die Kamera „LiDAR S/W“ und unter „Maske“ die Option „Raum“. Halte das iPhone ruhig auf eine Zimmerecke in 1 bis 3 m Abstand. Sobald du graue Flächen siehst, tippe auf den roten Aufnahmeknopf.</p>
 <a href="#signal">Bild bleibt schwarz? So findest du den Sensorcheck</a>
 </div>
+<details id="details49"><summary>0.42.0 · 01.01.2027, 20:04 Uhr · Objekte auf dem Tisch freistellen</summary>
+<p>Wähle „Objekt“ und richte die Kamera auf die Mitte des Motivs. Gehe einmal in Höhe der Unterkante und einmal etwas höher um das Objekt herum. Zeige auch die Tischfläche um das Motiv. Tippe auf „Stopp“, prüfe die Vorschau und tippe auf „Start“.</p>
+<p>RaumScan erkennt die Auflage mit LiDAR und prüft die Unterkante aus mehreren Blickwinkeln. War der Umriss bei der Aufnahme zu eng, kann die App gemessene Details wieder einbeziehen. Ein eigener Zuschnitt und manuelle Masken bleiben geschützt.</p>
+<p>„Max“ ist für Objekte voreingestellt. Lass die App für die Freistellung und die Apple-Fotogrammetrie geöffnet. Auf dem iPhone werden die Farben der Fotos angeglichen. Mit „Vergleichen“ prüfst du das Ergebnis. Das Original bleibt erhalten.</p>
+</details>
+<details id="older"><summary>Frühere Versionen</summary>
 <details id="details48"><summary>0.41.0 · 01.01.2027, 19:34 Uhr · Vom Scan zum fertigen Modell</summary>
 <p>Nach „Stopp“ kannst du die Vorschau frei drehen. Tippe auf „Start“. RaumScan prüft den Versatz, verbindet LiDAR und Fotos, ergänzt kleine Lücken und gleicht Farben an. Mit „Vergleichen“ ziehst du die Grenze zwischen Vorschau und Ergebnis direkt über dein Modell.</p>
 <p>Bei Objekten ist „Max“ voreingestellt. RaumScan stellt das Motiv automatisch frei und prüft auf unterstützten iPhones zusätzliche Details aus Apples Fotogrammetrie gegen den Laserscan. Lass die App für diese Schritte offen. Die Originalaufnahme bleibt erhalten.</p>
 <p>Nur bei Objekten findest du am Zahnrad „Für 3D-Druck optimieren“. Dort wählst du die Farben und bei Bedarf einen runden Sockel. Prüfe vor dem Druck besonders dünne Teile und echte Öffnungen im Querschnitt.</p>
 <p>Die berechneten Gaussian Splats bleiben pro Projekt und Qualitätsstufe auf dem iPhone gespeichert. Beim Wechsel der Ansicht und nach dem Neustart kann RaumScan sie wieder öffnen.</p>
 </details>
-<details id="older"><summary>Frühere Versionen</summary>
+
 <details id="details47"><summary>0.40.0 · 01.01.2027, 17:02 Uhr · Klarere Kanten beim Zoomen</summary>
 <p>Farbscan öffnen → „Gaussian Splatting“ → „Max“. „Mit Farbbildern verfeinern“ eingeschaltet lassen. Die Berechnung kann mehrere Minuten dauern.</p>
 <p>Die Vorschau zeichnet gleich tiefe Splats jetzt in der zum Fotoabgleich passenden Reihenfolge. Beim Herauszoomen verdecken kleine Details weniger von ihrer Umgebung.</p>
@@ -398,7 +404,7 @@ details{scroll-margin:14px}
 </details>
 </div>
 <h2>Neuigkeiten</h2>
-<p class="meta" id="build" data-build="48">Version 0.41.0 · 01.01.2027, 19:34 Uhr</p>
+<p class="meta" id="build" data-build="49">Version 0.42.0 · 01.01.2027, 20:04 Uhr</p>
 <p><b>Das ganze Kamerabild.</b> Die Weitwinkelansicht zeigt die volle Bildbreite. Unter „Optionen“ wählst du Kamera und Bildausschnitt. Die Bildmitte bleibt frei.</p>
 <p><b>Eine Taste bis zur Textur.</b> „Start“ verfeinert die Vorschau direkt im großen Modellfenster.</p>
 <p><b>Filmstudio.</b> Erstelle eine Drehung, einen Bogen, ein Panorama oder eine Kamerafahrt. Unter „Teilen“ findest du die MP4-Vorschau und den Export bis 4K.</p>
