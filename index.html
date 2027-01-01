@@ -49,14 +49,14 @@ details{scroll-margin:14px}
 <section>
 <img src="icon.png" alt="">
 <div><h1>RaumScan</h1><aside>3D-Scanner für Räume &amp; Objekte</aside>
-<small style="font-size:13px;color:#d4d9e3" id="releaseStamp">0.38.0 · 01.01.2027, 15:39 Uhr</small>
-<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-45.plist">Installieren / Aktualisieren</a>
+<small style="font-size:13px;color:#d4d9e3" id="releaseStamp">0.39.0 · 01.01.2027, 16:28 Uhr</small>
+<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-46.plist">Installieren / Aktualisieren</a>
 <small>Kostenlos · Freigegebene iPhones</small></div>
 </section>
 <nav aria-label="App-Informationen">
 <div><span>Kategorie</span><b>3D</b>Werkzeuge</div>
 <div><span>Gerät</span><b>iPhone</b>LiDAR</div>
-<div><span>Version</span><b id="version">0.38.0</b>Beta</div>
+<div><span>Version</span><b id="version">0.39.0</b>Beta</div>
 <div><span>Anbieter</span><b>p1337</b>Entwicklung</div>
 </nav>
 <div class="showcase" id="demo">
@@ -65,6 +65,12 @@ details{scroll-margin:14px}
 <p>Wähle unter „Optionen“ die Kamera „LiDAR S/W“ und unter „Maske“ die Option „Raum“. Halte das iPhone ruhig auf eine Zimmerecke in 1 bis 3 m Abstand. Sobald du graue Flächen siehst, tippe auf den roten Aufnahmeknopf.</p>
 <a href="#signal">Bild bleibt schwarz? So findest du den Sensorcheck</a>
 </div>
+<details id="details46"><summary>0.39.0 · 01.01.2027, 16:28 Uhr · Feinere Gaussian Splats</summary>
+<p>Scan öffnen → „Gaussian Splatting“ → „Max“. „Mit Farbbildern verfeinern“ eingeschaltet lassen. Der Stufenwechsel startet die Berechnung direkt. Bei doppelten Wänden zuerst am Zahnrad neben „Berechnen“ den Versatz korrigieren und die Kopie öffnen.</p>
+<p>„Fein“ ist die bisherige Voreinstellung und jetzt die kleinste Stufe. „Sehr fein“ ist der neue Standard. „Max“ verarbeitet bis zu 240 Farbfotos in drei Durchgängen mit steigender Auflösung. Das kann mehrere Minuten dauern. RaumScan merkt sich die Auswahl.</p>
+<p>„Versatz korrigieren“ prüft die Flächen nach dem ersten Abgleich erneut. Bei einer bestätigten Verbesserung entsteht eine eigene Kopie. Die Fotos und Tiefenbilder des Originals bleiben erhalten.</p>
+<p>Feine Schrift und Kanten bekommen zusätzliche Splats, wenn Fotos und Tiefe übereinstimmen. Die Obergrenze liegt bei 2,4 Millionen. Die Zahl hängt vom Motiv und den gespeicherten Bildern ab. Die Messpunkte bleiben erhalten.</p>
+</details>
 <details id="details45"><summary>0.38.0 · 01.01.2027, 15:39 Uhr · Feinere zusammenhängende Raumflächen</summary>
 <p>Für doppelte Wände das ursprüngliche Projekt öffnen → Zahnrad neben „Berechnen“ → „Versatz korrigieren“. Apple-Fotogrammetrie und LiDAR laufen auf dem Gerät. Die Korrektur erstellt bei messbarer Verbesserung eine Kopie in „Max“.</p>
 <p>Für eine bereits korrigierte Kopie direkt „Max“ und „Fototextur“ wählen und neu berechnen. RaumScan prüft feine und grobe Flächen mit demselben Abstand zu den Messpunkten. Zuverlässige einzelne LiDAR-Aufnahmen können eine zusammenhängende, bestätigte Fläche ergänzen.</p>
@@ -371,7 +377,7 @@ details{scroll-margin:14px}
 </details>
 </div>
 <h2>Neuigkeiten</h2>
-<p class="meta" id="build" data-build="45">Version 0.38.0 · 01.01.2027, 15:39 Uhr</p>
+<p class="meta" id="build" data-build="46">Version 0.39.0 · 01.01.2027, 16:28 Uhr</p>
 <p><b>Das ganze Kamerabild.</b> Die Weitwinkelansicht zeigt die volle Bildbreite. Unter „Optionen“ wählst du Kamera und Bildausschnitt. Die Bildmitte bleibt frei.</p>
 <p><b>Eine Taste bis zur Textur.</b> „3D-Modell berechnen“ verfeinert die Vorschau direkt im großen Modellfenster.</p>
 <p><b>Filmstudio.</b> Erstelle eine Drehung, einen Bogen, ein Panorama oder eine Kamerafahrt. Unter „Teilen“ findest du die MP4-Vorschau und den Export bis 4K.</p>
@@ -430,7 +436,7 @@ details{scroll-margin:14px}
 <details><summary>Dunkelheit, Tiefenfusion und Splats</summary>
 <p><b>Hilfe im Dunkeln.</b> Bleiben bei einem dunklen Bild die Tiefen aus oder stockt die Kamera vor dem Scan, probiert RaumScan direkten LiDAR-Zugriff. Unter „Optionen“ siehst du die Zahl der gültigen Messungen und kannst den Sensorstatus ohne Bilder oder Standort teilen.</p>
 <p><b>Tiefenfusion.</b> Aus mindestens zwei überlappenden Aufnahmen berechnest du eine gemeinsame Oberfläche. Die App übernimmt den Maßstab, deinen Ausschnitt und die Bildauswahl. Auch USDZ und Video verwenden die zuletzt berechnete Oberfläche.</p>
-<p><b>Gaussian Splatting.</b> Öffne „Gaussian Splatting“. „Fein“ nutzt die Originalfotos für kleinere Splats an kontrastreichen Stellen. RaumScan richtet die einzelnen Elemente an der Oberfläche aus und verfeinert Farbe und Deckkraft mit den verfügbaren Farbbildern. Die Vorschau lässt sich drehen und als Gaussian-PLY oder SPLAT exportieren.</p>
+<p><b>Gaussian Splatting.</b> Öffne „Gaussian Splatting“. Wähle „Sehr fein“ oder „Max“ für zusätzliche Details aus den Originalfotos. RaumScan richtet die einzelnen Elemente an der Oberfläche aus und verfeinert Farbe und Deckkraft mit den verfügbaren Farbbildern. Die Vorschau lässt sich drehen und als Gaussian-PLY oder SPLAT exportieren.</p>
 <p><b>Maßstab und Karte.</b> Zwei bis drei Referenzpunkte oder Kugelmitten helfen, den Maßstab in einer Kopie zu korrigieren. Während des Scans zeigt eine Karte deinen Weg und beim Objekt die erfassten Blickrichtungen.</p>
 </details>
 <details><summary>Bilder, 3D-Druck und Sicherung</summary>
