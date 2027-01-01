@@ -49,14 +49,14 @@ details{scroll-margin:14px}
 <section>
 <img src="icon.png" alt="">
 <div><h1>RaumScan</h1><aside>3D-Scanner für Räume &amp; Objekte</aside>
-<small style="font-size:13px;color:#d4d9e3" id="releaseStamp">0.39.0 · 01.01.2027, 16:28 Uhr</small>
-<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-46.plist">Installieren / Aktualisieren</a>
+<small style="font-size:13px;color:#d4d9e3" id="releaseStamp">0.40.0 · 01.01.2027, 17:02 Uhr</small>
+<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-47.plist">Installieren / Aktualisieren</a>
 <small>Kostenlos · Freigegebene iPhones</small></div>
 </section>
 <nav aria-label="App-Informationen">
 <div><span>Kategorie</span><b>3D</b>Werkzeuge</div>
 <div><span>Gerät</span><b>iPhone</b>LiDAR</div>
-<div><span>Version</span><b id="version">0.39.0</b>Beta</div>
+<div><span>Version</span><b id="version">0.40.0</b>Beta</div>
 <div><span>Anbieter</span><b>p1337</b>Entwicklung</div>
 </nav>
 <div class="showcase" id="demo">
@@ -65,6 +65,12 @@ details{scroll-margin:14px}
 <p>Wähle unter „Optionen“ die Kamera „LiDAR S/W“ und unter „Maske“ die Option „Raum“. Halte das iPhone ruhig auf eine Zimmerecke in 1 bis 3 m Abstand. Sobald du graue Flächen siehst, tippe auf den roten Aufnahmeknopf.</p>
 <a href="#signal">Bild bleibt schwarz? So findest du den Sensorcheck</a>
 </div>
+<details id="details47"><summary>0.40.0 · 01.01.2027, 17:02 Uhr · Klarere Kanten beim Zoomen</summary>
+<p>Farbscan öffnen → „Gaussian Splatting“ → „Max“. „Mit Farbbildern verfeinern“ eingeschaltet lassen. Die Berechnung kann mehrere Minuten dauern.</p>
+<p>Die Vorschau zeichnet gleich tiefe Splats jetzt in der zum Fotoabgleich passenden Reihenfolge. Beim Herauszoomen verdecken kleine Details weniger von ihrer Umgebung.</p>
+<p>„Sehr fein“ und „Max“ erhalten den Grundton einer Fläche unter den zusätzlichen Fotodetails. Auf durchgehenden Flächen berücksichtigt RaumScan mehr Farbinformationen. An Tiefensprüngen und Masken bleibt die Prüfung streng.</p>
+<p>Bei doppelten Flächen zuerst am Zahnrad neben „Berechnen“ auf „Versatz korrigieren“ tippen. Mit der korrigierten Kopie weiterarbeiten. Das Original bleibt erhalten.</p>
+</details>
 <details id="details46"><summary>0.39.0 · 01.01.2027, 16:28 Uhr · Feinere Gaussian Splats</summary>
 <p>Scan öffnen → „Gaussian Splatting“ → „Max“. „Mit Farbbildern verfeinern“ eingeschaltet lassen. Der Stufenwechsel startet die Berechnung direkt. Bei doppelten Wänden zuerst am Zahnrad neben „Berechnen“ den Versatz korrigieren und die Kopie öffnen.</p>
 <p>„Fein“ ist die bisherige Voreinstellung und jetzt die kleinste Stufe. „Sehr fein“ ist der neue Standard. „Max“ verarbeitet bis zu 240 Farbfotos in drei Durchgängen mit steigender Auflösung. Das kann mehrere Minuten dauern. RaumScan merkt sich die Auswahl.</p>
@@ -377,7 +383,7 @@ details{scroll-margin:14px}
 </details>
 </div>
 <h2>Neuigkeiten</h2>
-<p class="meta" id="build" data-build="46">Version 0.39.0 · 01.01.2027, 16:28 Uhr</p>
+<p class="meta" id="build" data-build="47">Version 0.40.0 · 01.01.2027, 17:02 Uhr</p>
 <p><b>Das ganze Kamerabild.</b> Die Weitwinkelansicht zeigt die volle Bildbreite. Unter „Optionen“ wählst du Kamera und Bildausschnitt. Die Bildmitte bleibt frei.</p>
 <p><b>Eine Taste bis zur Textur.</b> „3D-Modell berechnen“ verfeinert die Vorschau direkt im großen Modellfenster.</p>
 <p><b>Filmstudio.</b> Erstelle eine Drehung, einen Bogen, ein Panorama oder eine Kamerafahrt. Unter „Teilen“ findest du die MP4-Vorschau und den Export bis 4K.</p>
