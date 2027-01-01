@@ -49,14 +49,14 @@ details{scroll-margin:14px}
 <section>
 <img src="icon.png" alt="">
 <div><h1>RaumScan</h1><aside>3D-Scanner für Räume &amp; Objekte</aside>
-<small style="font-size:13px;color:#d4d9e3" id="releaseStamp">0.37.0 · 01.01.2027, 15:25 Uhr</small>
-<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-44.plist">Installieren / Aktualisieren</a>
+<small style="font-size:13px;color:#d4d9e3" id="releaseStamp">0.38.0 · 01.01.2027, 15:39 Uhr</small>
+<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-45.plist">Installieren / Aktualisieren</a>
 <small>Kostenlos · Freigegebene iPhones</small></div>
 </section>
 <nav aria-label="App-Informationen">
 <div><span>Kategorie</span><b>3D</b>Werkzeuge</div>
 <div><span>Gerät</span><b>iPhone</b>LiDAR</div>
-<div><span>Version</span><b id="version">0.37.0</b>Beta</div>
+<div><span>Version</span><b id="version">0.38.0</b>Beta</div>
 <div><span>Anbieter</span><b>p1337</b>Entwicklung</div>
 </nav>
 <div class="showcase" id="demo">
@@ -65,6 +65,11 @@ details{scroll-margin:14px}
 <p>Wähle unter „Optionen“ die Kamera „LiDAR S/W“ und unter „Maske“ die Option „Raum“. Halte das iPhone ruhig auf eine Zimmerecke in 1 bis 3 m Abstand. Sobald du graue Flächen siehst, tippe auf den roten Aufnahmeknopf.</p>
 <a href="#signal">Bild bleibt schwarz? So findest du den Sensorcheck</a>
 </div>
+<details id="details45"><summary>0.38.0 · 01.01.2027, 15:39 Uhr · Feinere zusammenhängende Raumflächen</summary>
+<p>Für doppelte Wände das ursprüngliche Projekt öffnen → Zahnrad neben „Berechnen“ → „Versatz korrigieren“. Apple-Fotogrammetrie und LiDAR laufen auf dem Gerät. Die Korrektur erstellt bei messbarer Verbesserung eine Kopie in „Max“.</p>
+<p>Für eine bereits korrigierte Kopie direkt „Max“ und „Fototextur“ wählen und neu berechnen. RaumScan prüft feine und grobe Flächen mit demselben Abstand zu den Messpunkten. Zuverlässige einzelne LiDAR-Aufnahmen können eine zusammenhängende, bestätigte Fläche ergänzen.</p>
+<p>Für offene Türen, Spiegel und sehr dünne Gegenstände bitte das Ergebnis mit dem Original vergleichen. Die Rasterweite gibt den Detailgrad an. Sie ist keine Angabe zur Maßgenauigkeit.</p>
+</details>
 <details id="details44"><summary>0.37.0 · 01.01.2027, 15:25 Uhr · Apple-Fotogrammetrie und LiDAR</summary>
 <p>Scan öffnen → Zahnrad neben „Berechnen“ → „Versatz korrigieren“. Auf unterstützten iPhones schätzt die Apple-Fotogrammetrie aus mindestens sechs geeigneten Fotos und ihren Tiefenkarten die Kamerapositionen neu. Das läuft direkt auf dem Gerät und kann einige Minuten dauern.</p>
 <p>RaumScan prüft die Vorschläge an Bilddetails und LiDAR-Flächen. Wenn sie nicht helfen, bleibt der bisherige Foto- und Tiefenabgleich aktiv. Im „Verlauf“ siehst du, ob die zusätzlichen Fotopaare geholfen haben und wie gut die Flächen zueinander passen.</p>
@@ -366,7 +371,7 @@ details{scroll-margin:14px}
 </details>
 </div>
 <h2>Neuigkeiten</h2>
-<p class="meta" id="build" data-build="44">Version 0.37.0 · 01.01.2027, 15:25 Uhr</p>
+<p class="meta" id="build" data-build="45">Version 0.38.0 · 01.01.2027, 15:39 Uhr</p>
 <p><b>Das ganze Kamerabild.</b> Die Weitwinkelansicht zeigt die volle Bildbreite. Unter „Optionen“ wählst du Kamera und Bildausschnitt. Die Bildmitte bleibt frei.</p>
 <p><b>Eine Taste bis zur Textur.</b> „3D-Modell berechnen“ verfeinert die Vorschau direkt im großen Modellfenster.</p>
 <p><b>Filmstudio.</b> Erstelle eine Drehung, einen Bogen, ein Panorama oder eine Kamerafahrt. Unter „Teilen“ findest du die MP4-Vorschau und den Export bis 4K.</p>
