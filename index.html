@@ -49,13 +49,14 @@ details{scroll-margin:14px}
 <section>
 <img src="icon.png" alt="">
 <div><h1>RaumScan</h1><aside>3D-Scanner für Räume &amp; Objekte</aside>
-<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-41.plist">Installieren / Aktualisieren</a>
+<small style="font-size:13px;color:#d4d9e3" id="releaseStamp">0.35.0 · 01.01.2027, 12:14 Uhr</small>
+<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-42.plist">Installieren / Aktualisieren</a>
 <small>Kostenlos · Freigegebene iPhones</small></div>
 </section>
 <nav aria-label="App-Informationen">
 <div><span>Kategorie</span><b>3D</b>Werkzeuge</div>
 <div><span>Gerät</span><b>iPhone</b>LiDAR</div>
-<div><span>Version</span><b id="version">0.34.0</b>Beta</div>
+<div><span>Version</span><b id="version">0.35.0</b>Beta</div>
 <div><span>Anbieter</span><b>p1337</b>Entwicklung</div>
 </nav>
 <div class="showcase" id="demo">
@@ -64,17 +65,21 @@ details{scroll-margin:14px}
 <p>Wähle unter „Optionen“ die Kamera „LiDAR S/W“ und unter „Maske“ die Option „Raum“. Halte das iPhone ruhig auf eine Zimmerecke in 1 bis 3 m Abstand. Sobald du graue Flächen siehst, tippe auf den roten Aufnahmeknopf.</p>
 <a href="#signal">Bild bleibt schwarz? So findest du den Sensorcheck</a>
 </div>
-<details id="details41"><summary>Neu in Build 41 · Beim Drehen in Räume schauen</summary>
+<details id="details42"><summary>0.35.0 · 01.01.2027, 12:14 Uhr · Fototexturen und Gaussian Splats</summary>
+<p>Für neue Farbscans unter „Optionen“ bei „Einzelbilder“ die Stufe „Detail · bis 500 pro Minute“ wählen. Das benötigt bei voller Rate etwa 400–700 MB pro Minute. Wärme und Speicher können die Rate begrenzen.</p>
+<p>Für vorhandene Scans am Zahnrad neben „Berechnen“ die Stufe „Max“ und „Fototextur“ wählen. RaumScan gleicht überlappende Aufnahmen an. Für Gaussian Splats „Fein“ und „Mit Farbbildern verfeinern“ wählen.</p>
+</details>
+<details id="details41"><summary>0.34.0 · 01.01.2027, 11:45 Uhr · Beim Drehen in Räume schauen</summary>
 <p>Öffne einen Scan. Tippe oben links auf „Vorschau“, „3D-Modell“ oder „Punktwolke“ und aktiviere „Rückseiten ausblenden“. Drehe den Raum. Die nahe Wand gibt den Blick ins Innere frei. Die gegenüberliegende Wand bleibt sichtbar.</p>
 <p>RaumScan berechnet die sichtbare Seite auch für ältere Scans aus benachbarten Punkten und verfügbaren Tiefenbildern. Wo die Richtung unklar ist, bleiben Punkte von beiden Seiten sichtbar. Die Messdaten bleiben erhalten.</p>
 <p>Für Sicherungen stehen iCloud und die bisherige Ordnerfreigabe über „Dateien“ zur Verfügung. Die direkte Google-Anmeldung ist in dieser Version noch nicht enthalten.</p>
 </details>
-<details id="details39"><summary>Neu in Build 39 · Automatische Sicherungen</summary>
+<details id="details39"><summary>0.32.0 · 29.12.2026, 19:49 Uhr · Automatische Sicherungen</summary>
 <p>In „Projekte“ → „Sicherungen“ iCloud Drive, Google Drive oder beide aktivieren. Jeder Nutzer wählt seine eigenen privaten Ziele. Google Drive in der App „Dateien“ aktivieren. Wenn Google Drive die Ordnerwahl sperrt, kann diese Version über Google Drive nur einzelne Projekte teilen.</p>
 <p>Neue Scans und Änderungen werden nach der Freigabe gesichert. Für ältere Scans „Bestehende Projekte sichern“ wählen. Sicherungen enthalten auch Originalbilder, Tiefen und gegebenenfalls Standortdaten.</p>
 <p>Offene Kopien werden für jedes Ziel getrennt nachgeholt. Bei der Ordnerwahl den tatsächlichen Upload in der jeweiligen Cloud prüfen.</p>
 </details>
-<details id="details38"><summary>Neu in Build 38 · Feinere Scans</summary>
+<details id="details38"><summary>0.31.0 · 29.12.2026, 18:57 Uhr · Feinere Scans</summary>
 <p>RaumScan startet bei Räumen mit 10 mm Punktabstand. Bei mehreren Messungen pro Bild bevorzugt die App präzise Punkte nahe der Zellmitte.</p>
 <p>Am Zahnrad neben „Berechnen“ die Qualität „Max“ wählen und „Fototextur“ einschalten. RaumScan nutzt bis zu 6.144 × 6.144 Pixel und gleicht Helligkeitsunterschiede an den Übergängen aus.</p>
 <p>Bei älteren Scans unter „Verlauf“ die Punktwolke aus Tiefenbildern als Kopie neu aufbauen. Falls die Kamera auch während der S/W-Vorschau Fotos gespeichert hat, kannst du diese für die Textur aufhellen. Die Originalfotos bleiben unverändert.</p>
@@ -97,7 +102,7 @@ details{scroll-margin:14px}
 <p>Vollständige Sicherungen enthalten Fotos, Tiefen und gegebenenfalls Standortdaten. Prüfe den Upload beim Anbieter. „Projekt aus Datei laden“ stellt eine separate lokale Kopie her.</p>
 <div class="web"><a href="ansicht/?drive=1">Diagnose für Google Drive</a><a href="ansicht/">3D-Ansicht öffnen</a></div>
 </details>
-<details id="mac"><summary>Xcode · 0.30.2 · Build 37</summary>
+<details id="mac"><summary>Xcode · 0.30.2 · 29.12.2026, 17:45 Uhr</summary>
 <div class="mac-actions">
 <a class="mac-download" href="xcode://clone?repo=https%3A%2F%2Fgithub.com%2Fp1337%2F3D-Scanner.git">In Xcode klonen</a>
 <a class="mac-zip" href="RaumScan-Mac-0.30.2.zip?v=1" download>ZIP · 2,1 MB</a>
@@ -351,7 +356,7 @@ details{scroll-margin:14px}
 </details>
 </div>
 <h2>Neuigkeiten</h2>
-<p class="meta" id="build">Version 0.34.0 · Build 41</p>
+<p class="meta" id="build" data-build="42">Version 0.35.0 · 01.01.2027, 12:14 Uhr</p>
 <p><b>Das ganze Kamerabild.</b> Die Weitwinkelansicht zeigt die volle Bildbreite. Unter „Optionen“ wählst du Kamera und Bildausschnitt. Die Bildmitte bleibt frei.</p>
 <p><b>Eine Taste bis zur Textur.</b> „3D-Modell berechnen“ verfeinert die Vorschau direkt im großen Modellfenster.</p>
 <p><b>Filmstudio.</b> Erstelle eine Drehung, einen Bogen, ein Panorama oder eine Kamerafahrt. Unter „Teilen“ findest du die MP4-Vorschau und den Export bis 4K.</p>
@@ -410,11 +415,11 @@ details{scroll-margin:14px}
 <details><summary>Dunkelheit, Tiefenfusion und Splats</summary>
 <p><b>Hilfe im Dunkeln.</b> Bleiben bei einem dunklen Bild die Tiefen aus oder stockt die Kamera vor dem Scan, probiert RaumScan direkten LiDAR-Zugriff. Unter „Optionen“ siehst du die Zahl der gültigen Messungen und kannst den Sensorstatus ohne Bilder oder Standort teilen.</p>
 <p><b>Tiefenfusion.</b> Aus mindestens zwei überlappenden Aufnahmen berechnest du eine gemeinsame Oberfläche. Die App übernimmt den Maßstab, deinen Ausschnitt und die Bildauswahl. Auch USDZ und Video verwenden die zuletzt berechnete Oberfläche.</p>
-<p><b>Gaussian Splatting.</b> Tippe im Projekt auf „Splats“. RaumScan richtet die einzelnen Elemente an der Oberfläche aus und verfeinert Farbe und Deckkraft mit den verfügbaren Farbbildern. Die Vorschau lässt sich drehen und als Gaussian-PLY oder SPLAT exportieren.</p>
+<p><b>Gaussian Splatting.</b> Öffne „Gaussian Splatting“. „Fein“ nutzt die Originalfotos für kleinere Splats an kontrastreichen Stellen. RaumScan richtet die einzelnen Elemente an der Oberfläche aus und verfeinert Farbe und Deckkraft mit den verfügbaren Farbbildern. Die Vorschau lässt sich drehen und als Gaussian-PLY oder SPLAT exportieren.</p>
 <p><b>Maßstab und Karte.</b> Zwei bis drei Referenzpunkte oder Kugelmitten helfen, den Maßstab in einer Kopie zu korrigieren. Während des Scans zeigt eine Karte deinen Weg und beim Objekt die erfassten Blickrichtungen.</p>
 </details>
 <details><summary>Bilder, 3D-Druck und Sicherung</summary>
-<p><b>Fotos und Tiefendaten.</b> Neue Scans speichern standardmäßig bis zu zwei Einzelbilder pro Sekunde. Tippe im Projekt auf die Zeile „Einzelbilder“, um ein Foto zu teilen, Bilder abzuwählen oder den Scan neu zu berechnen. Die neue Punktwolke wird als eigenes Projekt gespeichert.</p>
+<p><b>Fotos und Tiefendaten.</b> Unter „Optionen“ wählst du die Einzelbilder pro Minute. „Detail“ sichert bis zu 500. Deine bisherige Auswahl bleibt erhalten. Tippe im Projekt auf die Zeile „Einzelbilder“, um ein Foto zu teilen, Bilder abzuwählen oder den Scan neu zu berechnen. Die neue Punktwolke wird als eigenes Projekt gespeichert.</p>
 <p><b>3D-Druck.</b> Schneide den Boden und die Umgebung ab. Öffne „Teilen“ → „3D-Druck“. Bestimme die Höhe in Millimetern und wähle auf Wunsch einen runden oder quadratischen Sockel. Drehe die Vorschau und prüfe das Ergebnis in deinem Slicer. Zur Auswahl stehen 3MF und STL.</p>
 <p><b>Lokale Erkennung.</b> Apple Vision erkennt auf Wunsch Motive, Beschriftungen und Barcodes in einem Kamerabild. Du kannst vorgeschlagene Suchbegriffe am Projekt speichern.</p>
 <p><b>Sicherung.</b> Die neuen Projektdateien enthalten auch die Bilder. Wenn du „Nach iCloud-Upload auslagern“ einschaltest, wartet RaumScan beim nächsten Öffnen der Übersicht auf den bestätigten Upload und prüft die Kopie vor dem Entfernen.</p>
@@ -466,12 +471,15 @@ async function release(){
  if(!response.ok)return;
  const r=await response.json();
  if(!/^\d+$/.test(r.build)||!/^\d+\.\d+\.\d+$/.test(r.version))return;
- const existing=document.querySelector("#build").textContent.match(/Build (\d+)/);
- if(existing && Number(existing[1])>Number(r.build))return;
+ const existing=Number(document.querySelector("#build").dataset.build);
+ if(existing>Number(r.build)||!/^\d{2}\.\d{2}\.\d{4}, \d{2}:\d{2} Uhr$/.test(r.stamp))return;
  const manifest=new URL("manifest-"+r.build+".plist",location.href);
  if(!(await fetch(manifest,{method:"HEAD"})).ok)return;
  document.querySelector("#version").textContent=r.version;
- document.querySelector("#build").textContent="Version "+r.version+" · Build "+r.build;
+ document.querySelector("#build").dataset.build=r.build;
+ const label=r.version+" · "+r.stamp;
+ document.querySelector("#releaseStamp").textContent=label;
+ document.querySelector("#build").textContent="Version "+label;
  const a=document.querySelector("#install");
  a.href="itms-services://?action=download-manifest&url="+encodeURIComponent(manifest.href);
  a.textContent="Installieren / Aktualisieren";
