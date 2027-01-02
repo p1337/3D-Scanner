@@ -49,34 +49,40 @@ details{scroll-margin:14px}
 <section>
 <img src="icon.png" alt="">
 <div><h1>RaumScan</h1><aside>3D-Scanner für Räume &amp; Objekte</aside>
-<small style="font-size:13px;color:#d4d9e3" id="releaseStamp">0.43.2 · 01.01.2027, 22:47 Uhr</small>
-<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-52.plist">Installieren / Aktualisieren</a>
+<small style="font-size:13px;color:#d4d9e3" id="releaseStamp">0.44.0 · 02.01.2027, 01:05 Uhr</small>
+<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-53.plist">Installieren / Aktualisieren</a>
 <small>Kostenlos · Freigegebene iPhones</small></div>
 </section>
 <nav aria-label="App-Informationen">
 <div><span>Kategorie</span><b>3D</b>Werkzeuge</div>
 <div><span>Gerät</span><b>iPhone</b>LiDAR</div>
-<div><span>Version</span><b id="version">0.43.2</b>Beta</div>
+<div><span>Version</span><b id="version">0.44.0</b>Beta</div>
 <div><span>Anbieter</span><b>p1337</b>Entwicklung</div>
 </nav>
 <div class="showcase" id="demo">
 <div class="first-scan">
 <strong><i aria-hidden="true"></i>Objekt in Farbe scannen</strong>
 <p>Wähle „Objekt“, richte die Kamera auf das Motiv und gehe langsam darum herum. Nimm die Oberseite aus mehreren Winkeln auf. Tippe auf „Stopp“, prüfe die Vorschau und tippe auf „Start“.</p>
-<a href="#details52">Was ist neu in dieser Version?</a>
+<a href="#details53">Was ist neu in dieser Version?</a>
 </div>
 <div class="first-scan">
 <strong><i aria-hidden="true"></i>Erster Scan im Dunkeln</strong>
 <p>Wähle unter „Optionen“ die Kamera „LiDAR S/W“ und unter „Maske“ die Option „Raum“. Halte das iPhone ruhig auf eine Zimmerecke in 1 bis 3 m Abstand. Sobald du graue Flächen siehst, tippe auf den roten Aufnahmeknopf.</p>
 <a href="#signal">Bild bleibt schwarz? So findest du den Sensorcheck</a>
 </div>
+<details id="details53"><summary>0.44.0 · 02.01.2027, 01:05 Uhr · Vollfarbe und eine eigene Druckfassung</summary>
+<p>Wähle „Objekt“. Zeige das gut beleuchtete Motiv von allen Seiten und aus mehreren Höhen. Tippe auf „Stopp“ und in der Vorschau auf „Start“. Lass die App beim Freistellen und bei der Apple-Fotogrammetrie geöffnet.</p>
+<p>Liegen Breite, Höhe und Tiefe jeweils unter 50 cm, wählt RaumScan automatisch „Max“. Die App gleicht die Fotokonturen mit den LiDAR-Daten ab. Bei geeigneten Fotos kommen die auf dem iPhone berechneten Fotodetails hinzu. Prüfe danach das Modell in Vollfarbe.</p>
+<p>Tippe am Farbmodell auf „Für 3D-Druck optimieren“. RaumScan erstellt eine eigene geschlossene Fassung, vereinfacht das Netz und bietet danach einen runden Sockel an. Unter „Verlauf“ findest du die Druckfassung wieder. Das Farbmodell und die Originalbilder bleiben erhalten.</p>
+</details>
+<details id="older"><summary>Frühere Versionen</summary>
 <details id="details52"><summary>0.43.2 · 01.01.2027, 22:47 Uhr · Live-Stacking mit freiem Blick auf die Messstelle</summary>
 <p>Starte einen Raum- oder Objektscan. Bei <strong>Blau</strong> hältst du das iPhone kurz ruhig. Bei <strong>Mint</strong> schwenkst du langsam weiter. Ein <strong>gelber Pfeil</strong> zeigt dir, welche Stelle du noch einmal erfassen solltest. <strong>Orange</strong> bedeutet langsamer schwenken.</p>
 <p>Der Hinweis steht zwischen Kamera und Taschenlampe. Der Pfeil folgt der Messlücke. Er bleibt bei beiden Bildausschnitten außerhalb der Bedienelemente. Bleibt die Stelle gelb, ändere den Blickwinkel leicht.</p>
 <p>RaumScan richtet passende LiDAR-Messungen schon während der Aufnahme aufeinander aus. Zeige wichtige Details auch aus leicht veränderten Blickwinkeln. Tippe nach „Stopp“ in der Vorschau auf „Start“. Passende Fotos werden auf dem iPhone abgeglichen, um Rauschen auf Flächen zu verringern und Konturen zu erhalten. Die Originalbilder und Messdaten bleiben erhalten.</p>
 <p>Unter „Optionen“ → „Mehrfachmessung“ kannst du die Randführung separat ausschalten. Für Personen und bei starker Erwärmung bleibt das Stapeln aus.</p>
 </details>
-<details id="older"><summary>Frühere Versionen</summary>
+
 <details id="details51"><summary>0.43.1 · 01.01.2027, 22:32 Uhr · Live-Stacking mit ruhigerer Randführung</summary>
 <p>Starte einen Raum- oder Objektscan. Bei <strong>Blau</strong> hältst du das iPhone kurz ruhig. Bei <strong>Mint</strong> schwenkst du langsam weiter. Ein <strong>gelber Pfeil</strong> zeigt dir, welche Stelle du noch einmal erfassen solltest. <strong>Orange</strong> bedeutet langsamer schwenken.</p>
 <p>Der Pfeil folgt der schwachen Stelle fließend am Rand. Bei wechselnden Tiefenwerten zeigt er dir früher, wo ein zweiter Blick hilft. Bleibt die Stelle gelb, ändere den Blickwinkel leicht.</p>
@@ -151,7 +157,7 @@ details{scroll-margin:14px}
 </details>
 </details>
 <details id="druckmodell"><summary>3D-Druck · Runder Sockel und Löcher schließen</summary>
-<p>In der App öffnest du einen Objektscan und wählst am Zahnrad „Für 3D-Druck optimieren“. Den Sockel passt du unter „Runder Sockel“ → „Größe &amp; Dicke“ an.</p>
+<p>Am fertigen Farbmodell tippst du auf „Für 3D-Druck optimieren“. Wähle danach „Mit Sockel“ oder „Ohne Sockel“. Größe und Dicke lassen sich auch später über die Sockeltaste ändern.</p>
 <div class="web"><a href="druck/?scan=orbit&amp;sockel=1&amp;v=7">Sockel live anpassen</a><a href="druck/?v=7">Eigenen Scan öffnen</a></div>
 <p>Öffne ein RaumScan-Projekt, eine Diagnose-ZIP oder eine PLY- oder PTS-Punktwolke aus RaumScan. Dein Gerät berechnet das Modell lokal. Am Sockelsymbol neben den Maßen kannst du Durchmesser und Dicke direkt am Modell einstellen oder den Sockel entfernen. Für den Querschnitt tippst du auf die Maße.</p>
 <p>In der App genügt „Teilen“ → „RaumScan-Projekt teilen“ → „Nur sichtbare Punkte und Farben“. Stelle das Motiv vorher frei. Die Berechnung verwendet den größten zusammenhängenden Körper.</p>
@@ -424,7 +430,7 @@ details{scroll-margin:14px}
 </details>
 </div>
 <h2>Neuigkeiten</h2>
-<p class="meta" id="build" data-build="52">Version 0.43.2 · 01.01.2027, 22:47 Uhr</p>
+<p class="meta" id="build" data-build="53">Version 0.44.0 · 02.01.2027, 01:05 Uhr</p>
 <p><b>Das ganze Kamerabild.</b> Die Weitwinkelansicht zeigt die volle Bildbreite. Unter „Optionen“ wählst du Kamera und Bildausschnitt. Die Bildmitte bleibt frei.</p>
 <p><b>Eine Taste bis zur Textur.</b> „Start“ verfeinert die Vorschau direkt im großen Modellfenster.</p>
 <p><b>Filmstudio.</b> Erstelle eine Drehung, einen Bogen, ein Panorama oder eine Kamerafahrt. Unter „Teilen“ findest du die MP4-Vorschau und den Export bis 4K.</p>
@@ -488,7 +494,7 @@ details{scroll-margin:14px}
 </details>
 <details><summary>Bilder, 3D-Druck und Sicherung</summary>
 <p><b>Fotos und Tiefendaten.</b> Unter „Optionen“ wählst du die Einzelbilder pro Minute. „Detail“ sichert bis zu 500. Deine bisherige Auswahl bleibt erhalten. Tippe im Projekt auf die Zeile „Einzelbilder“, um ein Foto zu teilen, Bilder abzuwählen oder den Scan neu zu berechnen. Die neue Punktwolke wird als eigenes Projekt gespeichert.</p>
-<p><b>3D-Druck.</b> Öffne einen Objektscan und wähle am Zahnrad „Für 3D-Druck optimieren“. RaumScan schließt das Volumen und berechnet die gewählten Farben. Ein runder Sockel ist optional. Wähle 3MF für Farbe oder STL für die Form.</p>
+<p><b>3D-Druck.</b> Tippe nach „Stopp“ auf „Start“. Am fertigen Farbmodell wählst du „Für 3D-Druck optimieren“. Entscheide anschließend, ob du einen Sockel möchtest. Prüfe den Querschnitt über die Maße. 3MF enthält die Druckfarben, STL die Form.</p>
 <p><b>Lokale Erkennung.</b> Apple Vision erkennt auf Wunsch Motive, Beschriftungen und Barcodes in einem Kamerabild. Du kannst vorgeschlagene Suchbegriffe am Projekt speichern.</p>
 <p><b>Sicherung.</b> Die neuen Projektdateien enthalten auch die Bilder. Wenn du „Nach iCloud-Upload auslagern“ einschaltest, wartet RaumScan beim nächsten Öffnen der Übersicht auf den bestätigten Upload und prüft die Kopie vor dem Entfernen.</p>
 </details>
