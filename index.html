@@ -49,34 +49,41 @@ details{scroll-margin:14px}
 <section>
 <img src="icon.png" alt="">
 <div><h1>RaumScan</h1><aside>3D-Scanner für Räume &amp; Objekte</aside>
-<small style="font-size:13px;color:#d4d9e3" id="releaseStamp">0.44.1 · 02.01.2027, 01:23 Uhr</small>
-<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-54.plist">Installieren / Aktualisieren</a>
+<small style="font-size:13px;color:#d4d9e3" id="releaseStamp">0.45.0 · 02.01.2027, 03:16 Uhr</small>
+<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-55.plist">Installieren / Aktualisieren</a>
 <small>Kostenlos · Freigegebene iPhones</small></div>
 </section>
 <nav aria-label="App-Informationen">
 <div><span>Kategorie</span><b>3D</b>Werkzeuge</div>
 <div><span>Gerät</span><b>iPhone</b>LiDAR</div>
-<div><span>Version</span><b id="version">0.44.1</b>Beta</div>
+<div><span>Version</span><b id="version">0.45.0</b>Beta</div>
 <div><span>Anbieter</span><b>p1337</b>Entwicklung</div>
 </nav>
 <div class="showcase" id="demo">
 <div class="first-scan">
 <strong><i aria-hidden="true"></i>Objekt in Farbe scannen</strong>
 <p>Wähle „Objekt“, richte die Kamera auf das Motiv und gehe langsam darum herum. Nimm die Oberseite aus mehreren Winkeln auf. Tippe auf „Stopp“, prüfe die Vorschau und tippe auf „Start“.</p>
-<a href="#details54">Was ist neu in dieser Version?</a>
+<a href="#details55">Was ist neu in dieser Version?</a>
 </div>
 <div class="first-scan">
 <strong><i aria-hidden="true"></i>Erster Scan im Dunkeln</strong>
 <p>Wähle unter „Optionen“ die Kamera „LiDAR S/W“ und unter „Maske“ die Option „Raum“. Halte das iPhone ruhig auf eine Zimmerecke in 1 bis 3 m Abstand. Sobald du graue Flächen siehst, tippe auf den roten Aufnahmeknopf.</p>
 <a href="#signal">Bild bleibt schwarz? So findest du den Sensorcheck</a>
 </div>
+<details id="details55"><summary>0.45.0 · 02.01.2027, 03:16 Uhr · Kleine Objekte aus Fotos und LiDAR</summary>
+<p>Öffne einen vorhandenen Objektscan mit den Originalfotos und tippe auf „Fotomodell berechnen“ oder „Neu berechnen“. Für einen neuen Scan wähle „Objekt“. Gehe langsam auf mehreren Höhen um das Motiv und zeige Öffnungen auch von oben. Tippe auf „Stopp“ und anschließend auf „Start“. Lass die App während der Berechnung offen.</p>
+<p>Bei geeigneten Objekten unter 50 cm je Kante ermittelt die Apple-Fotogrammetrie die Kamerapositionen. RaumScan prüft die Fotoform mit LiDAR und zeigt das Modell in Vollfarbe. Für runde Gefäße prüft die App zusätzlich die Innenwand, den Boden und die Außenstruktur. Die Fotoabdeckung zeigt, wie viel der Oberfläche direkt aus den Bildern stammt. Verdeckte Bereiche bleiben geschätzt.</p>
+<p>Ist die Form durch die Fotos nicht ausreichend belegt, kennzeichnet RaumScan die LiDAR-Darstellung. Die Originalfotos bleiben im Projekt.</p>
+<p>Am Farbmodell führt „Für 3D-Druck optimieren“ zu einer eigenen Druckfassung. Bei erkannten Gefäßen bleibt die Öffnung erhalten. Erst danach wählst du den Sockel. Prüfe Wandstärken und feine Schrift vor dem Druck im Slicer.</p>
+</details>
+<details id="older"><summary>Frühere Versionen</summary>
 <details id="details54"><summary>0.44.1 · 02.01.2027, 01:23 Uhr · Vollfarbe und genauere Druckmaße</summary>
 <p>Wähle „Objekt“ und erfasse das Motiv aus mehreren Höhen. Tippe auf „Stopp“ und in der Vorschau auf „Start“. Lass die App beim Freistellen und während der Apple-Fotogrammetrie offen.</p>
 <p>Liegen Breite, Höhe und Tiefe jeweils unter 50 cm, nutzt RaumScan automatisch „Max“. Die App gleicht die Umrisse der Fotos mit LiDAR ab und berechnet bei geeigneten Aufnahmen das Modell in Vollfarbe.</p>
 <p>Tippe am Farbmodell auf „Für 3D-Druck optimieren“. RaumScan schließt Scanlücken und vereinfacht die Flächen. Dünne Teile erhalten ein feineres Raster. Durchgehend freie Öffnungen wie das Innere eines Rings bleiben besser erhalten.</p>
 <p>Wähle danach „Mit Sockel“ oder „Ohne Sockel“. Das Farbmodell und frühere Druckstände bleiben im Verlauf erhalten. Für die neuen Maße die Druckfassung vom Farbmodell aus neu erstellen. Prüfe Passungen vor dem Druck im Slicer.</p>
 </details>
-<details id="older"><summary>Frühere Versionen</summary>
+
 <details id="details53"><summary>0.44.0 · 02.01.2027, 01:05 Uhr · Vollfarbe und eine eigene Druckfassung</summary>
 <p>Wähle „Objekt“. Zeige das gut beleuchtete Motiv von allen Seiten und aus mehreren Höhen. Tippe auf „Stopp“ und in der Vorschau auf „Start“. Lass die App beim Freistellen und bei der Apple-Fotogrammetrie geöffnet.</p>
 <p>Liegen Breite, Höhe und Tiefe jeweils unter 50 cm, wählt RaumScan automatisch „Max“. Die App gleicht die Fotokonturen mit den LiDAR-Daten ab. Bei geeigneten Fotos kommen die auf dem iPhone berechneten Fotodetails hinzu. Prüfe danach das Modell in Vollfarbe.</p>
@@ -437,7 +444,7 @@ details{scroll-margin:14px}
 </details>
 </div>
 <h2>Neuigkeiten</h2>
-<p class="meta" id="build" data-build="54">Version 0.44.1 · 02.01.2027, 01:23 Uhr</p>
+<p class="meta" id="build" data-build="55">Version 0.45.0 · 02.01.2027, 03:16 Uhr</p>
 <p><b>Das ganze Kamerabild.</b> Die Weitwinkelansicht zeigt die volle Bildbreite. Unter „Optionen“ wählst du Kamera und Bildausschnitt. Die Bildmitte bleibt frei.</p>
 <p><b>Eine Taste bis zur Textur.</b> „Start“ verfeinert die Vorschau direkt im großen Modellfenster.</p>
 <p><b>Filmstudio.</b> Erstelle eine Drehung, einen Bogen, ein Panorama oder eine Kamerafahrt. Unter „Teilen“ findest du die MP4-Vorschau und den Export bis 4K.</p>
