@@ -49,34 +49,40 @@ details{scroll-margin:14px}
 <section>
 <img src="icon.png" alt="">
 <div><h1>RaumScan</h1><aside>3D-Scanner für Räume &amp; Objekte</aside>
-<small style="font-size:13px;color:#d4d9e3" id="releaseStamp">0.46.0 · 02.01.2027, 12:31 Uhr</small>
-<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-56.plist">Installieren / Aktualisieren</a>
+<small style="font-size:13px;color:#d4d9e3" id="releaseStamp">0.47.0 · 02.01.2027, 15:02 Uhr</small>
+<a id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fp1337.github.io%2F3D-Scanner%2Fmanifest-57.plist">Installieren / Aktualisieren</a>
 <small>Kostenlos · Freigegebene iPhones</small></div>
 </section>
 <nav aria-label="App-Informationen">
 <div><span>Kategorie</span><b>3D</b>Werkzeuge</div>
 <div><span>Gerät</span><b>iPhone</b>LiDAR</div>
-<div><span>Version</span><b id="version">0.46.0</b>Beta</div>
+<div><span>Version</span><b id="version">0.47.0</b>Beta</div>
 <div><span>Anbieter</span><b>p1337</b>Entwicklung</div>
 </nav>
 <div class="showcase" id="demo">
 <div class="first-scan">
 <strong><i aria-hidden="true"></i>Objekt in Farbe scannen</strong>
 <p>Wähle „Objekt“, richte die Kamera auf das Motiv und gehe langsam darum herum. Nimm die Oberseite aus mehreren Winkeln auf. Tippe auf „Stopp“, prüfe die Vorschau und tippe auf „Start“.</p>
-<a href="#details56">Was ist neu in dieser Version?</a>
+<a href="#details57">Was ist neu in dieser Version?</a>
 </div>
 <div class="first-scan">
 <strong><i aria-hidden="true"></i>Erster Scan im Dunkeln</strong>
 <p>Wähle unter „Optionen“ die Kamera „LiDAR S/W“ und unter „Maske“ die Option „Raum“. Halte das iPhone ruhig auf eine Zimmerecke in 1 bis 3 m Abstand. Sobald du graue Flächen siehst, tippe auf den roten Aufnahmeknopf.</p>
 <a href="#signal">Bild bleibt schwarz? So findest du den Sensorcheck</a>
 </div>
+<details id="details57"><summary>0.47.0 · 02.01.2027, 15:02 Uhr · Mehrfarbiger 3MF-Export für Prusa</summary>
+<p>Öffne dein mehrfarbiges Druckmodell und wähle „3MF“ → „Prusa“. Tippe auf die Werkzeugnummer neben jeder Farbe und danach auf „3MF teilen“. Die Datei enthält jetzt zusätzlich zu den Flächenfarben die Prusa-Bemalung. Du kannst dein bisheriges Modell neu exportieren, ohne es erneut zu scannen.</p>
+<p>Die PETG-Vorlage dient zur Orientierung. Deine Spulen ordnest du in EasyPrint selbst zu. Importiere die neue Datei in ein neues Projekt. Prüfe vor dem Start, ob „Wie bemalt“, „Wie gedruckt“ und die Schichtvorschau alle gewünschten Farben zeigen. Wenn eine Farbe fehlt, starte den Druck erst nach der Korrektur.</p>
+<p>Für andere Programme bleibt „Standard“ verfügbar. STL enthält die Form ohne Farben. Deine bisherigen Dateien bleiben erhalten.</p>
+</details>
+<details id="older"><summary>Frühere Versionen</summary>
 <details id="details56"><summary>0.46.0 · 02.01.2027, 12:31 Uhr · Geführte Objektscans und Restzeit</summary>
 <p>Wähle „Objekt“ und gehe langsam um das Motiv. Der Ring zählt zwölf Blickrichtungen. Ein Pfeil führt zu fehlenden Ansichten. Ein roter Kreis zeigt, wo sich die Tiefenmessungen widersprechen oder eine zuvor gemessene Stelle wiederholt ausfällt. Halte die Kamera dort kurz ruhig. Zeige das Objekt auch von oben und auf Höhe des Motivs.</p>
 <p>Bei automatischen Farbfotos bereitet RaumScan schon während der Aufnahme einzelne Konturen vor, soweit Temperatur und Stromsparmodus es zulassen. Die Zeitschätzung beim Scannen bezieht sich auf das Modell aus den bisherigen Aufnahmen. Prüfe verdeckte Stellen auch nach einem vollen Rundgang.</p>
 <p>Vor der Berechnung von Modell, Gaussian Splats oder 3D-Druck siehst du die Dauer der drei Schritte. „Jetzt starten“ überspringt die kurze Anzeige. Sonst geht es automatisch weiter. Zwei Balken zeigen Gesamtfortschritt und aktuellen Schritt mit Restzeit. Wenn die App eine Datei verarbeitet, erscheint ihr Name. Bei den Splats siehst du während der Berechnung einen Zwischenstand.</p>
 <p>Zeiten sind Schätzungen und passen sich auf deinem iPhone an. Gespeicherte Splats lassen sich wieder öffnen. Deine Originale und früheren Modellstände bleiben erhalten.</p>
 </details>
-<details id="older"><summary>Frühere Versionen</summary>
+
 <details id="details55"><summary>0.45.0 · 02.01.2027, 03:16 Uhr · Kleine Objekte aus Fotos und LiDAR</summary>
 <p>Öffne einen vorhandenen Objektscan mit den Originalfotos und tippe auf „Fotomodell berechnen“ oder „Neu berechnen“. Für einen neuen Scan wähle „Objekt“. Gehe langsam auf mehreren Höhen um das Motiv und zeige Öffnungen auch von oben. Tippe auf „Stopp“ und anschließend auf „Start“. Lass die App während der Berechnung offen.</p>
 <p>Bei geeigneten Objekten unter 50 cm je Kante ermittelt die Apple-Fotogrammetrie die Kamerapositionen. RaumScan prüft die Fotoform mit LiDAR und zeigt das Modell in Vollfarbe. Für runde Gefäße prüft die App zusätzlich die Innenwand, den Boden und die Außenstruktur. Die Fotoabdeckung zeigt, wie viel der Oberfläche direkt aus den Bildern stammt. Verdeckte Bereiche bleiben geschätzt.</p>
@@ -451,7 +457,7 @@ details{scroll-margin:14px}
 </details>
 </div>
 <h2>Neuigkeiten</h2>
-<p class="meta" id="build" data-build="56">Version 0.46.0 · 02.01.2027, 12:31 Uhr</p>
+<p class="meta" id="build" data-build="57">Version 0.47.0 · 02.01.2027, 15:02 Uhr</p>
 <p><b>Das ganze Kamerabild.</b> Die Weitwinkelansicht zeigt die volle Bildbreite. Unter „Optionen“ wählst du Kamera und Bildausschnitt. Die Bildmitte bleibt frei.</p>
 <p><b>Eine Taste bis zur Textur.</b> „Start“ verfeinert die Vorschau direkt im großen Modellfenster.</p>
 <p><b>Filmstudio.</b> Erstelle eine Drehung, einen Bogen, ein Panorama oder eine Kamerafahrt. Unter „Teilen“ findest du die MP4-Vorschau und den Export bis 4K.</p>
